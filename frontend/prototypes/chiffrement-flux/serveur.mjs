@@ -2,7 +2,7 @@
  * Serveur du prototype de chiffrement en flux (ged-chiffree-3, 13.01).
  *
  * Il joue le rôle de l'API pour le banc d'essai : il sert la page, le Worker,
- * openpgp.js et @noble/hashes, reçoit le blob chiffré (requête unique ou
+ * openpgp.js et `@noble/hashes`, reçoit le blob chiffré (requête unique ou
  * parties successives), l'écrit sur disque puis le restitue au téléchargement.
  * Il ne fait que copier des octets opaques, comme le fera Laravel.
  *
@@ -35,7 +35,7 @@ const statiques = {
 }
 
 /**
- * Chemin d'un module ESM de @noble/hashes, borné à son dossier.
+ * Chemin d'un module ESM de `@noble/hashes`, borné à son dossier.
  *
  * @param {string} chemin Chemin demandé, sous /noble/.
  * @returns {string | null} Chemin du fichier, ou null s'il sort du dossier.

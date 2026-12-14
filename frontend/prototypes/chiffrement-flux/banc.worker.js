@@ -296,6 +296,8 @@ const operations = {
 		const cek = crypto.getRandomValues(new Uint8Array(32))
 		try {
 			const aller = await chiffrerEtEnvoyer(id, tailleMio * MIO, envoi, cek)
+			// Repère de phase pour le relevé de mémoire de mesurer.mjs.
+			self.postMessage({ phase: 'retour' })
 			const retour = await telechargerEtDechiffrer(id, cek)
 
 			return {

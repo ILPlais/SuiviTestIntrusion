@@ -6,7 +6,8 @@
  * fait un aller-retour complet dans le Worker du banc. La mémoire est relevée
  * de l'extérieur : somme des PSS (/proc/<pid>/smaps_rollup) de tous les
  * processus du navigateur, toutes les 200 ms ; on retient le pic moins la
- * valeur au repos. Linux seulement (WSL).
+ * valeur au repos, pour l'aller (chiffrement et envoi) et pour le retour
+ * (téléchargement, déchiffrement et clair livré). Linux seulement (WSL).
  *
  * Usage : node mesurer.mjs [--tailles 100,500,1024] [--navigateurs chromium,firefox] [--sortie resultats.json]
  */
@@ -96,16 +97,30 @@ async function executer(navigateur, pid, demande) {
 	await page.goto(adresse)
 	await page.waitForFunction(() => typeof window.lancer === 'function')
 	const repos = pss(pid)
-	let pic = repos
-	const releve = setInterval(() => {
-		pic = Math.max(pic, pss(pid))
-	}, 200)
+	const pics = { aller: repos, retour: repos }
+	let actif = true
+	// Relevé séquentiel : la phase est lue dans la page, puis la mémoire mesurée.
+	const releve = (async () => {
+		while (actif) {
+			const phase = await page.evaluate(() => window.phase).catch(() => null)
+			if (phase in pics) {
+				pics[phase] = Math.max(pics[phase], pss(pid))
+			}
+			await new Promise((resoudre) => setTimeout(resoudre, 200))
+		}
+	})()
 	try {
 		const resultat = await page.evaluate((d) => window.lancer(d), demande)
 
-		return { ...resultat, memoireReposMio: Math.round(repos), memoirePicMio: Math.round(pic), memoireAjoutMio: Math.round(pic - repos) }
+		return {
+			...resultat,
+			memoireReposMio: Math.round(repos),
+			memoireAjoutAllerMio: Math.round(pics.aller - repos),
+			memoireAjoutRetourMio: Math.round(pics.retour - repos),
+		}
 	} finally {
-		clearInterval(releve)
+		actif = false
+		await releve
 		await page.close()
 	}
 }

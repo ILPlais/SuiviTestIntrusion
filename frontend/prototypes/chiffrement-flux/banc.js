@@ -12,7 +12,14 @@
  */
 window.lancer = (demande) => new Promise((resoudre, rejeter) => {
 	const worker = new Worker('/banc.worker.js', { type: 'module' })
+	window.phase = 'aller'
 	worker.onmessage = ({ data }) => {
+		// Repère de phase (aller, puis retour) lu par le relevé de mémoire.
+		if (data.phase) {
+			window.phase = data.phase
+
+			return
+		}
 		worker.terminate()
 		if (data.erreur) {
 			rejeter(new Error(data.erreur))
