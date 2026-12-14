@@ -10,6 +10,8 @@
  * 4. envoi du blob en une requête unique (Blob assemblé) ou en parties successives ;
  * 5. téléchargement en flux, hash du ciphertext reçu, déchiffrement en flux ;
  *    le clair n'est livré (Blob final) qu'après la vérification du tag final.
+ *    En attendant, il est retenu en mémoire (Blob) ou écrit dans un fichier
+ *    temporaire de l'Origin Private File System (OPFS), sur disque.
  *
  * Opérations reçues : `{ op: 'scenario', tailleMio, envoi }` et
  * `{ op: 'alteration', tailleMio, alteration }` ; réponse `{ resultat }` ou `{ erreur }`.
@@ -176,9 +178,10 @@ async function chiffrerEtEnvoyer(id, taille, envoi, cek) {
  * @param {string} id Identifiant du blob.
  * @param {Uint8Array} cek Clé de contenu.
  * @param {TransformStream<Uint8Array, Uint8Array> | null} alteration Altération simulée du ciphertext reçu.
+ * @param {'memoire' | 'opfs'} tampon Où retenir le clair avant la vérification du tag final.
  * @returns {Promise<object>} Mesures, hashs et taille du clair livré.
  */
-async function telechargerEtDechiffrer(id, cek, alteration = null) {
+async function telechargerEtDechiffrer(id, cek, alteration = null, tampon = 'memoire') {
 	const hashChiffre = sha256.create()
 	const hashClair = sha256.create()
 	const debut = performance.now()
@@ -201,12 +204,34 @@ async function telechargerEtDechiffrer(id, cek, alteration = null) {
 		config: { allowUnauthenticatedStream: false },
 	})
 
-	const lots = []
-	await lireParLots(data, async (lot) => {
-		lots.push(new Blob(lot))
-	}, (morceau) => hashClair.update(morceau))
-	// Ici seulement, le flux s'est terminé sans erreur : le tag final est vérifié.
-	const livre = new Blob(lots, { type: 'application/octet-stream' })
+	let livre
+	if (tampon === 'opfs') {
+		// Fichier temporaire de l'OPFS, écrit en accès synchrone (Worker seulement).
+		const racine = await navigator.storage.getDirectory()
+		const poignee = await racine.getFileHandle(`${id}.clair`, { create: true })
+		const acces = await poignee.createSyncAccessHandle()
+		let position = 0
+		try {
+			await lireParLots(data, async (lot) => {
+				for (const morceau of lot) {
+					position += acces.write(morceau, { at: position })
+				}
+			}, (morceau) => hashClair.update(morceau))
+			acces.flush()
+		} finally {
+			acces.close()
+		}
+		// Ici seulement, le flux s'est terminé sans erreur : le tag final est vérifié.
+		livre = await poignee.getFile()
+		await racine.removeEntry(`${id}.clair`)
+	} else {
+		const lots = []
+		await lireParLots(data, async (lot) => {
+			lots.push(new Blob(lot))
+		}, (morceau) => hashClair.update(morceau))
+		// Ici seulement, le flux s'est terminé sans erreur : le tag final est vérifié.
+		livre = new Blob(lots, { type: 'application/octet-stream' })
+	}
 
 	return {
 		telechargementDechiffrementMs: Math.round(performance.now() - debut),
@@ -288,17 +313,17 @@ const operations = {
 	/**
 	 * Aller-retour complet : chiffrement, envoi, téléchargement, déchiffrement.
 	 *
-	 * @param {{ tailleMio: number, envoi: 'unique' | 'parties' }} parametres Taille et mode d'envoi.
+	 * @param {{ tailleMio: number, envoi: 'unique' | 'parties', tampon: 'memoire' | 'opfs' }} parametres Taille, mode d'envoi et tampon du clair.
 	 * @returns {Promise<object>} Mesures et contrôles.
 	 */
-	async scenario({ tailleMio, envoi }) {
+	async scenario({ tailleMio, envoi, tampon }) {
 		const id = crypto.randomUUID()
 		const cek = crypto.getRandomValues(new Uint8Array(32))
 		try {
 			const aller = await chiffrerEtEnvoyer(id, tailleMio * MIO, envoi, cek)
 			// Repère de phase pour le relevé de mémoire de mesurer.mjs.
 			self.postMessage({ phase: 'retour' })
-			const retour = await telechargerEtDechiffrer(id, cek)
+			const retour = await telechargerEtDechiffrer(id, cek, null, tampon)
 
 			return {
 				...aller,

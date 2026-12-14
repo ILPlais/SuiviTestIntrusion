@@ -9,10 +9,16 @@
  * valeur au repos, pour l'aller (chiffrement et envoi) et pour le retour
  * (téléchargement, déchiffrement et clair livré). Linux seulement (WSL).
  *
- * Usage : node mesurer.mjs [--tailles 100,500,1024] [--navigateurs chromium,firefox] [--sortie resultats.json]
+ * Usage : node mesurer.mjs [--tailles 100,500,1024] [--navigateurs chromium,firefox]
+ *   [--envois parties,unique] [--tampon memoire|opfs] [--persistant] [--sortie resultats.json]
+ *
+ * Avec --persistant, le navigateur tourne sur un profil sur disque, comme pour un
+ * utilisateur réel ; la mémoire relevée est alors celle de tous les descendants
+ * de ce processus Node (navigateur et serveur du banc).
  */
 import { spawn } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -24,6 +30,9 @@ const { values: options } = parseArgs({
 		tailles: { type: 'string', default: '100,500,1024' },
 		navigateurs: { type: 'string', default: 'chromium,firefox' },
 		envois: { type: 'string', default: 'parties,unique' },
+		tampon: { type: 'string', default: 'memoire' },
+		// Profil persistant : l'OPFS d'un contexte éphémère (navigation privée) reste en mémoire.
+		persistant: { type: 'boolean', default: false },
 		port: { type: 'string', default: '8790' },
 		sortie: { type: 'string', default: join(ici, 'resultats.json') },
 	},
@@ -86,7 +95,7 @@ function pss(racine) {
 /**
  * Exécute une demande dans une page neuve en relevant le pic de mémoire.
  *
- * @param {import('@playwright/test').Browser} navigateur Navigateur connecté.
+ * @param {import('@playwright/test').Browser | import('@playwright/test').BrowserContext} navigateur Navigateur connecté, ou contexte persistant.
  * @param {number} pid PID du processus du navigateur.
  * @param {object} demande Demande transmise au Worker.
  * @returns {Promise<object>} Résultat, avec la mémoire au repos et au pic.
@@ -131,10 +140,22 @@ await new Promise((resoudre) => setTimeout(resoudre, 1000))
 const resultats = []
 try {
 	for (const nom of options.navigateurs.split(',')) {
-		const serveurNavigateur = await navigateurs[nom].launchServer()
-		const pid = serveurNavigateur.process().pid
-		const navigateur = await navigateurs[nom].connect(serveurNavigateur.wsEndpoint())
-		const version = navigateur.version()
+		let serveurNavigateur = null
+		let profil = null
+		let navigateur
+		let pid
+		let version
+		if (options.persistant) {
+			profil = mkdtempSync(join(tmpdir(), `banc-${nom}-`))
+			navigateur = await navigateurs[nom].launchPersistentContext(profil)
+			pid = process.pid
+			version = `${navigateurs[nom].name()} (profil persistant)`
+		} else {
+			serveurNavigateur = await navigateurs[nom].launchServer()
+			pid = serveurNavigateur.process().pid
+			navigateur = await navigateurs[nom].connect(serveurNavigateur.wsEndpoint())
+			version = navigateur.version()
+		}
 		try {
 			for (const alteration of ['octet', 'troncature']) {
 				const resultat = await executer(navigateur, pid, { op: 'alteration', tailleMio: 8, alteration })
@@ -143,14 +164,17 @@ try {
 			}
 			for (const tailleMio of options.tailles.split(',').map(Number)) {
 				for (const envoi of options.envois.split(',')) {
-					const resultat = await executer(navigateur, pid, { op: 'scenario', tailleMio, envoi })
-					console.log(`⏱️  ${nom} ${version}, ${tailleMio} Mio, envoi ${envoi} :`, JSON.stringify(resultat))
-					resultats.push({ navigateur: nom, version, tailleMio, envoi, ...resultat })
+					const resultat = await executer(navigateur, pid, { op: 'scenario', tailleMio, envoi, tampon: options.tampon })
+					console.log(`⏱️  ${nom} ${version}, ${tailleMio} Mio, envoi ${envoi}, tampon ${options.tampon} :`, JSON.stringify(resultat))
+					resultats.push({ navigateur: nom, version, tailleMio, envoi, tampon: options.tampon, ...resultat })
 				}
 			}
 		} finally {
 			await navigateur.close()
-			await serveurNavigateur.close()
+			await serveurNavigateur?.close()
+			if (profil) {
+				rmSync(profil, { recursive: true, force: true })
+			}
 		}
 	}
 } finally {
