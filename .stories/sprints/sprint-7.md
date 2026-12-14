@@ -9,7 +9,7 @@
 | ID                 | Title                             | Points | Status |
 | ------------------ | --------------------------------- | ------ | ------ |
 | [[engagement-9]]   | Affectation des membres d'un test | 3      | done   |
-| [[ged-chiffree-3]] | Téléversement chiffré             | 5      | review |
+| [[ged-chiffree-3]] | Téléversement chiffré             | 5      | done   |
 | [[ged-chiffree-4]] | Téléchargement et déchiffrement   | 3      | todo   |
 | [[ged-chiffree-5]] | Partage de CEK piloté par ACL     | 5      | todo   |
 | [[ged-chiffree-6]] | Révocation forte et douce         | 5      | todo   |
