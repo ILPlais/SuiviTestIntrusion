@@ -108,6 +108,7 @@ Dépendances livrées avec SuiviTestIntrusion et leurs licences. Fichier génér
 | npm | @jridgewell/resolve-uri | 3.1.3 | MIT |
 | npm | @jridgewell/sourcemap-codec | 1.6.0 | MIT |
 | npm | @jridgewell/trace-mapping | 0.3.31 | MIT |
+| npm | @noble/hashes | 2.5.0 | MIT |
 | npm | @oxc-project/types | 0.156.0 | MIT |
 | npm | @rolldown/pluginutils | 1.1.1 | MIT |
 | npm | @scarf/scarf | 1.4.0 | Apache-2.0 |

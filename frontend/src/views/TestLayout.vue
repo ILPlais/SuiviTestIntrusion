@@ -6,7 +6,7 @@
 
 	Le test est chargé une fois ici et fourni aux écrans (TEST_CONTEXT), qui le
 	font recharger après une écriture. Les sections sans écran (engagement,
-	exécutions, documents, résultats, export, équipe, historique) n'apparaissent
+	exécutions, résultats, export, équipe, historique) n'apparaissent
 	qu'avec leurs stories.
 -->
 <script setup lang="ts">
@@ -155,6 +155,15 @@ watch(() => props.id, (id) => {
 								:aria-current="section === 'test-vulnerabilities' ? 'page' : undefined"
 							>
 								<NfIcon name="vulnerabilities" />{{ t('testMenu.vulnerabilities') }}
+							</RouterLink>
+						</li>
+						<li>
+							<RouterLink
+								:to="{ name: 'test-documents', params: { id: test.id } }"
+								:class="{ current: section === 'test-documents' }"
+								:aria-current="section === 'test-documents' ? 'page' : undefined"
+							>
+								<NfIcon name="documents" />{{ t('testMenu.documents') }}
 							</RouterLink>
 						</li>
 					</ol>

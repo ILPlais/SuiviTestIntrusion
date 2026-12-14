@@ -44,4 +44,16 @@ return [
 		'retention_days' => (int) env('AUDIT_RETENTION_DAYS', 365),
 	],
 
+	/*
+	| GED chiffrée (ged-chiffree-3, 13.01, 13.06) : taille maximale d'un fichier
+	| en clair (100 Mio par défaut), taille d'une partie envoyée (16 Mio, preuve
+	| de faisabilité de 13.01) et durée de vie d'une session de téléversement
+	| abandonnée avant sa purge. Les blobs vont sur le disque « ged ».
+	*/
+	'ged' => [
+		'max_file_size' => (int) env('GED_MAX_FILE_SIZE', 100 * 1024 * 1024),
+		'part_size' => 16 * 1024 * 1024,
+		'pending_hours' => (int) env('GED_PENDING_HOURS', 24),
+	],
+
 ];

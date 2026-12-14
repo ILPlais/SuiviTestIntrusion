@@ -1,0 +1,363 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Audit\AuditLog;
+use App\Enums\AuditAction;
+use App\Enums\DocumentStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Document;
+use App\Models\DocumentLink;
+use App\Models\KeyringEntry;
+use App\Models\PenetrationTest;
+use App\Models\Phase;
+use App\Models\TestMember;
+use App\Models\User;
+use App\Models\Vulnerability;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Dépôt de preuves chiffrées dans la GED (ged-chiffree-3, 11.11, 13.01, 13.05).
+ *
+ * Le navigateur chiffre la preuve (CEK aléatoire, blob SEIPD v2) et envoie le
+ * blob par parties de 16 Mio, choix du 2026-12-14 fondé sur la preuve de
+ * faisabilité de 13.01 (mémoire bornée jusqu'à 1 Gio) :
+ *
+ * 1. ouverture : métadonnées (nom, type, taille du clair) et liens ;
+ * 2. parties numérotées, reçues dans l'ordre et ajoutées au blob, dont la
+ *    taille reste bornée par le surcoût maximal du chiffrement ;
+ * 3. finalisation : taille, SHA-256 et trousseau d'équipe, connus du
+ *    navigateur à la fin du chiffrement ; le serveur vérifie la taille et le
+ *    hash du blob reçu avant de rendre le document visible.
+ *
+ * Le trousseau doit couvrir exactement l'équipe du test (membres dotés d'une
+ * clé) : le client final n'en fait jamais partie (13.05). Le serveur ne lit
+ * jamais le clair ; il copie des octets opaques sur le disque « ged ».
+ * L'ouverture et la finalisation relèvent de la classe Écriture lourde ; les
+ * parties, rattachées à une session ouverte, ne passent qu'une à la fois.
+ */
+class DocumentController extends Controller
+{
+	/**
+	 * Documents visibles d'un test, avec leurs liens et l'indication d'une clé
+	 * pour l'utilisateur courant.
+	 *
+	 * @param Request $request Requête courante.
+	 * @param PenetrationTest $test Test résolu à travers le filtre (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function index(Request $request, PenetrationTest $test): JsonResponse
+	{
+		Gate::authorize('viewAny', [Document::class, $test]);
+		$user = $this->user($request);
+
+		$documents = Document::query()
+			->where('test_id', $test->id)
+			->where('status', DocumentStatus::Ready)
+			->with(['links', 'owner'])
+			->withExists(['keyring as has_key' => fn ($query) => $query->where('user_id', $user->id)])
+			->orderByDesc('created_at')
+			->orderByDesc('id')
+			->get();
+
+		return new JsonResponse(['data' => $documents->map(fn (Document $document) => $this->present($document, $user))->all()]);
+	}
+
+	/**
+	 * Ouvre une session de téléversement : métadonnées et liens.
+	 *
+	 * @param Request $request Requête portant les métadonnées et les liens.
+	 * @param PenetrationTest $test Test résolu à travers le filtre (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function store(Request $request, PenetrationTest $test): JsonResponse
+	{
+		Gate::authorize('create', [Document::class, $test]);
+		$maxSize = (int) config('suivi.ged.max_file_size');
+
+		$valid = $request->validate([
+			'name' => ['required', 'string', 'max:255'],
+			'mime' => ['required', 'string', 'max:255'],
+			'plain_size' => ['required', 'integer', 'min:0', 'max:'.$maxSize],
+			'schema_crypto' => ['required', Rule::in([Document::SCHEMA_CRYPTO])],
+			'links' => ['required', 'array', 'min:1', 'max:20'],
+			'links.*.type' => ['required', Rule::in(array_keys(DocumentLink::TYPES))],
+			'links.*.id' => ['required', 'string', 'size:26'],
+		]);
+		$this->checkLinks($test, $valid['links']);
+
+		$user = $this->user($request);
+		$document = DB::transaction(function () use ($valid, $test, $user): Document {
+			$document = new Document($valid);
+			$document->id = (string) Str::ulid();
+			$document->tenant_id = $test->tenant_id;
+			$document->test_id = $test->id;
+			$document->owner_id = $user->id;
+			$document->created_by = $user->id;
+			$document->status = DocumentStatus::Uploading;
+			// Aucun nom d'origine dans le chemin (11.11) : identifiant seul.
+			$document->storage_path = sprintf('%s/%s/%s/%s.bin', strtolower($test->tenant_id), strtolower($test->id), now()->format('Y/m'), strtolower($document->id));
+			$document->save();
+
+			foreach ($valid['links'] as $link) {
+				$entry = new DocumentLink(['linkable_type' => $link['type'], 'linkable_id' => $link['id']]);
+				$entry->tenant_id = $test->tenant_id;
+				$document->links()->save($entry);
+			}
+
+			return $document;
+		});
+
+		return new JsonResponse(['data' => $this->present($document->load('links', 'owner'), $user) + [
+			'part_size' => (int) config('suivi.ged.part_size'),
+		]], 201);
+	}
+
+	/**
+	 * Reçoit une partie du blob, dans l'ordre, et l'ajoute à la fin du fichier.
+	 *
+	 * @param Request $request Requête multipart portant le champ `part`.
+	 * @param Document $document Document en cours de dépôt.
+	 * @param int $number Numéro de la partie, à partir de 0.
+	 * @return JsonResponse
+	 */
+	public function part(Request $request, Document $document, int $number): JsonResponse
+	{
+		Gate::authorize('upload', $document);
+		// Une partie dépasse la taille visée d'au plus un bloc chiffré ; marge de 1 Mio.
+		$maxKilobytes = intdiv((int) config('suivi.ged.part_size'), 1024) + 1024;
+		$request->validate(['part' => ['required', 'file', 'max:'.$maxKilobytes]]);
+		/** @var UploadedFile $part */
+		$part = $request->file('part');
+
+		$state = DB::transaction(function () use ($document, $number, $part): Document {
+			$locked = Document::query()->lockForUpdate()->findOrFail($document->id);
+			abort_if($locked->status !== DocumentStatus::Uploading || $number !== $locked->parts_received, 409);
+			$size = (int) $part->getSize();
+			if ($locked->received_size + $size > Document::maxCipherSize($locked->plain_size)) {
+				throw ValidationException::withMessages(['part' => [__('validation.custom.part.too_large')]]);
+			}
+
+			$this->append($locked->storage_path, $part, $number === 0);
+			$locked->received_size += $size;
+			$locked->parts_received++;
+			$locked->save();
+
+			return $locked;
+		});
+
+		return new JsonResponse(['data' => ['received_size' => $state->received_size, 'parts_received' => $state->parts_received]]);
+	}
+
+	/**
+	 * Finalise le dépôt : la taille et le hash du blob reçu doivent être ceux
+	 * annoncés (sinon, le dépôt est supprimé) et le trousseau couvrir l'équipe.
+	 *
+	 * @param Request $request Requête portant la taille, le hash et le trousseau.
+	 * @param Document $document Document en cours de dépôt.
+	 * @return JsonResponse
+	 */
+	public function complete(Request $request, Document $document): JsonResponse
+	{
+		Gate::authorize('upload', $document);
+		abort_if($document->status !== DocumentStatus::Uploading, 409);
+		$valid = $request->validate([
+			'cipher_size' => ['required', 'integer', 'min:1'],
+			'cipher_hash' => ['required', 'string', 'regex:/^[0-9a-f]{64}$/'],
+			'keyring' => ['required', 'array', 'min:1', 'max:200'],
+			'keyring.*.user_id' => ['required', 'integer', 'distinct'],
+			'keyring.*.pkesk' => ['required', 'string', 'max:2048', 'regex:/^[A-Za-z0-9+\/]+={0,2}$/'],
+		]);
+		$this->checkCipherSize($document->plain_size, (int) $valid['cipher_size']);
+		/** @var PenetrationTest $test */
+		$test = $document->test;
+		$this->checkKeyring($test, $valid['keyring']);
+
+		$disk = Document::disk();
+		$intact = $document->received_size === (int) $valid['cipher_size']
+			&& $disk->exists($document->storage_path)
+			&& hash_equals($valid['cipher_hash'], (string) hash_file('sha256', $disk->path($document->storage_path)));
+		if (! $intact) {
+			$document->deleteBlob();
+			$document->delete();
+			throw ValidationException::withMessages(['cipher_hash' => [__('validation.custom.cipher_hash.mismatch')]]);
+		}
+
+		$user = $this->user($request);
+		DB::transaction(function () use ($document, $valid, $user): void {
+			foreach ($valid['keyring'] as $item) {
+				$entry = new KeyringEntry(['user_id' => (int) $item['user_id'], 'pkesk' => $item['pkesk']]);
+				$entry->tenant_id = $document->tenant_id;
+				$entry->created_by = $user->id;
+				$document->keyring()->save($entry);
+			}
+			$document->cipher_size = (int) $valid['cipher_size'];
+			$document->cipher_hash = $valid['cipher_hash'];
+			$document->status = DocumentStatus::Ready;
+			$document->save();
+		});
+		$document->load('links', 'keyring', 'owner');
+		app(AuditLog::class)->record(AuditAction::DocumentUploaded, $document, after: [
+			'name' => $document->name,
+			'mime' => $document->mime,
+			'plain_size' => $document->plain_size,
+			'cipher_size' => $document->cipher_size,
+			'cipher_hash' => $document->cipher_hash,
+			'links' => $document->links->map(fn (DocumentLink $link) => $link->linkable_type.':'.$link->linkable_id)->all(),
+			'keyring' => $document->keyring->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
+		], actor: $user);
+
+		return new JsonResponse(['data' => $this->present($document, $user)]);
+	}
+
+	/**
+	 * Abandonne un dépôt inachevé : ligne et blob partiel supprimés.
+	 *
+	 * @param Document $document Document en cours de dépôt.
+	 * @return JsonResponse
+	 */
+	public function abort(Document $document): JsonResponse
+	{
+		Gate::authorize('upload', $document);
+		abort_if($document->status !== DocumentStatus::Uploading, 409);
+
+		$document->deleteBlob();
+		$document->delete();
+
+		return new JsonResponse(null, 204);
+	}
+
+	/**
+	 * Borne la taille annoncée du blob par celle du clair et le surcoût maximal
+	 * du chiffrement (Document::maxCipherSize).
+	 *
+	 * @param int $plainSize Taille du clair.
+	 * @param int $cipherSize Taille annoncée du blob.
+	 * @return void
+	 */
+	private function checkCipherSize(int $plainSize, int $cipherSize): void
+	{
+		if ($cipherSize <= $plainSize || $cipherSize > Document::maxCipherSize($plainSize)) {
+			throw ValidationException::withMessages(['cipher_size' => [__('validation.custom.cipher_size.inconsistent')]]);
+		}
+	}
+
+	/**
+	 * Vérifie que chaque objet lié appartient au test.
+	 *
+	 * @param PenetrationTest $test Test du document.
+	 * @param array<int, array{type: string, id: string}> $links Liens demandés.
+	 * @return void
+	 */
+	private function checkLinks(PenetrationTest $test, array $links): void
+	{
+		foreach ($links as $link) {
+			$belongs = match ($link['type']) {
+				'test' => $link['id'] === $test->id,
+				'phase' => Phase::query()->whereKey($link['id'])->where('test_id', $test->id)->exists(),
+				'vulnerability' => Vulnerability::query()->whereKey($link['id'])->where('test_id', $test->id)->exists(),
+				default => false,
+			};
+			if (! $belongs) {
+				throw ValidationException::withMessages(['links' => [__('validation.custom.links.foreign')]]);
+			}
+		}
+	}
+
+	/**
+	 * Le trousseau initial couvre exactement les membres de l'équipe dotés d'une
+	 * clé (13.05) : ni oubli, ni compte étranger à l'équipe, client final compris.
+	 *
+	 * @param PenetrationTest $test Test du document.
+	 * @param array<int, array{user_id: int|string, pkesk: string}> $keyring Entrées reçues.
+	 * @return void
+	 */
+	private function checkKeyring(PenetrationTest $test, array $keyring): void
+	{
+		$expected = $test->members()->with('user')->get()
+			->filter(fn (TestMember $member) => $member->user instanceof User && $member->user->public_key !== null)
+			->map(fn (TestMember $member) => (int) $member->user_id)->sort()->values()->all();
+		$received = collect($keyring)->map(fn (array $entry) => (int) $entry['user_id'])->sort()->values()->all();
+
+		if ($expected !== $received) {
+			throw ValidationException::withMessages(['keyring' => [__('validation.custom.keyring.team_mismatch')]]);
+		}
+	}
+
+	/**
+	 * Ajoute une partie à la fin du blob (la première crée le fichier).
+	 *
+	 * @param string $path Chemin du blob sur le disque « ged ».
+	 * @param UploadedFile $part Partie reçue.
+	 * @param bool $first Vrai pour la première partie.
+	 * @return void
+	 */
+	private function append(string $path, UploadedFile $part, bool $first): void
+	{
+		$disk = Document::disk();
+		$disk->makeDirectory(dirname($path));
+		$target = fopen($disk->path($path), $first ? 'wb' : 'ab');
+		$source = fopen((string) $part->getRealPath(), 'rb');
+		if ($target === false || $source === false) {
+			abort(500);
+		}
+		try {
+			stream_copy_to_stream($source, $target);
+		} finally {
+			fclose($source);
+			fclose($target);
+		}
+	}
+
+	/**
+	 * Représentation d'un document : métadonnées, liens et propriétaire.
+	 *
+	 * @param Document $document Document (liens et propriétaire chargés).
+	 * @param User $user Utilisateur courant.
+	 * @return array<string, mixed>
+	 */
+	private function present(Document $document, User $user): array
+	{
+		/** @var User|null $owner */
+		$owner = $document->owner;
+		$hasKey = $document->getAttribute('has_key');
+
+		return [
+			'id' => $document->id,
+			'test_id' => $document->test_id,
+			'name' => $document->name,
+			'mime' => $document->mime,
+			'plain_size' => $document->plain_size,
+			'cipher_size' => $document->cipher_size,
+			'cipher_hash' => $document->cipher_hash,
+			'schema_crypto' => $document->schema_crypto,
+			'status' => $document->status->value,
+			'owner' => $owner?->name,
+			'links' => $document->links->map(fn (DocumentLink $link) => ['type' => $link->linkable_type, 'id' => $link->linkable_id])->all(),
+			// Vrai si l'utilisateur courant a une entrée de trousseau (11.11 : ACL ET trousseau).
+			'has_key' => $hasKey !== null ? (bool) $hasKey : $document->keyring()->where('user_id', $user->id)->exists(),
+			'created_at' => $document->created_at->toIso8601ZuluString(),
+		];
+	}
+
+	/**
+	 * Utilisateur authentifié de la requête (routes protégées par Sanctum).
+	 *
+	 * @param Request $request Requête courante.
+	 * @return User
+	 */
+	private function user(Request $request): User
+	{
+		/** @var User $user */
+		$user = $request->user();
+
+		return $user;
+	}
+}
