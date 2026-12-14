@@ -3,7 +3,11 @@
  * le fil principal, pour que chaque opération ait des entrées et des sorties
  * typées. Aucune sortie ne contient de clé privée déchiffrée ni de mot de passe.
  */
+import type { EncryptedEvidence, Recipient } from './evidence'
 import type { VaultCopies } from './vault'
+
+/** Valeur de `schema_crypto` des preuves chiffrées par le Worker (13.01). */
+export const SCHEMA_CRYPTO = 'openpgp-v6/seipd2-aes256-gcm'
 
 /** Motifs d'échec traduits par l'interface. */
 export type CryptoErrorReason =
@@ -15,6 +19,8 @@ export type CryptoErrorReason =
 	| 's2k_unsupported'
 	| 'fingerprint_mismatch'
 	| 'locked'
+	| 'no_recipient'
+	| 'upload_failed'
 
 /** Contexte du sel de `auth` (13.03). */
 interface AccountContext {
@@ -48,4 +54,19 @@ export interface CryptoOperations {
 		input: Record<string, never>
 		output: { unlocked: boolean, fingerprint: string | null }
 	}
+	/**
+	 * Chiffrement d'une preuve (ged-chiffree-3) : le blob sort par parties sur
+	 * `port` (voir PartMessage), le trousseau et le hash en résultat.
+	 */
+	encryptEvidence: {
+		input: { file: Blob, recipients: Recipient[], port: MessagePort }
+		output: EncryptedEvidence
+	}
 }
+
+/**
+ * Messages du canal des parties d'une preuve chiffrée : le Worker envoie
+ * `{ part }` (ArrayBuffer transféré) et attend `{ ack: true }` avant de
+ * produire la suivante, ou `{ ack: false }` pour abandonner.
+ */
+export type PartMessage = { part: ArrayBuffer } | { ack: boolean }

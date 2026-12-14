@@ -11,7 +11,8 @@
  * - `unlock` : déverrouille la copie 1 et garde la clé dans ce Worker ;
  * - `rotate` : changement de mot de passe, seule la copie 1 est rechiffrée (13.02) ;
  * - `recover` : clé de récupération, nouveau mot de passe, nouvelles copies (13.03) ;
- * - `status` : clé déverrouillée ou non, et son empreinte.
+ * - `status` : clé déverrouillée ou non, et son empreinte ;
+ * - `encryptEvidence` : chiffre une preuve pour l'équipe du test, CEK confinée ici (ged-chiffree-3).
  *
  * Toute autre opération est refusée. Verrouiller revient à arrêter ce Worker
  * (`terminate()`) : la clé disparaît avec lui (ged-chiffree-2).
@@ -25,8 +26,9 @@ import noSimdUrl from 'argon2id/dist/no-simd.wasm?url'
 import type { PrivateKey } from 'openpgp'
 import { deriveAuth, type Argon2idFunction } from './authValue'
 import { generateRecoveryKey } from './recoveryKey'
+import { encryptEvidence, EvidenceError } from './evidence'
 import { createVault, recoverVault, rotatePassword, unlockWithPassword, VaultError } from './vault'
-import type { CryptoErrorReason, CryptoOperations } from './protocol'
+import type { CryptoErrorReason, CryptoOperations, PartMessage } from './protocol'
 
 /** Clé privée déverrouillée par `unlock` ; ne quitte jamais ce Worker. */
 let unlocked: PrivateKey | null = null
@@ -55,6 +57,30 @@ async function auth(password: string, instanceId: string, email: string): Promis
 	const argon2id = (await setupWasm(instantiate(simdUrl), instantiate(noSimdUrl))) as Argon2idFunction
 
 	return deriveAuth(argon2id, password, instanceId, email)
+}
+
+/** Abandon de l'envoi par le fil principal (erreur de l'API, annulation). */
+class UploadAborted extends Error {}
+
+/**
+ * Envoie une partie du blob sur le canal et attend l'accusé du fil principal.
+ *
+ * @param port Canal des parties.
+ * @param part Partie chiffrée (son tampon est transféré, donc vidé ici).
+ * @returns Une promesse tenue à l'accusé de réception.
+ */
+function sendPart(port: MessagePort, part: Uint8Array): Promise<void> {
+	return new Promise((resolve, reject) => {
+		port.onmessage = (event: MessageEvent<PartMessage>) => {
+			if ('ack' in event.data && event.data.ack) {
+				resolve()
+			} else {
+				reject(new UploadAborted())
+			}
+		}
+		const buffer = part.buffer as ArrayBuffer
+		port.postMessage({ part: buffer } satisfies PartMessage, [buffer])
+	})
 }
 
 /** Traitement de chaque opération autorisée. */
@@ -94,6 +120,14 @@ const operations: { [Op in keyof CryptoOperations]: (input: CryptoOperations[Op]
 	},
 
 	status: async () => ({ unlocked: unlocked !== null, fingerprint: unlocked?.getFingerprint() ?? null }),
+
+	encryptEvidence: async ({ file, recipients, port }) => {
+		try {
+			return await encryptEvidence(file.stream(), recipients, (part) => sendPart(port, part))
+		} finally {
+			port.close()
+		}
+	},
 }
 
 /**
@@ -103,8 +137,11 @@ const operations: { [Op in keyof CryptoOperations]: (input: CryptoOperations[Op]
  * @returns Le motif.
  */
 function reasonOf(error: unknown): CryptoErrorReason {
-	if (error instanceof VaultError) {
+	if (error instanceof VaultError || error instanceof EvidenceError) {
 		return error.reason
+	}
+	if (error instanceof UploadAborted) {
+		return 'upload_failed'
 	}
 	// Mémoire insuffisante (surtout sur mobile) : signalée comme telle, pas comme un secret faux (13.02).
 	const outOfMemory = error instanceof RangeError || String(error).includes('memory')

@@ -34,6 +34,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
 					{ path: 'perimetre', name: 'test-scope', component: () => import('./views/ScopeView.vue'), props: true },
 					{ path: 'vulnerabilites', name: 'test-vulnerabilities', component: () => import('./views/VulnerabilitiesView.vue'), props: true },
 					{ path: 'vulnerabilites/:vulnerabilityId', name: 'vulnerability', component: () => import('./views/VulnerabilityView.vue'), props: true },
+					{ path: 'documents', name: 'test-documents', component: () => import('./views/DocumentsView.vue'), props: true },
 				],
 			},
 			{ path: '/entreprise', name: 'company', component: () => import('./views/CompanyView.vue'), meta: { requiresAuth: true } },

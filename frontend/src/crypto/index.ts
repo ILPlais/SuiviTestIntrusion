@@ -12,10 +12,11 @@
  * Le fil principal n'importe ni openpgp.js ni argon2id : seuls les types du
  * protocole sont partagés.
  */
-import type { CryptoErrorReason, CryptoOperations } from './protocol'
+import type { CryptoErrorReason, CryptoOperations, PartMessage } from './protocol'
 
 export type { CryptoErrorReason } from './protocol'
 export type { VaultCopies } from './vault'
+export type { EncryptedEvidence, Recipient } from './evidence'
 
 /** Erreur d'une opération du Worker crypto. */
 export class CryptoError extends Error {
@@ -70,14 +71,15 @@ class CryptoWorkerClient {
 	 *
 	 * @param op Nom de l'opération.
 	 * @param input Paramètres de l'opération.
+	 * @param transfer Objets transférés au Worker (canal des parties d'une preuve).
 	 * @returns La sortie de l'opération.
 	 */
-	request<Op extends keyof CryptoOperations>(op: Op, input: CryptoOperations[Op]['input']): Promise<CryptoOperations[Op]['output']> {
+	request<Op extends keyof CryptoOperations>(op: Op, input: CryptoOperations[Op]['input'], transfer: Transferable[] = []): Promise<CryptoOperations[Op]['output']> {
 		const id = this.nextId++
 
 		return new Promise((resolve, reject) => {
 			this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject })
-			this.worker.postMessage({ ...input, id, op })
+			this.worker.postMessage({ ...input, id, op }, transfer)
 		})
 	}
 
@@ -164,6 +166,48 @@ export function rotate(passwordCopy: string, oldPassword: string, newPassword: s
  */
 export function recover(recoveryCopy: string, recoveryKey: string, newPassword: string, instanceId: string, email: string): Promise<CryptoOperations['recover']['output']> {
 	return once('recover', { recoveryCopy, recoveryKey, newPassword, instanceId, email })
+}
+
+/**
+ * Chiffre une preuve pour l'équipe du test dans un Worker dédié (ged-chiffree-3) :
+ * la CEK n'en sort pas ; chaque partie du blob est remise à `uploadPart`, et la
+ * suivante n'est produite qu'une fois la précédente envoyée (mémoire bornée).
+ *
+ * @param file Fichier choisi par l'utilisateur.
+ * @param recipients Membres de l'équipe (clés publiques et empreintes).
+ * @param uploadPart Envoie une partie ; une erreur abandonne le chiffrement.
+ * @returns Tailles, hash du blob et trousseau d'équipe.
+ */
+export async function encryptEvidenceFile(
+	file: Blob,
+	recipients: CryptoOperations['encryptEvidence']['input']['recipients'],
+	uploadPart: (part: Uint8Array, index: number) => Promise<void>,
+): Promise<CryptoOperations['encryptEvidence']['output']> {
+	const client = new CryptoWorkerClient()
+	const channel = new MessageChannel()
+	let index = 0
+	let failure: unknown = null
+	channel.port1.onmessage = async (event: MessageEvent<PartMessage>) => {
+		if (!('part' in event.data)) {
+			return
+		}
+		try {
+			await uploadPart(new Uint8Array(event.data.part), index++)
+			channel.port1.postMessage({ ack: true } satisfies PartMessage)
+		} catch (error) {
+			failure = error
+			channel.port1.postMessage({ ack: false } satisfies PartMessage)
+		}
+	}
+	try {
+		return await client.request('encryptEvidence', { file, recipients, port: channel.port2 }, [channel.port2])
+	} catch (error) {
+		// L'erreur de l'envoi (réponse de l'API) l'emporte sur le motif générique du Worker.
+		throw failure ?? error
+	} finally {
+		channel.port1.close()
+		client.terminate()
+	}
 }
 
 /** Worker de session, qui garde la clé privée déverrouillée. */

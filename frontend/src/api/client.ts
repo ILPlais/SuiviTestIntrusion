@@ -87,6 +87,29 @@ export async function postJson<T = null>(path: string, body: unknown = {}): Prom
 }
 
 /**
+ * POST multipart avec jeton CSRF (partie d'un blob de la GED, ged-chiffree-3) ;
+ * le navigateur pose lui-même l'en-tête Content-Type et sa frontière.
+ *
+ * @param path Chemin relatif à `/api/v1`.
+ * @param form Champs et fichiers envoyés.
+ * @returns Le corps JSON décodé, ou null pour 204.
+ */
+export async function postForm<T = null>(path: string, form: FormData): Promise<T> {
+	const response = await track(fetch(`${API_BASE}${path}`, {
+		method: 'POST',
+		credentials: 'same-origin',
+		referrerPolicy: 'same-origin',
+		headers: {
+			'Accept': 'application/json',
+			'X-XSRF-TOKEN': await csrfToken(),
+		},
+		body: form,
+	}))
+
+	return parse<T>(response)
+}
+
+/**
  * DELETE (JSON) avec jeton CSRF ; renvoie le corps JSON (null pour 204), ou lève une ApiError.
  *
  * @param path Chemin relatif à `/api/v1`.

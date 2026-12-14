@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AuditEvent;
+use App\Models\Document;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -11,3 +12,10 @@ Artisan::command('inspire', function () {
 
 // Purge quotidienne du journal d'audit selon la rétention (identite-6, suivi.audit.retention_days).
 Schedule::command('model:prune', ['--model' => [AuditEvent::class]])->daily();
+
+// Purge horaire des dépôts GED inachevés (ged-chiffree-3, suivi.ged.pending_hours).
+Artisan::command('suivi:purge-uploads', function () {
+	$purged = Document::purgeAbandonedUploads();
+	$this->info("🧹 {$purged} dépôt(s) inachevé(s) purgé(s).");
+})->purpose('Purge les sessions de téléversement de la GED abandonnées');
+Schedule::command('suivi:purge-uploads')->hourly();

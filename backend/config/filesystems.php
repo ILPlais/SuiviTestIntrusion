@@ -38,6 +38,17 @@ return [
 			'report' => false,
 		],
 
+		// Blobs chiffrés de la GED (ged-chiffree-3, 11.11) : hors base, jamais servis
+		// directement ; S3 viendra avec ged-chiffree-10.
+		'ged' => [
+			'driver' => 'local',
+			// Variable vide dans .env : dossier par défaut.
+			'root' => env('GED_STORAGE_PATH') ?: storage_path('app/ged'),
+			'serve' => false,
+			'throw' => true,
+			'report' => false,
+		],
+
 		'public' => [
 			'driver' => 'local',
 			'root' => storage_path('app/public'),

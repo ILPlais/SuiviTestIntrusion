@@ -36,6 +36,22 @@ return [
 	// Messages propres aux paramètres des listes (ApiListQuery) et aux tests
 	// d'intrusion (engagement-2).
 	'custom' => [
+		// Dépôt d'une preuve chiffrée (ged-chiffree-3).
+		'cipher_size' => [
+			'inconsistent' => 'La taille du fichier chiffré ne correspond pas à celle du fichier.',
+		],
+		'cipher_hash' => [
+			'mismatch' => 'Le fichier reçu ne correspond pas au fichier chiffré : dépôt annulé, recommencez.',
+		],
+		'links' => [
+			'foreign' => 'Un des objets liés n\'appartient pas à ce test.',
+		],
+		'keyring' => [
+			'team_mismatch' => 'L\'équipe du test a changé pendant le dépôt : rechargez la page et recommencez.',
+		],
+		'part' => [
+			'too_large' => 'Cette partie dépasse la taille annoncée du fichier chiffré.',
+		],
 		'user_id' => [
 			// Même message pour un compte inconnu, étranger, client final ou déjà
 			// membre : aucune énumération des comptes (engagement-9, 14.01).

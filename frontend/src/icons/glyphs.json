@@ -35,6 +35,9 @@
 		"dashboard": { "nf": "md-view_dashboard", "code": "f056e" },
 		"scope": { "nf": "md-lan", "code": "f0317" },
 		"vulnerabilities": { "nf": "md-bug", "code": "f00e4" },
-		"search": { "nf": "md-magnify", "code": "f0349" }
+		"search": { "nf": "md-magnify", "code": "f0349" },
+		"documents": { "nf": "md-file_lock", "code": "f0221" },
+		"upload": { "nf": "md-upload_lock", "code": "f1373" },
+		"readable": { "nf": "md-file_lock_open", "code": "f19c8" }
 	}
 }
