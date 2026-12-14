@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Audit\AuditLog;
 use App\Enums\AuditAction;
+use App\Enums\DocumentStatus;
 use App\Enums\TenantRole;
 use App\Http\Controllers\Controller;
 use App\Models\PenetrationTest;
 use App\Models\Tenant;
+use App\Models\Document;
+use App\Models\ShareRequest;
 use App\Models\TestMember;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\Pivot;
@@ -106,6 +109,11 @@ class TestMemberController extends Controller
 			throw ValidationException::withMessages(['user_id' => [__('validation.custom.user_id.not_assignable')]]);
 		}
 		app(AuditLog::class)->record(AuditAction::TestMemberAdded, $test, after: ['user_id' => $user->id, 'role' => $member->role->value]);
+		// Partage groupé (ged-chiffree-5, 13.05) : une seule demande pour tous les
+		// documents déjà déposés, confirmée dans le navigateur d'un détenteur.
+		if (Document::query()->where('test_id', $test->id)->where('status', DocumentStatus::Ready)->exists()) {
+			ShareRequest::open($test, null, $user, $actor);
+		}
 
 		return new JsonResponse(['data' => $this->present($member->setRelation('user', $user))], 201);
 	}

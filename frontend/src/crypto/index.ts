@@ -259,6 +259,25 @@ export async function decryptEvidenceFile(url: string, expected: CryptoOperation
 	return (await session.request('decryptEvidence', { url, expected, type })).file
 }
 
+/**
+ * Partage des CEK avec un bénéficiaire dans le Worker de session
+ * (ged-chiffree-5) : seules les nouvelles entrées de trousseau en sortent.
+ *
+ * @param documents Documents à partager, avec l'entrée du détenteur.
+ * @param beneficiary Clé publique et empreinte vérifiée du bénéficiaire.
+ * @returns Une entrée de trousseau par document.
+ */
+export async function shareEvidenceKeysWith(
+	documents: CryptoOperations['shareKeys']['input']['documents'],
+	beneficiary: CryptoOperations['shareKeys']['input']['beneficiary'],
+): Promise<CryptoOperations['shareKeys']['output']['entries']> {
+	if (session === null) {
+		throw new CryptoError('locked')
+	}
+
+	return (await session.request('shareKeys', { documents, beneficiary })).entries
+}
+
 /** Verrouille : arrête le Worker de session, la clé déchiffrée disparaît avec lui. */
 export function lockSession(): void {
 	session?.terminate()

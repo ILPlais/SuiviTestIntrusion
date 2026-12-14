@@ -226,6 +226,81 @@ export async function encryptEvidence(
 	}
 }
 
+/**
+ * Tire la CEK d'une entrée de trousseau avec la clé privée.
+ *
+ * @param pkesk PKESK v6 en Base64.
+ * @param privateKey Clé privée déverrouillée.
+ * @returns La CEK (à effacer après usage).
+ */
+async function openCek(pkesk: string, privateKey: openpgp.PrivateKey): Promise<Uint8Array> {
+	try {
+		const [sessionKey] = await openpgp.decryptSessionKeys({
+			message: await openpgp.readMessage({ binaryMessage: fromBase64(pkesk) }),
+			decryptionKeys: privateKey,
+		})
+		if (!sessionKey) {
+			throw new EvidenceError('no_key')
+		}
+
+		return sessionKey.data
+	} catch {
+		throw new EvidenceError('no_key')
+	}
+}
+
+/** Document dont un détenteur partage la CEK (ged-chiffree-5). */
+export interface EvidenceToShare {
+	/** Identifiant du document. */
+	id: string
+	/** Valeur de `schema_crypto`. */
+	schema: string
+	/** Entrée de trousseau du détenteur : PKESK v6 en Base64. */
+	pkesk: string
+}
+
+/** Entrée de trousseau produite pour le bénéficiaire d'un partage. */
+export interface SharedEntry {
+	/** Identifiant du document. */
+	documentId: string
+	/** PKESK v6 pour le bénéficiaire, en Base64. */
+	pkesk: string
+}
+
+/**
+ * Partage des CEK avec un bénéficiaire (ged-chiffree-5, 11.11) : chaque CEK est
+ * tirée de l'entrée du détenteur puis chiffrée pour la clé publique du
+ * bénéficiaire, dont l'empreinte est vérifiée d'abord (celle que le
+ * détenteur a contrôlée hors bande). Les blobs ne sont pas touchés.
+ *
+ * @param documents Documents à partager, avec l'entrée du détenteur.
+ * @param beneficiary Clé publique et empreinte du bénéficiaire.
+ * @param privateKey Clé privée déverrouillée du détenteur.
+ * @returns Une entrée de trousseau par document.
+ */
+export async function shareEvidenceKeys(
+	documents: EvidenceToShare[],
+	beneficiary: Recipient,
+	privateKey: openpgp.PrivateKey,
+): Promise<SharedEntry[]> {
+	const [{ key }] = await readRecipients([beneficiary])
+	const entries: SharedEntry[] = []
+	for (const document of documents) {
+		if (document.schema !== SCHEMA_CRYPTO) {
+			throw new EvidenceError('unsupported')
+		}
+		const cek = await openCek(document.pkesk, privateKey)
+		try {
+			const [entry] = await buildKeyring(cek, [{ userId: beneficiary.userId, key }])
+			entries.push({ documentId: document.id, pkesk: entry.pkesk })
+		} finally {
+			cek.fill(0)
+		}
+	}
+
+	return entries
+}
+
 /** Ce que le serveur annonce d'un document à déchiffrer (ged-chiffree-4). */
 export interface EvidenceToDecrypt {
 	/** Valeur de `schema_crypto` : seule celle de la V1 est connue. */
@@ -260,20 +335,7 @@ export async function decryptEvidence(
 		throw new EvidenceError('unsupported')
 	}
 
-	let cek: Uint8Array
-	try {
-		const [sessionKey] = await openpgp.decryptSessionKeys({
-			message: await openpgp.readMessage({ binaryMessage: fromBase64(expected.pkesk) }),
-			decryptionKeys: privateKey,
-		})
-		if (!sessionKey) {
-			throw new EvidenceError('no_key')
-		}
-		cek = sessionKey.data
-	} catch {
-		throw new EvidenceError('no_key')
-	}
-
+	const cek = await openCek(expected.pkesk, privateKey)
 	const hash = sha256.create()
 	const hashed = blob.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
 		transform(chunk, controller) {

@@ -3,7 +3,7 @@
  * le fil principal, pour que chaque opération ait des entrées et des sorties
  * typées. Aucune sortie ne contient de clé privée déchiffrée ni de mot de passe.
  */
-import type { EncryptedEvidence, EvidenceToDecrypt, Recipient } from './evidence'
+import type { EncryptedEvidence, EvidenceToDecrypt, EvidenceToShare, Recipient, SharedEntry } from './evidence'
 import type { VaultCopies } from './vault'
 
 /** Valeur de `schema_crypto` des preuves chiffrées par le Worker (13.01). */
@@ -73,6 +73,14 @@ export interface CryptoOperations {
 	decryptEvidence: {
 		input: { url: string, expected: EvidenceToDecrypt, type: string }
 		output: { file: Blob }
+	}
+	/**
+	 * Partage de CEK (ged-chiffree-5), dans le Worker de session : les CEK du
+	 * détenteur sont chiffrées pour le bénéficiaire, sans quitter le Worker.
+	 */
+	shareKeys: {
+		input: { documents: EvidenceToShare[], beneficiary: Recipient }
+		output: { entries: SharedEntry[] }
 	}
 }
 

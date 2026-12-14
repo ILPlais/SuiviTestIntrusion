@@ -139,6 +139,9 @@ enum AuditAction: string
 	/** Preuve chiffrée déposée : blob complet, hash vérifié (ged-chiffree-3). */
 	case DocumentUploaded = 'document.uploaded';
 
+	/** Accès à un document accordé à un compte (ACL, ged-chiffree-5). */
+	case DocumentAccessGranted = 'document.access_granted';
+
 	/** Document partagé avec un utilisateur. */
 	case DocumentShared = 'document.shared';
 

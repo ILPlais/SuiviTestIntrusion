@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Enums\DocumentStatus;
 use App\Models\Document;
+use App\Models\DocumentAccess;
 use App\Models\PenetrationTest;
 use App\Models\User;
 
@@ -12,9 +13,10 @@ use App\Models\User;
  *
  * Seuls les membres de l'équipe du test (engagement-9) déposent : ils sont les
  * détenteurs des CEK. La liste des documents se lit par l'équipe et par ceux
- * qui dirigent le test ; le client final n'y accède que par une ACL
- * (ged-chiffree-5). Lire la liste ne donne pas la clé : il faut encore une
- * entrée dans le trousseau (11.11, ET logique).
+ * qui dirigent le test ; tout autre compte de l'organisation (client final
+ * compris) ne voit que les documents que lui ouvre une ACL (ged-chiffree-5).
+ * Lire un document ne donne pas la clé : il faut encore une entrée dans le
+ * trousseau (11.11, ET logique).
  */
 class DocumentPolicy
 {
@@ -31,7 +33,38 @@ class DocumentPolicy
 	}
 
 	/**
-	 * Lire la liste des documents d'un test.
+	 * Vrai si l'utilisateur voit tous les documents du test : membre de
+	 * l'équipe, chef de projet de l'organisation ou administrateur.
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param PenetrationTest $test Test visé.
+	 * @return bool
+	 */
+	public static function seesWholeTest(User $user, PenetrationTest $test): bool
+	{
+		return self::isTeamMember($user, $test) || PenetrationTestPolicy::manages($user, $user->roleIn($test->tenant_id));
+	}
+
+	/**
+	 * Vrai si le compte a droit au document (équipe, direction du test ou ACL) :
+	 * condition pour recevoir sa CEK.
+	 *
+	 * @param User $user Compte visé.
+	 * @param Document $document Document visé.
+	 * @return bool
+	 */
+	public static function entitled(User $user, Document $document): bool
+	{
+		/** @var PenetrationTest $test */
+		$test = $document->test;
+
+		return self::seesWholeTest($user, $test)
+			|| DocumentAccess::query()->where('document_id', $document->id)->where('user_id', $user->id)->exists();
+	}
+
+	/**
+	 * Lire la liste des documents d'un test : tout membre de l'organisation ; la
+	 * liste se restreint aux documents ouverts par une ACL hors de l'équipe.
 	 *
 	 * @param User $user Utilisateur courant.
 	 * @param PenetrationTest $test Test visé.
@@ -39,13 +72,12 @@ class DocumentPolicy
 	 */
 	public function viewAny(User $user, PenetrationTest $test): bool
 	{
-		return self::isTeamMember($user, $test) || PenetrationTestPolicy::manages($user, $user->roleIn($test->tenant_id));
+		return self::seesWholeTest($user, $test) || $user->roleIn($test->tenant_id) !== null;
 	}
 
 	/**
 	 * Lire un document (métadonnées, blob chiffré, sa propre entrée de
-	 * trousseau) : mêmes droits que la liste, en attendant les ACL de
-	 * ged-chiffree-5. Le blob reste illisible sans entrée de trousseau.
+	 * trousseau). Le blob reste illisible sans entrée de trousseau.
 	 *
 	 * @param User $user Utilisateur courant.
 	 * @param Document $document Document visé.
@@ -53,10 +85,20 @@ class DocumentPolicy
 	 */
 	public function view(User $user, Document $document): bool
 	{
-		/** @var PenetrationTest $test */
-		$test = $document->test;
+		return $document->status === DocumentStatus::Ready && self::entitled($user, $document);
+	}
 
-		return $document->status === DocumentStatus::Ready && $this->viewAny($user, $test);
+	/**
+	 * Accorder l'accès à un document (ACL, 11.11) : chef de projet de
+	 * l'organisation ou administrateur.
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param Document $document Document visé.
+	 * @return bool
+	 */
+	public function grantAccess(User $user, Document $document): bool
+	{
+		return $document->status === DocumentStatus::Ready && PenetrationTestPolicy::manages($user, $user->roleIn($document->tenant_id));
 	}
 
 	/**
