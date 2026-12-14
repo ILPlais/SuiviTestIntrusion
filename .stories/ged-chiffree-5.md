@@ -3,7 +3,7 @@
 **ID:** ged-chiffree-5
 **Epic:** ged-chiffree
 **Sprint:** 7
-**Status:** todo
+**Status:** in-progress
 **Points:** 5
 
 ## Context
@@ -21,6 +21,8 @@ En tant que chef de projet, je veux donner accès à un document à un collègue
 ## Technical Notes
 
 Dépend de ged-chiffree-4 et identite-5.
+
+Décisions du 2026-12-14 : les demandes de partage sont une table, présentée aux détenteurs dans un encadré « Partages à traiter » de l'écran Documents, avec un compteur dans le menu du test (exploitation-1 en fera des notifications) ; chaque partage est confirmé par un détenteur, qui voit le bénéficiaire et l'empreinte de sa clé à vérifier hors bande ; une seule confirmation couvre tous les documents du test pour un membre affecté plus tard.
 
 ## Definition of Done
 
