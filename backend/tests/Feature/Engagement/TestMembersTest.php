@@ -135,7 +135,8 @@ class TestMembersTest extends TestCase
 
 		$this->assertTrue(TestMember::query()->where('test_id', $test->id)->where('user_id', $tester->id)->exists());
 		$event = AuditEvent::query()->where('action', AuditAction::TestMemberAdded)->sole();
-		$this->assertSame(['user_id' => $tester->id, 'role' => 'tester'], $event->after);
+		// assertEquals : MySQL range les clés d'un objet JSON dans son propre ordre.
+		$this->assertEquals(['user_id' => $tester->id, 'role' => 'tester'], $event->after);
 	}
 
 	/**
@@ -216,7 +217,8 @@ class TestMembersTest extends TestCase
 
 		$this->assertFalse(TestMember::query()->where('user_id', $tester->id)->exists());
 		$event = AuditEvent::query()->where('action', AuditAction::TestMemberRemoved)->sole();
-		$this->assertSame(['user_id' => $tester->id, 'role' => 'tester'], $event->before);
+		// assertEquals : MySQL range les clés d'un objet JSON dans son propre ordre.
+		$this->assertEquals(['user_id' => $tester->id, 'role' => 'tester'], $event->before);
 	}
 
 	/**
