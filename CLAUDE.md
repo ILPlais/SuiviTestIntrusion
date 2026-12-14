@@ -25,7 +25,7 @@ Application Web de suivi de tests d'intrusion. Le projet est en **début de dév
 
 ## Planification (ECC)
 
-Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 76 stories (56 en V1 dont 31 terminées, 20 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 6 terminés ; planification en points dans `22.01`.
+Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 11 epics, 82 stories (56 en V1 dont 31 terminées, 26 reportées en V2, dont l'epic `assistant-ia` et decisions-9 ajoutés pour l'IA ([[53.01 Assistant IA]]) : mention « Reportée en V2 » dans la story), sprints 1 à 6 terminés ; planification en points dans `22.01`.
 
 - Projet personnel mené sur du temps libre : aucune date prévue (ni sprint, ni livraison). Un sprint est un lot d'environ 15 points ; seul le **temps réellement passé** compte, noté dans le tableau de `22.01` à la fin de chaque story.
 
