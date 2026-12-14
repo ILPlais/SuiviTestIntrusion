@@ -36,6 +36,11 @@ return [
 	// Messages propres aux paramètres des listes (ApiListQuery) et aux tests
 	// d'intrusion (engagement-2).
 	'custom' => [
+		'user_id' => [
+			// Même message pour un compte inconnu, étranger, client final ou déjà
+			// membre : aucune énumération des comptes (engagement-9, 14.01).
+			'not_assignable' => 'Ce compte ne peut pas être affecté à l\'équipe de ce test.',
+		],
 		'tenant_id' => [
 			// Même message pour une organisation inconnue et une organisation
 			// étrangère : aucune énumération des autres clients (11.06).

@@ -1,6 +1,6 @@
 <!--
 	Synthèse d'un test (socle-9, maquette 02 de 15.01) : risque global, fiche du
-	test et changement de statut, historique ; dans le gabarit TestLayout, qui
+	test et changement de statut, équipe (engagement-9), historique ; dans le gabarit TestLayout, qui
 	porte le titre, le bandeau et le menu.
 
 	Fiche d'un test d'intrusion (engagement-2, 11.05, 11.08) : lecture pour tous
@@ -19,6 +19,7 @@ import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
 import { TEST_CONTEXT } from '../api/testContext'
 import ActionIcon from '../components/ActionIcon.vue'
 import RiskSummary from '../components/RiskSummary.vue'
+import TestTeam from '../components/TestTeam.vue'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -380,6 +381,11 @@ watch(() => props.id, load, { immediate: true })
 				</button>
 			</form>
 		</div>
+
+		<TestTeam
+			:test-id="test.id"
+			:can-manage="test.can_manage"
+		/>
 
 		<section
 			class="panel soft"

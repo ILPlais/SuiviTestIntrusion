@@ -113,6 +113,12 @@ enum AuditAction: string
 	/** Test supprimé. */
 	case TestDeleted = 'test.deleted';
 
+	/** Membre affecté à l'équipe d'un test (engagement-9). */
+	case TestMemberAdded = 'test.member_added';
+
+	/** Membre retiré de l'équipe d'un test (engagement-9). */
+	case TestMemberRemoved = 'test.member_removed';
+
 	/** Vulnérabilité créée. */
 	case VulnerabilityCreated = 'vulnerability.created';
 
