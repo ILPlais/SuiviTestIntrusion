@@ -83,6 +83,9 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 			->withoutMiddleware('throttle:standard')->middleware('concurrent:heavy')->name('documents.parts');
 		Route::post('documents/{document}/complete', [DocumentController::class, 'complete'])->middleware(['throttle:heavy', 'concurrent:heavy'])->name('documents.complete');
 		Route::delete('documents/{document}/upload', [DocumentController::class, 'abort'])->name('documents.abort');
+		// Lecture (ged-chiffree-4) : fiche et entrée de trousseau, puis blob chiffré.
+		Route::get('documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
+		Route::get('documents/{document}/blob', [DocumentController::class, 'blob'])->middleware('concurrent:export')->name('documents.blob');
 		// Périmètre réseau (engagement-4) : liste et création par le test, le reste par l'objet.
 		Route::apiResource('tests.scope-objects', ScopeObjectController::class)->shallow();
 		// Fiches de vulnérabilité (vulnerabilites-3) : même découpage que le périmètre.

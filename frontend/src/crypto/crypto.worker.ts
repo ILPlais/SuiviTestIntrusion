@@ -26,7 +26,7 @@ import noSimdUrl from 'argon2id/dist/no-simd.wasm?url'
 import type { PrivateKey } from 'openpgp'
 import { deriveAuth, type Argon2idFunction } from './authValue'
 import { generateRecoveryKey } from './recoveryKey'
-import { encryptEvidence, EvidenceError } from './evidence'
+import { decryptEvidence, encryptEvidence, EvidenceError } from './evidence'
 import { createVault, recoverVault, rotatePassword, unlockWithPassword, VaultError } from './vault'
 import type { CryptoErrorReason, CryptoOperations, PartMessage } from './protocol'
 
@@ -58,6 +58,12 @@ async function auth(password: string, instanceId: string, email: string): Promis
 
 	return deriveAuth(argon2id, password, instanceId, email)
 }
+
+/** Blob introuvable ou refusé par l'API. */
+class DownloadFailed extends Error {}
+
+/** Clé privée non déverrouillée dans ce Worker. */
+class Locked extends Error {}
 
 /** Abandon de l'envoi par le fil principal (erreur de l'API, annulation). */
 class UploadAborted extends Error {}
@@ -128,6 +134,20 @@ const operations: { [Op in keyof CryptoOperations]: (input: CryptoOperations[Op]
 			port.close()
 		}
 	},
+
+	decryptEvidence: async ({ url, expected, type }) => {
+		if (unlocked === null) {
+			throw new Locked()
+		}
+		// Le Worker lit le blob lui-même : le clair ne passe par le fil principal qu'une fois vérifié.
+		const response = await fetch(url, { credentials: 'same-origin', referrerPolicy: 'same-origin' })
+		if (!response.ok || response.body === null) {
+			throw new DownloadFailed()
+		}
+		const chunks = await decryptEvidence(response.body, expected, unlocked)
+
+		return { file: new Blob(chunks as BlobPart[], { type }) }
+	},
 }
 
 /**
@@ -142,6 +162,12 @@ function reasonOf(error: unknown): CryptoErrorReason {
 	}
 	if (error instanceof UploadAborted) {
 		return 'upload_failed'
+	}
+	if (error instanceof DownloadFailed) {
+		return 'download_failed'
+	}
+	if (error instanceof Locked) {
+		return 'locked'
 	}
 	// Mémoire insuffisante (surtout sur mobile) : signalée comme telle, pas comme un secret faux (13.02).
 	const outOfMemory = error instanceof RangeError || String(error).includes('memory')

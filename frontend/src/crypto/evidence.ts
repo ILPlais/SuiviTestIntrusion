@@ -58,7 +58,7 @@ export interface EncryptedEvidence {
 
 /** Erreur du chiffrement d'une preuve. */
 export class EvidenceError extends Error {
-	readonly reason: 'fingerprint_mismatch' | 'no_recipient'
+	readonly reason: 'fingerprint_mismatch' | 'no_recipient' | 'unsupported' | 'integrity' | 'no_key'
 
 	/**
 	 * Construit l'erreur avec son motif.
@@ -92,6 +92,22 @@ async function readRecipients(recipients: Recipient[]): Promise<{ userId: number
 
 		return { userId, key }
 	}))
+}
+
+/**
+ * Décode du Base64 en octets.
+ *
+ * @param text Chaîne Base64.
+ * @returns Les octets.
+ */
+function fromBase64(text: string): Uint8Array {
+	const binary = atob(text)
+	const bytes = new Uint8Array(binary.length)
+	for (let index = 0; index < binary.length; index++) {
+		bytes[index] = binary.charCodeAt(index)
+	}
+
+	return bytes
 }
 
 /**
@@ -208,4 +224,89 @@ export async function encryptEvidence(
 		// La CEK ne survit pas à l'opération (13.04) : seules les entrées chiffrées sortent.
 		cek.fill(0)
 	}
+}
+
+/** Ce que le serveur annonce d'un document à déchiffrer (ged-chiffree-4). */
+export interface EvidenceToDecrypt {
+	/** Valeur de `schema_crypto` : seule celle de la V1 est connue. */
+	schema: string
+	/** SHA-256 attendu du blob, en hexadécimal. */
+	cipherHash: string
+	/** Entrée de trousseau de l'utilisateur : PKESK v6 en Base64. */
+	pkesk: string
+}
+
+/**
+ * Déchiffre une preuve (ged-chiffree-4, 13.01) : CEK tirée du PKESK avec la clé
+ * privée, puis blob déchiffré en flux pendant que son SHA-256 est calculé.
+ * Aucun clair n'est livré si le hash diffère de celui enregistré à la
+ * finalisation, ou si un tag AEAD échoue (blob altéré ou tronqué).
+ *
+ * Le clair est rassemblé en mémoire : la taille d'un dépôt est plafonnée
+ * (`GED_MAX_FILE_SIZE`, 100 Mio par défaut), voir la preuve de faisabilité
+ * de 13.01 pour la mémoire consommée.
+ *
+ * @param blob Flux du blob chiffré, tel que servi par l'API.
+ * @param expected Schéma, hash et entrée de trousseau annoncés.
+ * @param privateKey Clé privée déverrouillée de l'utilisateur.
+ * @returns Les morceaux du clair, dans l'ordre.
+ */
+export async function decryptEvidence(
+	blob: ReadableStream<Uint8Array>,
+	expected: EvidenceToDecrypt,
+	privateKey: openpgp.PrivateKey,
+): Promise<Uint8Array[]> {
+	if (expected.schema !== SCHEMA_CRYPTO) {
+		throw new EvidenceError('unsupported')
+	}
+
+	let cek: Uint8Array
+	try {
+		const [sessionKey] = await openpgp.decryptSessionKeys({
+			message: await openpgp.readMessage({ binaryMessage: fromBase64(expected.pkesk) }),
+			decryptionKeys: privateKey,
+		})
+		if (!sessionKey) {
+			throw new EvidenceError('no_key')
+		}
+		cek = sessionKey.data
+	} catch {
+		throw new EvidenceError('no_key')
+	}
+
+	const hash = sha256.create()
+	const hashed = blob.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+		transform(chunk, controller) {
+			hash.update(chunk)
+			controller.enqueue(chunk)
+		},
+	}))
+	const chunks: Uint8Array[] = []
+	try {
+		// Un PKESK v6 ne porte pas l'algorithme : il vient de schema_crypto (13.01).
+		const { data } = await openpgp.decrypt({
+			message: await openpgp.readMessage({ binaryMessage: hashed }),
+			sessionKeys: { data: cek, algorithm: 'aes256', aeadAlgorithm: 'gcm' },
+			format: 'binary',
+			config: { allowUnauthenticatedStream: false },
+		})
+		const reader = (data as ReadableStream<Uint8Array>).getReader()
+		for (;;) {
+			const { done, value } = await reader.read()
+			if (done) {
+				break
+			}
+			chunks.push(value)
+		}
+	} catch {
+		throw new EvidenceError('integrity')
+	} finally {
+		cek.fill(0)
+	}
+
+	if (bytesToHex(hash.digest()) !== expected.cipherHash.toLowerCase()) {
+		throw new EvidenceError('integrity')
+	}
+
+	return chunks
 }

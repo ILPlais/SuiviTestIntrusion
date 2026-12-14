@@ -3,13 +3,14 @@
 /**
  * Chiffrement d'une preuve (ged-chiffree-3, 13.01, 13.05) : CEK aléatoire,
  * blob SEIPD v2 découpé en parties, hash SHA-256 du ciphertext, trousseau
- * d'équipe (un PKESK v6 par membre), empreintes vérifiées.
+ * d'équipe (un PKESK v6 par membre), empreintes vérifiées ; déchiffrement
+ * (ged-chiffree-4) avec contrôle du hash et des tags AEAD.
  */
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import * as openpgp from 'openpgp'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { encryptEvidence, EvidenceError, SCHEMA_CRYPTO, type Recipient } from '../../src/crypto/evidence'
+import { decryptEvidence, encryptEvidence, EvidenceError, SCHEMA_CRYPTO, type Recipient } from '../../src/crypto/evidence'
 
 /** Membre de test : clé privée et destinataire publié par le serveur. */
 interface Member {
@@ -153,5 +154,57 @@ describe('encryptEvidence', () => {
 
 	it('refuse une équipe vide', async () => {
 		await expect(encryptEvidence(streamOf(plain), [], async () => {})).rejects.toMatchObject({ reason: 'no_recipient' })
+	})
+})
+
+describe('decryptEvidence', () => {
+	let tester: Member
+	let client: Member
+	const plain = new Uint8Array(600_000)
+	let blob: Uint8Array
+	let result: Awaited<ReturnType<typeof encryptEvidence>>
+
+	beforeAll(async () => {
+		[tester, client] = await Promise.all([member(3), member(4)])
+		for (let i = 0; i < plain.length; i++) {
+			plain[i] = (i * 17) % 253
+		}
+		const parts: Uint8Array[] = []
+		result = await encryptEvidence(streamOf(plain), [tester.recipient], async (part) => {
+			parts.push(part)
+		})
+		blob = concat(parts)
+	})
+
+	/**
+	 * Attentes du serveur pour le blob chiffré du test.
+	 *
+	 * @returns Schéma, hash et entrée du testeur.
+	 */
+	function expected() {
+		return { schema: SCHEMA_CRYPTO, cipherHash: result.cipherHash, pkesk: result.keyring[0].pkesk }
+	}
+
+	it('rend le clair intact d\'un blob dont le hash correspond', async () => {
+		const chunks = await decryptEvidence(streamOf(blob), expected(), tester.privateKey)
+
+		expect(concat(chunks)).toEqual(plain)
+	})
+
+	it('ne livre rien si le hash enregistré diffère', async () => {
+		await expect(decryptEvidence(streamOf(blob), { ...expected(), cipherHash: '0'.repeat(64) }, tester.privateKey))
+			.rejects.toMatchObject({ reason: 'integrity' })
+	})
+
+	it('ne livre rien pour un blob altéré ou tronqué', async () => {
+		const altered = blob.slice()
+		altered[altered.length - 100] ^= 1
+		await expect(decryptEvidence(streamOf(altered), expected(), tester.privateKey)).rejects.toMatchObject({ reason: 'integrity' })
+		await expect(decryptEvidence(streamOf(blob.slice(0, blob.length - 5000)), expected(), tester.privateKey)).rejects.toMatchObject({ reason: 'integrity' })
+	})
+
+	it('refuse une clé hors du trousseau et un schéma inconnu', async () => {
+		await expect(decryptEvidence(streamOf(blob), expected(), client.privateKey)).rejects.toMatchObject({ reason: 'no_key' })
+		await expect(decryptEvidence(streamOf(blob), { ...expected(), schema: 'openpgp-v7' }, tester.privateKey)).rejects.toBeInstanceOf(EvidenceError)
 	})
 })

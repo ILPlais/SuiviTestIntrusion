@@ -149,7 +149,25 @@
 		"unknownOwner": "inconnu",
 		"readable": "Lisible",
 		"shareRequested": "Partage demandé",
-		"previewNote": "Seuls les PNG, JPEG, WebP, GIF et le texte s’afficheront ; les autres types se téléchargeront (13.04)."
+		"previewNote": "Seuls les PNG, JPEG, WebP, GIF et le texte s’affichent ; les autres types se téléchargent (13.04).",
+		"decrypting": "Déchiffrement dans votre navigateur…",
+		"noKey": "Votre clé n’est pas encore dans le trousseau de ce document : un détenteur doit la partager.",
+		"openErrors": {
+			"locked": "Votre clé privée est verrouillée : déverrouillez votre coffre pour lire ce document.",
+			"integrity": "Le fichier reçu ne correspond pas au document déposé (empreinte ou authentification en échec) : rien n’a été affiché.",
+			"no_key": "Votre clé ne permet pas d’ouvrir ce document.",
+			"unsupported": "Ce document utilise un format de chiffrement inconnu de cette version.",
+			"failed": "Le document n’a pas pu être déchiffré. Réessayez."
+		},
+		"imageAlt": "Aperçu de {name}",
+		"decryptedInMemory": "Aperçu déchiffré en mémoire",
+		"textPreview": "Contenu du document",
+		"truncated": "Aperçu tronqué : téléchargez le document pour le lire en entier.",
+		"noPreview": "Pas d’aperçu pour ce type de fichier : téléchargez-le.",
+		"schema": "Schéma",
+		"fingerprint": "Empreinte SHA-256 du chiffré",
+		"download": "Télécharger",
+		"close": "Fermer"
 	},
 	"team": {
 		"heading": "Équipe du test",

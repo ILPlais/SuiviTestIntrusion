@@ -9,9 +9,9 @@
  * serveur vérifie avant de rendre le document visible. En cas d'échec, la
  * session est abandonnée pour ne pas laisser de blob partiel.
  */
-import { encryptEvidenceFile } from '../crypto'
+import { decryptEvidenceFile, encryptEvidenceFile } from '../crypto'
 import { SCHEMA_CRYPTO } from '../crypto/protocol'
-import { deleteJson, getJson, postForm, postJson } from './client'
+import { API_BASE, deleteJson, getJson, postForm, postJson } from './client'
 import { fetchMembers } from './testMembers'
 
 /** Types d'objets auxquels une preuve se rattache en V1. */
@@ -41,6 +41,14 @@ export interface EvidenceDocument {
 	has_key: boolean
 	created_at: string
 }
+
+/** Fiche d'un document : avec l'entrée de trousseau de l'utilisateur, ou null. */
+export interface EvidenceDocumentDetail extends EvidenceDocument {
+	pkesk: string | null
+}
+
+/** Erreur levée quand l'utilisateur ne détient pas la clé du document. */
+export class NoDocumentKeyError extends Error {}
 
 /** Erreur levée quand l'équipe du test n'a aucun membre doté d'une clé. */
 export class NoTeamKeyError extends Error {}
@@ -106,5 +114,58 @@ export async function uploadEvidence(
 		// finalisation refusée a déjà supprimé le dépôt (404, ignoré).
 		await deleteJson(`${base}/upload`).catch(() => null)
 		throw error
+	}
+}
+
+/**
+ * Fiche d'un document.
+ *
+ * @param id Identifiant (ULID) du document.
+ * @returns Métadonnées et entrée de trousseau de l'utilisateur.
+ */
+export async function fetchDocument(id: string): Promise<EvidenceDocumentDetail> {
+	return (await getJson<{ data: EvidenceDocumentDetail }>(`/documents/${encodeURIComponent(id)}`)).data
+}
+
+/**
+ * Déchiffre une preuve dans le Worker de session (ged-chiffree-4) : le blob est
+ * lu, son hash vérifié, puis le clair rendu, typé application/octet-stream
+ * (l'aperçu choisit lui-même le type affiché, 13.04).
+ *
+ * @param id Identifiant du document.
+ * @returns La fiche et le clair.
+ */
+export async function openEvidence(id: string): Promise<{ document: EvidenceDocumentDetail, plain: Blob }> {
+	const document = await fetchDocument(id)
+	if (document.pkesk === null || document.cipher_hash === null) {
+		throw new NoDocumentKeyError()
+	}
+	const plain = await decryptEvidenceFile(`${API_BASE}/documents/${encodeURIComponent(id)}/blob`, {
+		schema: document.schema_crypto,
+		cipherHash: document.cipher_hash,
+		pkesk: document.pkesk,
+	}, 'application/octet-stream')
+
+	return { document, plain }
+}
+
+/**
+ * Enregistre un clair sur le disque de l'utilisateur, sous son nom d'origine,
+ * en application/octet-stream : jamais ouvert dans un onglet (13.04).
+ *
+ * @param plain Clair déchiffré.
+ * @param name Nom d'origine du fichier.
+ */
+export function saveEvidence(plain: Blob, name: string): void {
+	const url = URL.createObjectURL(new Blob([plain], { type: 'application/octet-stream' }))
+	try {
+		const link = window.document.createElement('a')
+		link.href = url
+		link.download = name
+		link.rel = 'noopener'
+		link.click()
+	} finally {
+		// Le téléchargement a déjà démarré : l'URL peut être libérée au tour suivant.
+		setTimeout(() => URL.revokeObjectURL(url), 0)
 	}
 }

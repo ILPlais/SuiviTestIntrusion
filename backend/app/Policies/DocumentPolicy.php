@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\DocumentStatus;
 use App\Models\Document;
 use App\Models\PenetrationTest;
 use App\Models\User;
@@ -39,6 +40,23 @@ class DocumentPolicy
 	public function viewAny(User $user, PenetrationTest $test): bool
 	{
 		return self::isTeamMember($user, $test) || PenetrationTestPolicy::manages($user, $user->roleIn($test->tenant_id));
+	}
+
+	/**
+	 * Lire un document (métadonnées, blob chiffré, sa propre entrée de
+	 * trousseau) : mêmes droits que la liste, en attendant les ACL de
+	 * ged-chiffree-5. Le blob reste illisible sans entrée de trousseau.
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param Document $document Document visé.
+	 * @return bool
+	 */
+	public function view(User $user, Document $document): bool
+	{
+		/** @var PenetrationTest $test */
+		$test = $document->test;
+
+		return $document->status === DocumentStatus::Ready && $this->viewAny($user, $test);
 	}
 
 	/**

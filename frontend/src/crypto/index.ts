@@ -242,6 +242,23 @@ export async function sessionStatus(): Promise<CryptoOperations['status']['outpu
 	return session ? session.request('status', {}) : { unlocked: false, fingerprint: null }
 }
 
+/**
+ * Déchiffre une preuve dans le Worker de session (ged-chiffree-4) : il lit le
+ * blob, en vérifie le hash et ne rend que le clair intact.
+ *
+ * @param url URL du blob chiffré (même origine).
+ * @param expected Schéma, hash et entrée de trousseau annoncés par l'API.
+ * @param type Type du Blob rendu (application/octet-stream hors aperçu, 13.04).
+ * @returns Le clair, en Blob.
+ */
+export async function decryptEvidenceFile(url: string, expected: CryptoOperations['decryptEvidence']['input']['expected'], type: string): Promise<Blob> {
+	if (session === null) {
+		throw new CryptoError('locked')
+	}
+
+	return (await session.request('decryptEvidence', { url, expected, type })).file
+}
+
 /** Verrouille : arrête le Worker de session, la clé déchiffrée disparaît avec lui. */
 export function lockSession(): void {
 	session?.terminate()

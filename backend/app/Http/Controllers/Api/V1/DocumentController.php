@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Dépôt de preuves chiffrées dans la GED (ged-chiffree-3, 11.11, 13.01, 13.05).
@@ -68,6 +69,44 @@ class DocumentController extends Controller
 			->get();
 
 		return new JsonResponse(['data' => $documents->map(fn (Document $document) => $this->present($document, $user))->all()]);
+	}
+
+	/**
+	 * Fiche d'un document, avec l'entrée de trousseau de l'utilisateur courant
+	 * (PKESK en Base64), ou null s'il n'en détient pas (ged-chiffree-4).
+	 *
+	 * @param Request $request Requête courante.
+	 * @param Document $document Document résolu à travers le filtre (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function show(Request $request, Document $document): JsonResponse
+	{
+		Gate::authorize('view', $document);
+		$user = $this->user($request);
+		/** @var KeyringEntry|null $entry */
+		$entry = $document->keyring()->where('user_id', $user->id)->first();
+
+		return new JsonResponse(['data' => $this->present($document->load('links', 'owner'), $user) + [
+			'pkesk' => $entry?->pkesk,
+		]]);
+	}
+
+	/**
+	 * Blob chiffré, en octets opaques (13.04 : application/octet-stream en
+	 * pièce jointe, sans le nom d'origine). Le navigateur vérifie son hash avant
+	 * d'en livrer le clair.
+	 *
+	 * @param Document $document Document résolu à travers le filtre (404 sinon).
+	 * @return BinaryFileResponse
+	 */
+	public function blob(Document $document): BinaryFileResponse
+	{
+		Gate::authorize('view', $document);
+
+		return new BinaryFileResponse(Document::disk()->path($document->storage_path), 200, [
+			'Content-Type' => 'application/octet-stream',
+			'Cache-Control' => 'private, no-store',
+		], false, 'attachment');
 	}
 
 	/**
