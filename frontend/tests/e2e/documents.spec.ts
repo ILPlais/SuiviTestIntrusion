@@ -3,7 +3,8 @@
  * projet ouvre un test (il entre dans l'équipe), dépose un fichier depuis
  * l'écran Documents ; le Worker le chiffre pour l'équipe et l'envoie par
  * parties, le serveur vérifie la taille et le hash, puis la preuve apparaît,
- * lisible par son auteur.
+ * lisible par son auteur. Il l'ouvre (ged-chiffree-4) : déchiffrement dans le
+ * Worker de session, aperçu du texte, téléchargement sous son nom d'origine.
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -67,4 +68,13 @@ test('un membre de l’équipe dépose une preuve chiffrée dans son navigateur'
 	await expect(row).toContainText(fr.documents.wholeTest)
 	await expect(row).toContainText(fr.documents.readable)
 	await expectNoAccessibilityViolations(page)
+
+	// Lecture : aperçu en texte, puis téléchargement du clair.
+	await row.getByRole('button', { name: 'dump-config-cms.txt' }).click()
+	const preview = page.getByLabel(fr.documents.textPreview)
+	await expect(preview).toContainText('DB_PASSWORD=secret', { timeout: 30_000 })
+	await expectNoAccessibilityViolations(page)
+	const download = page.waitForEvent('download')
+	await page.getByRole('button', { name: fr.documents.download }).click()
+	expect((await download).suggestedFilename()).toBe('dump-config-cms.txt')
 })

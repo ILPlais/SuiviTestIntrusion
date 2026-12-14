@@ -3,7 +3,7 @@
  * le fil principal, pour que chaque opération ait des entrées et des sorties
  * typées. Aucune sortie ne contient de clé privée déchiffrée ni de mot de passe.
  */
-import type { EncryptedEvidence, Recipient } from './evidence'
+import type { EncryptedEvidence, EvidenceToDecrypt, Recipient } from './evidence'
 import type { VaultCopies } from './vault'
 
 /** Valeur de `schema_crypto` des preuves chiffrées par le Worker (13.01). */
@@ -21,6 +21,9 @@ export type CryptoErrorReason =
 	| 'locked'
 	| 'no_recipient'
 	| 'upload_failed'
+	| 'integrity'
+	| 'no_key'
+	| 'download_failed'
 
 /** Contexte du sel de `auth` (13.03). */
 interface AccountContext {
@@ -61,6 +64,15 @@ export interface CryptoOperations {
 	encryptEvidence: {
 		input: { file: Blob, recipients: Recipient[], port: MessagePort }
 		output: EncryptedEvidence
+	}
+	/**
+	 * Déchiffrement d'une preuve (ged-chiffree-4), dans le Worker de session :
+	 * le Worker lit le blob à `url` (même origine), en vérifie le hash et ne
+	 * rend le clair qu'intact, typé `type`.
+	 */
+	decryptEvidence: {
+		input: { url: string, expected: EvidenceToDecrypt, type: string }
+		output: { file: Blob }
 	}
 }
 

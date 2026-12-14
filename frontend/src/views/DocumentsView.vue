@@ -7,18 +7,25 @@
 	16 Mio pendant le chiffrement (13.01) ; il n'est visible qu'une fois que le
 	serveur a vérifié la taille et le hash du blob. L'accès combine ACL et
 	trousseau (11.11) : « Lisible » si l'utilisateur détient une entrée du
-	trousseau, « Partage demandé » sinon. Le téléchargement, l'aperçu et le
-	partage viendront avec ged-chiffree-4 et ged-chiffree-5.
+	trousseau, « Partage demandé » sinon.
+
+	Ouvrir un document lisible (ged-chiffree-4) le déchiffre dans le Worker de
+	session après contrôle du hash du blob ; l'aperçu suit 13.04 (images PNG,
+	JPEG, WebP, GIF reconnues à leur signature, texte en textContent) ; tout
+	document se télécharge en application/octet-stream. Le partage viendra avec
+	ged-chiffree-5.
 -->
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, getJson } from '../api/client'
-import { fetchDocuments, NoTeamKeyError, uploadEvidence, type DocumentLink, type EvidenceDocument } from '../api/documents'
+import { fetchDocuments, NoDocumentKeyError, NoTeamKeyError, openEvidence, saveEvidence, uploadEvidence, type DocumentLink, type EvidenceDocument } from '../api/documents'
 import { TEST_CONTEXT } from '../api/testContext'
 import type { Vulnerability } from '../api/vulnerabilities'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import NfIcon from '../components/NfIcon.vue'
+import { CryptoError } from '../crypto'
+import { previewOf, type EvidencePreview } from '../utils/evidencePreview'
 import { formatSize } from '../utils/sizes'
 
 const props = defineProps<{
@@ -188,7 +195,69 @@ const progress = computed(() => {
 	return sent.value === null || size === 0 ? 0 : Math.min(100, Math.round(100 * sent.value / size))
 })
 
+/** Document ouvert : fiche, clair déchiffré, aperçu et URL blob: d'une image. */
+interface OpenedEvidence {
+	document: EvidenceDocument
+	plain: Blob
+	preview: EvidencePreview
+	imageUrl: string | null
+}
+
+const opened = ref<OpenedEvidence | null>(null)
+const opening = ref<string | null>(null)
+const openError = ref<string | null>(null)
+
+/** Ferme le document ouvert et libère l'URL de son aperçu. */
+function closeEvidence(): void {
+	if (opened.value?.imageUrl) {
+		URL.revokeObjectURL(opened.value.imageUrl)
+	}
+	opened.value = null
+	openError.value = null
+}
+
+/**
+ * Message d'une ouverture refusée ou échouée.
+ *
+ * @param caught Erreur levée par le déchiffrement.
+ * @returns Le message à afficher.
+ */
+function openFailure(caught: unknown): string {
+	if (caught instanceof NoDocumentKeyError) {
+		return t('documents.noKey')
+	}
+	if (caught instanceof CryptoError && ['locked', 'integrity', 'no_key', 'unsupported'].includes(caught.reason)) {
+		return t(`documents.openErrors.${caught.reason}`)
+	}
+
+	return t('documents.openErrors.failed')
+}
+
+/**
+ * Déchiffre et ouvre un document : aperçu s'il est permis (13.04).
+ *
+ * @param document Document de la liste.
+ */
+async function open(document: EvidenceDocument): Promise<void> {
+	closeEvidence()
+	opening.value = document.id
+	try {
+		const { plain } = await openEvidence(document.id)
+		const preview = await previewOf(plain, document.mime)
+		// L'image affichée porte le type reconnu à sa signature, jamais le type déclaré.
+		const imageUrl = preview.kind === 'image' ? URL.createObjectURL(new Blob([plain], { type: preview.type })) : null
+		opened.value = { document, plain, preview, imageUrl }
+	} catch (caught) {
+		openError.value = openFailure(caught)
+	} finally {
+		opening.value = null
+	}
+}
+
+onBeforeUnmount(closeEvidence)
+
 watch(() => props.id, (id) => {
+	closeEvidence()
 	documents.value = []
 	void load(id)
 }, { immediate: true })
@@ -305,7 +374,21 @@ watch(() => props.id, (id) => {
 					v-for="document in documents"
 					:key="document.id"
 				>
-					<td>{{ document.name }}</td>
+					<td>
+						<button
+							v-if="document.has_key"
+							type="button"
+							class="link-button"
+							:disabled="opening !== null"
+							:aria-busy="opening === document.id"
+							@click="open(document)"
+						>
+							{{ document.name }}
+						</button>
+						<template v-else>
+							{{ document.name }}
+						</template>
+					</td>
 					<td><code>{{ document.mime }}</code></td>
 					<td>{{ formatSize(document.plain_size, locale) }}</td>
 					<td>{{ linksOf(document) }}</td>
@@ -327,6 +410,73 @@ watch(() => props.id, (id) => {
 			<small>{{ t('documents.previewNote') }}</small>
 		</p>
 	</section>
+
+	<p
+		v-if="openError"
+		role="alert"
+	>
+		{{ openError }}
+	</p>
+	<LoadingThrobber
+		v-if="opening !== null"
+		:label="t('documents.decrypting')"
+		visible-label
+	/>
+	<section
+		v-if="opened"
+		class="panel"
+		aria-labelledby="document-ouvert-titre"
+	>
+		<h3
+			id="document-ouvert-titre"
+			class="panel-title"
+		>
+			{{ opened.document.name }}
+		</h3>
+		<figure v-if="opened.preview.kind === 'image' && opened.imageUrl">
+			<img
+				:src="opened.imageUrl"
+				:alt="t('documents.imageAlt', { name: opened.document.name })"
+				class="evidence-image"
+			>
+			<figcaption><small>{{ t('documents.decryptedInMemory') }}</small></figcaption>
+		</figure>
+		<template v-else-if="opened.preview.kind === 'text'">
+			<pre
+				class="evidence-text"
+				tabindex="0"
+				:aria-label="t('documents.textPreview')"
+			>{{ opened.preview.text }}</pre>
+			<p v-if="opened.preview.truncated">
+				<small>{{ t('documents.truncated') }}</small>
+			</p>
+		</template>
+		<p v-else>
+			{{ t('documents.noPreview') }}
+		</p>
+		<dl class="evidence-facts">
+			<dt>{{ t('documents.owner') }}</dt>
+			<dd>{{ opened.document.owner ?? t('documents.unknownOwner') }}</dd>
+			<dt>{{ t('documents.schema') }}</dt>
+			<dd><code>{{ opened.document.schema_crypto }}</code></dd>
+			<dt>{{ t('documents.fingerprint') }}</dt>
+			<dd><code>{{ opened.document.cipher_hash }}</code></dd>
+		</dl>
+		<p>
+			<button
+				type="button"
+				@click="saveEvidence(opened.plain, opened.document.name)"
+			>
+				<NfIcon name="save" />{{ t('documents.download') }}
+			</button>
+			<button
+				type="button"
+				@click="closeEvidence"
+			>
+				<NfIcon name="cancel" />{{ t('documents.close') }}
+			</button>
+		</p>
+	</section>
 </template>
 
 <style scoped>
@@ -341,6 +491,39 @@ watch(() => props.id, (id) => {
 .documents-upload p {
 	grid-column: 1 / -1;
 	margin: 0;
+}
+
+.link-button {
+	padding: 0;
+	border: none;
+	background: none;
+	color: inherit;
+	text-align: start;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.evidence-image {
+	max-inline-size: 100%;
+	max-block-size: 60vh;
+}
+
+.evidence-text {
+	max-block-size: 60vh;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.evidence-facts {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 0 2ch;
+}
+
+.evidence-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
 }
 
 .documents-upload p button {
