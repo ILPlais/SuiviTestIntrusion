@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Audit\AuditLog;
 use App\Enums\AuditAction;
 use App\Enums\PhaseCode;
+use App\Enums\TenantRole;
 use App\Enums\TestExposure;
 use App\Enums\TestStatus;
 use App\Enums\TestType;
@@ -25,7 +26,8 @@ use Illuminate\Support\Facades\DB;
  * Le modèle s'appelle PenetrationTest pour ne pas se confondre avec les tests
  * automatisés de l'application. Le statut n'est pas modifiable en masse : il ne
  * change que par changeStatus(), qui inscrit chaque transition dans
- * l'historique ; un test naît « Planifié » avec ses cinq phases (open()).
+ * l'historique ; un test naît « Planifié » avec ses cinq phases et son auteur
+ * dans son équipe (open()).
  *
  * @property string $id
  * @property string $tenant_id
@@ -76,6 +78,14 @@ class PenetrationTest extends Model
 			}
 
 			$test->recordStatusChange(null, TestStatus::Planned, $author, null);
+
+			// L'auteur ouvre l'équipe du test (engagement-9, 13.05) : il détiendra les CEK
+			// de ses contenus chiffrés. Un administrateur d'instance y est chef de projet.
+			$role = $author->roleIn($test->tenant_id) === TenantRole::Tester ? TenantRole::Tester : TenantRole::ProjectManager;
+			$member = new TestMember(['user_id' => $author->id, 'role' => $role]);
+			$member->tenant_id = $test->tenant_id;
+			$member->added_by = $author->id;
+			$test->members()->save($member);
 
 			return $test;
 		});
@@ -161,6 +171,16 @@ class PenetrationTest extends Model
 	public function vulnerabilities(): HasMany
 	{
 		return $this->hasMany(Vulnerability::class, 'test_id');
+	}
+
+	/**
+	 * Équipe du test (engagement-9) : chefs de projet et testeurs affectés.
+	 *
+	 * @return HasMany<TestMember, $this>
+	 */
+	public function members(): HasMany
+	{
+		return $this->hasMany(TestMember::class, 'test_id');
 	}
 
 	/**

@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\RemediationController;
 use App\Http\Controllers\Api\V1\ScopeObjectController;
 use App\Http\Controllers\Api\V1\TenantController;
+use App\Http\Controllers\Api\V1\TestMemberController;
 use App\Http\Controllers\Api\V1\TestRiskController;
 use App\Http\Controllers\Api\V1\TwoFactorController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -67,6 +68,11 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		// qui trace chaque transition.
 		Route::apiResource('tests', PenetrationTestController::class);
 		Route::post('tests/{test}/status', [PenetrationTestController::class, 'changeStatus'])->name('tests.status');
+		// Équipe d'un test (engagement-9) : détenteurs des CEK de ses contenus chiffrés (13.05).
+		Route::get('tests/{test}/members', [TestMemberController::class, 'index'])->name('tests.members.index');
+		Route::get('tests/{test}/members/candidates', [TestMemberController::class, 'candidates'])->name('tests.members.candidates');
+		Route::post('tests/{test}/members', [TestMemberController::class, 'store'])->name('tests.members.store');
+		Route::delete('tests/{test}/members/{user}', [TestMemberController::class, 'destroy'])->whereNumber('user')->name('tests.members.destroy');
 		// Périmètre réseau (engagement-4) : liste et création par le test, le reste par l'objet.
 		Route::apiResource('tests.scope-objects', ScopeObjectController::class)->shallow();
 		// Fiches de vulnérabilité (vulnerabilites-3) : même découpage que le périmètre.

@@ -123,6 +123,26 @@
 		"noRisk": "Risque : aucune vulnérabilité ouverte cotée",
 		"crumbSeparator": "›"
 	},
+	"team": {
+		"heading": "Équipe du test",
+		"explanation": "Les membres de l’équipe détiennent les clés des preuves chiffrées du test. Le client final n’en fait jamais partie.",
+		"caption": "Membres de l’équipe du test",
+		"name": "Nom",
+		"role": "Rôle",
+		"fingerprint": "Empreinte de la clé",
+		"actions": "Actions",
+		"noKey": "Pas encore de paire de clés",
+		"addLabel": "Affecter un membre",
+		"choose": "Choisir un chef de projet ou un testeur",
+		"noCandidate": "Aucun compte à affecter",
+		"candidate": "{name} ({role})",
+		"add": "Affecter",
+		"added": "✅ Membre affecté.",
+		"removed": "✅ Membre retiré.",
+		"removeButton": "Retirer",
+		"remove": "Retirer {name} de l’équipe",
+		"confirmRemove": "Retirer {name} de l’équipe du test ?"
+	},
 	"scope": {
 		"heading": "Périmètre — {test}",
 		"back": "Retour à la fiche du test",
