@@ -3,7 +3,7 @@
 **ID:** ged-chiffree-4
 **Epic:** ged-chiffree
 **Sprint:** 7
-**Status:** todo
+**Status:** in-progress
 **Points:** 3
 
 ## Context
