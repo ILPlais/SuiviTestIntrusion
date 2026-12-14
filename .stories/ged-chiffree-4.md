@@ -2,7 +2,7 @@
 
 **ID:** ged-chiffree-4
 **Epic:** ged-chiffree
-**Sprint:** unassigned
+**Sprint:** 7
 **Status:** todo
 **Points:** 3
 
