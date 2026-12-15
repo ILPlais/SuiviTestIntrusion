@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Audit\AuditLog;
 use App\Enums\AuditAction;
 use App\Enums\DocumentStatus;
+use App\Ged\KeyringDeparture;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\DocumentAccess;
@@ -522,7 +523,8 @@ class DocumentController extends Controller
 	/**
 	 * Remplace le blob et le trousseau d'un document par ceux d'une session de
 	 * rechiffrement vérifiée : l'identifiant, les liens et les ACL restent ;
-	 * l'ancien blob est supprimé, la session disparaît (ged-chiffree-6).
+	 * l'ancien blob est supprimé, la session disparaît (ged-chiffree-6) et les
+	 * demandes de rechiffrement du document sont soldées (ged-chiffree-9).
 	 *
 	 * @param Document $original Document remplacé.
 	 * @param Document $replacement Session de rechiffrement finalisée.
@@ -547,6 +549,8 @@ class DocumentController extends Controller
 			$original->save();
 			// La session ne garde pas le blob : il appartient désormais au document.
 			$replacement->delete();
+			// Le rechiffrement solde les demandes en attente sur ce document (ged-chiffree-9).
+			app(KeyringDeparture::class)->completeItems($original, $user);
 		});
 		Document::disk()->delete($oldPath);
 		$original->load('links', 'keyring', 'owner');

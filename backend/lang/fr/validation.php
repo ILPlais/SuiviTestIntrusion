@@ -53,6 +53,10 @@ return [
 		'confirm_malicious' => [
 			'required' => 'Confirmez le dépôt de ce contenu potentiellement malveillant.',
 		],
+		// Départ d'un utilisateur (ged-chiffree-9, 11.11).
+		'confirm_last_holder' => [
+			'required' => 'Ce compte est le dernier détenteur de documents, qui deviendront illisibles : confirmez explicitement.',
+		],
 		'links' => [
 			'foreign' => 'Un des objets liés n\'appartient pas à ce test.',
 		],
@@ -69,6 +73,7 @@ return [
 			'not_assignable' => 'Ce compte ne peut pas être affecté à l\'équipe de ce test.',
 			'not_grantable' => 'Ce compte ne peut pas recevoir l\'accès à ce document.',
 			'not_revocable' => 'Ce compte n\'a pas d\'accès ouvert sur ce document.',
+			'not_holder' => 'La propriété ne se transfère qu\'à un autre détenteur de la clé du document.',
 		],
 		'mode' => [
 			'not_holder' => 'La révocation forte rechiffre le document dans votre navigateur : il faut en détenir la clé.',

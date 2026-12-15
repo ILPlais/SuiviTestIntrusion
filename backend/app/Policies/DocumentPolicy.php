@@ -116,6 +116,45 @@ class DocumentPolicy
 	}
 
 	/**
+	 * Transférer la propriété d'un document (ged-chiffree-9) : propriétaire,
+	 * chef de projet de l'organisation ou administrateur.
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param Document $document Document visé.
+	 * @return bool
+	 */
+	public function transfer(User $user, Document $document): bool
+	{
+		return $this->revoke($user, $document);
+	}
+
+	/**
+	 * Purger un document, rendu illisible ou non (ged-chiffree-9) : propriétaire,
+	 * chef de projet de l'organisation ou administrateur.
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param Document $document Document visé.
+	 * @return bool
+	 */
+	public function purge(User $user, Document $document): bool
+	{
+		return $this->revoke($user, $document);
+	}
+
+	/**
+	 * Suivre l'avancement des rechiffrements et des documents à détenteur
+	 * unique d'un test (ged-chiffree-9) : chef de projet ou administrateur.
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param PenetrationTest $test Test visé.
+	 * @return bool
+	 */
+	public function supervise(User $user, PenetrationTest $test): bool
+	{
+		return PenetrationTestPolicy::manages($user, $user->roleIn($test->tenant_id));
+	}
+
+	/**
 	 * Déposer une preuve dans un test : membre de l'équipe.
 	 *
 	 * @param User $user Utilisateur courant.

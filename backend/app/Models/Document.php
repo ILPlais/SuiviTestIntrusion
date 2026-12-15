@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Document de la GED chiffrée (ged-chiffree-3, 11.11, 13.01) : métadonnées en
@@ -115,6 +116,67 @@ class Document extends Model
 	{
 		self::stagingDisk()->delete($this->storage_path);
 		self::disk()->delete($this->storage_path);
+	}
+
+	/**
+	 * Ouvre la session de téléversement qui remplacera le blob du document.
+	 * Une session de remplacement abandonnée est purgée comme un dépôt
+	 * inachevé ; le rechiffrement reste alors à faire (ged-chiffree-9).
+	 *
+	 * @param Document $document Document à rechiffrer.
+	 * @param User $actor Détenteur de la CEK qui rechiffre.
+	 * @return Document
+	 */
+	public static function openReplacement(Document $document, User $actor): Document
+	{
+		// Une seule session de remplacement à la fois par document.
+		static::query()->where('replaces_id', $document->id)->get()->each(function (Document $pending): void {
+			$pending->deleteBlob();
+			$pending->delete();
+		});
+
+		$replacement = new self();
+		$replacement->id = (string) Str::ulid();
+		$replacement->tenant_id = $document->tenant_id;
+		$replacement->test_id = $document->test_id;
+		$replacement->owner_id = $document->owner_id;
+		$replacement->created_by = $actor->id;
+		$replacement->name = $document->name;
+		$replacement->mime = $document->mime;
+		$replacement->plain_size = $document->plain_size;
+		$replacement->schema_crypto = $document->schema_crypto;
+		$replacement->status = DocumentStatus::Uploading;
+		$replacement->replaces_id = $document->id;
+		$replacement->storage_path = sprintf(
+			'%s/%s/%s/%s.bin',
+			strtolower($document->tenant_id),
+			strtolower($document->test_id),
+			now()->format('Y/m'),
+			strtolower($replacement->id),
+		);
+		$replacement->save();
+
+		return $replacement;
+	}
+
+	/**
+	 * Détenteurs du document dotés d'une clé publique : destinataires d'un
+	 * rechiffrement, au format renvoyé au navigateur.
+	 *
+	 * @return list<array{user_id: int, public_key: string|null, key_fingerprint: string|null}>
+	 */
+	public function holderRecipients(): array
+	{
+		return User::query()
+			->whereIn('id', $this->keyring()->pluck('user_id'))
+			->whereNotNull('public_key')
+			->orderBy('id')
+			->get()
+			->map(fn (User $user) => [
+				'user_id' => $user->id,
+				'public_key' => $user->public_key,
+				'key_fingerprint' => $user->key_fingerprint,
+			])->values()->all();
 	}
 
 	/**

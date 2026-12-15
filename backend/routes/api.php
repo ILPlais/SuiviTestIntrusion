@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AuditEventController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CompanyProfileController;
 use App\Http\Controllers\Api\V1\CspReportController;
+use App\Http\Controllers\Api\V1\DepartureController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\DocumentRevocationController;
 use App\Http\Controllers\Api\V1\DocumentShareController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\V1\InvitationController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PenetrationTestController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\ReencryptionController;
 use App\Http\Controllers\Api\V1\RemediationController;
 use App\Http\Controllers\Api\V1\ScopeObjectController;
 use App\Http\Controllers\Api\V1\TenantController;
@@ -97,6 +99,16 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::post('share-requests/{shareRequest}/complete', [DocumentShareController::class, 'complete'])->name('share-requests.complete');
 		// Révocation douce ou forte (ged-chiffree-6).
 		Route::post('documents/{document}/revocations', [DocumentRevocationController::class, 'store'])->middleware(['throttle:heavy', 'concurrent:heavy'])->name('documents.revocations.store');
+		// Départ d'un utilisateur (ged-chiffree-9) : rechiffrements, propriété, purge, impact.
+		Route::get('tests/{test}/reencryptions', [ReencryptionController::class, 'index'])->name('tests.reencryptions.index');
+		Route::post('reencryption-items/{item}/replacement', [ReencryptionController::class, 'replacement'])->middleware(['throttle:heavy', 'concurrent:heavy'])->name('reencryption-items.replacement');
+		Route::get('tests/{test}/sole-holder-documents', [DepartureController::class, 'soleHolders'])->name('tests.sole-holder-documents');
+		Route::get('tests/{test}/members/{user}/departure-impact', [DepartureController::class, 'memberImpact'])->whereNumber('user')->name('tests.members.departure-impact');
+		Route::post('documents/{document}/owner', [DepartureController::class, 'transfer'])->name('documents.owner');
+		Route::delete('documents/{document}', [DepartureController::class, 'purge'])->name('documents.purge');
+		Route::get('users/{user}/departure-impact', [DepartureController::class, 'userImpact'])->name('users.departure-impact');
+		Route::get('tenants/{tenant}/members/{user}/departure-impact', [DepartureController::class, 'tenantMemberImpact'])->name('tenants.members.departure-impact');
+		Route::delete('tenants/{tenant}/members/{user}', [DepartureController::class, 'removeTenantMember'])->name('tenants.members.destroy');
 		// Périmètre réseau (engagement-4) : liste et création par le test, le reste par l'objet.
 		Route::apiResource('tests.scope-objects', ScopeObjectController::class)->shallow();
 		// Fiches de vulnérabilité (vulnerabilites-3) : même découpage que le périmètre.
