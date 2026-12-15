@@ -30,6 +30,12 @@
 	pour l'audit. Si l'organisation accepte les exécutables, l'auteur confirme
 	le dépôt et le document porte l'étiquette « Contenu potentiellement
 	malveillant », sans aperçu.
+
+	Départ d'un utilisateur (ged-chiffree-9) : l'encadré « Rechiffrements à
+	traiter » liste les documents à rechiffrer par l'utilisateur (un échec se
+	relance) ; la direction du test voit l'avancement et les documents à
+	détenteur unique, transfère la propriété d'un document à un autre détenteur
+	et peut le purger depuis son panneau d'accès.
 -->
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
@@ -59,7 +65,9 @@ import {
 } from '../api/documents'
 import { TEST_CONTEXT } from '../api/testContext'
 import type { Vulnerability } from '../api/vulnerabilities'
+import { purgeDocument, transferOwnership } from '../api/departures'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
+import ReencryptionPanel from '../components/ReencryptionPanel.vue'
 import NfIcon from '../components/NfIcon.vue'
 import { CryptoError } from '../crypto'
 import { previewOf, type EvidencePreview } from '../utils/evidencePreview'
@@ -258,6 +266,8 @@ async function upload(): Promise<void> {
 			fileInput.value.value = ''
 		}
 		documents.value = await fetchDocuments(props.id)
+		// Un nouveau document peut n'avoir qu'un détenteur (équipe sans autre clé).
+		await reencryptions.value?.reload()
 	} catch (caught) {
 		error.value = failureMessage(caught)
 	} finally {
@@ -370,6 +380,7 @@ async function serve(request: ShareRequest): Promise<void> {
 		await serveShareRequest(request)
 		message.value = t('documents.shares.done', { name: request.beneficiary.name })
 		shares.value = await fetchShareRequests(props.id)
+		await reencryptions.value?.reload()
 	} catch (caught) {
 		error.value = shareFailure(caught)
 	} finally {
@@ -395,6 +406,7 @@ async function showAccess(document: EvidenceDocument): Promise<void> {
 	try {
 		access.value = { document, list: await fetchDocumentAccess(document.id) }
 		grantee.value = access.value.list.candidates[0]?.user_id ?? null
+		newOwner.value = ownerCandidates.value[0]?.user_id ?? null
 	} catch {
 		access.value = null
 		error.value = t('auth.unexpected')
@@ -422,6 +434,57 @@ async function grant(): Promise<void> {
 	} finally {
 		granting.value = false
 	}
+}
+
+/** Nouveau propriétaire choisi dans le panneau d'accès (ged-chiffree-9). */
+const newOwner = ref<number | null>(null)
+/** Panneau des rechiffrements, relu après une révocation forte. */
+const reencryptions = ref<InstanceType<typeof ReencryptionPanel> | null>(null)
+
+/** Détenteurs auxquels transférer la propriété : tous sauf le propriétaire actuel. */
+const ownerCandidates = computed(() => access.value?.list.holders.filter((holder) => holder.user_id !== access.value?.list.owner_id) ?? [])
+
+/** Transfère la propriété du document affiché au détenteur choisi. */
+async function transfer(): Promise<void> {
+	const current = access.value
+	const target = ownerCandidates.value.find((holder) => holder.user_id === newOwner.value)
+	if (current === null || target === undefined) {
+		return
+	}
+	error.value = null
+	message.value = null
+	try {
+		await transferOwnership(current.document.id, target.user_id)
+		message.value = t('documents.ownership.transferred', { document: current.document.name, name: target.name })
+		documents.value = await fetchDocuments(props.id)
+		await showAccess(current.document)
+	} catch (caught) {
+		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+	}
+}
+
+/** Purge définitivement le document affiché, après confirmation. */
+async function purge(): Promise<void> {
+	const current = access.value
+	if (current === null || !globalThis.confirm(t('documents.purge.confirm', { name: current.document.name }))) {
+		return
+	}
+	error.value = null
+	message.value = null
+	try {
+		await purgeDocument(current.document.id)
+		message.value = t('documents.purge.done', { name: current.document.name })
+		access.value = null
+		documents.value = await fetchDocuments(props.id)
+		await reencryptions.value?.reload()
+	} catch (caught) {
+		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+	}
+}
+
+/** Relit la liste des documents après un rechiffrement ou une purge du panneau. */
+async function refreshDocuments(): Promise<void> {
+	documents.value = await fetchDocuments(props.id)
 }
 
 /** Compte dont la révocation est en préparation, mode choisi, envoi en cours. */
@@ -468,6 +531,8 @@ async function revoke(): Promise<void> {
 		documents.value = await fetchDocuments(props.id)
 		shares.value = await fetchShareRequests(props.id)
 		await context?.refreshShares()
+		// Un rechiffrement échoué reste à traiter dans « Rechiffrements à traiter ».
+		await reencryptions.value?.reload()
 	}
 }
 
@@ -483,6 +548,12 @@ watch(() => props.id, (id) => {
 </script>
 
 <template>
+	<ReencryptionPanel
+		ref="reencryptions"
+		:test-id="id"
+		:can-manage="canManage"
+		@changed="refreshDocuments"
+	/>
 	<section
 		v-if="shares.length > 0"
 		class="panel shares"
@@ -781,6 +852,46 @@ watch(() => props.id, (id) => {
 		</ul>
 		<p v-else>
 			{{ t('documents.shares.noGrant') }}
+		</p>
+		<h4>{{ t('documents.ownership.heading') }}</h4>
+		<p>{{ t('documents.ownership.owner', { name: access.document.owner ?? '' }) }}</p>
+		<form
+			v-if="ownerCandidates.length > 0"
+			class="documents-upload"
+			@submit.prevent="transfer"
+		>
+			<label for="acces-proprietaire">{{ t('documents.ownership.newOwner') }}</label>
+			<select
+				id="acces-proprietaire"
+				v-model="newOwner"
+			>
+				<option
+					v-for="holder in ownerCandidates"
+					:key="holder.user_id"
+					:value="holder.user_id"
+				>
+					{{ holder.name }}
+				</option>
+			</select>
+			<p>
+				<button
+					type="submit"
+					:disabled="newOwner === null"
+				>
+					{{ t('documents.ownership.transfer') }}
+				</button>
+			</p>
+		</form>
+		<p v-else>
+			{{ t('documents.ownership.noHolder') }}
+		</p>
+		<p>
+			<button
+				type="button"
+				@click="purge"
+			>
+				<NfIcon name="delete" />{{ t('documents.purge.button') }}
+			</button>
 		</p>
 		<form
 			v-if="access.list.candidates.length > 0"

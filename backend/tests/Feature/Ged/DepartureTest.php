@@ -279,6 +279,12 @@ class DepartureTest extends TestCase
 		Sanctum::actingAs($client);
 		$this->postJson("/api/v1/documents/{$id}/owner", ['user_id' => $client->id])->assertForbidden();
 
+		// Le panneau d'accès liste les détenteurs, cibles possibles du transfert.
+		Sanctum::actingAs($this->manager);
+		$this->getJson("/api/v1/documents/{$id}/access")->assertOk()
+			->assertJsonPath('data.owner_id', $this->tester->id)
+			->assertJsonCount(2, 'data.holders');
+
 		Sanctum::actingAs($this->tester);
 		$this->postJson("/api/v1/documents/{$id}/owner", ['user_id' => $client->id])
 			->assertUnprocessable()->assertJsonValidationErrors('user_id', 'details');

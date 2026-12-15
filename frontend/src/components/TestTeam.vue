@@ -3,13 +3,19 @@
 	détenteurs des CEK des contenus chiffrés du test. Tous ceux qui voient le test
 	lisent l'équipe et les empreintes des clés (vérification hors bande, 11.11) ;
 	le chef de projet de l'organisation et l'administrateur affectent et retirent.
+
+	Retrait (ged-chiffree-9) : avant de confirmer, l'impact sur les contenus
+	chiffrés est affiché ; si le membre est le dernier détenteur de documents,
+	une confirmation explicite est exigée.
 -->
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
 import { addMember, fetchCandidates, fetchMembers, groupFingerprint, removeMember, type TestMember, type TestMemberCandidate } from '../api/testMembers'
+import { fetchMemberDepartureImpact, type DepartureImpact as Impact } from '../api/departures'
 import ActionIcon from './ActionIcon.vue'
+import DepartureImpact from './DepartureImpact.vue'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -82,16 +88,43 @@ async function add(): Promise<void> {
 	}
 }
 
+/** Membre dont le retrait est en préparation, impact lu et confirmation. */
+const removing = ref<TestMember | null>(null)
+const impact = ref<Impact | null>(null)
+const confirmLastHolder = ref(false)
+
+/** Vrai si le retrait peut être confirmé (impact lu, dernier détenteur confirmé). */
+const canConfirmRemoval = computed(() => impact.value !== null
+	&& (impact.value.sole_holder_documents.length === 0 || confirmLastHolder.value))
+
 /**
- * Retire un membre après confirmation.
+ * Prépare le retrait d'un membre : lit l'impact sur les contenus chiffrés.
  *
  * @param member Membre à retirer.
  */
 async function remove(member: TestMember): Promise<void> {
-	if (!globalThis.confirm(t('team.confirmRemove', { name: member.name }))) {
+	removing.value = member
+	impact.value = null
+	confirmLastHolder.value = false
+	error.value = null
+	try {
+		impact.value = await fetchMemberDepartureImpact(props.testId, member.user_id)
+	} catch {
+		removing.value = null
+		error.value = t('auth.unexpected')
+	}
+}
+
+/** Retire le membre confirmé. */
+async function confirmRemoval(): Promise<void> {
+	const member = removing.value
+	if (member === null || !canConfirmRemoval.value) {
 		return
 	}
-	await modify(() => removeMember(props.testId, member.user_id), t('team.removed'))
+	await modify(() => removeMember(props.testId, member.user_id, confirmLastHolder.value), t('team.removed'))
+	if (!error.value) {
+		removing.value = null
+	}
 }
 
 watch(() => props.testId, load, { immediate: true })
@@ -170,6 +203,38 @@ watch(() => props.testId, load, { immediate: true })
 				</tr>
 			</tbody>
 		</table>
+		<form
+			v-if="removing"
+			class="panel"
+			role="alertdialog"
+			aria-labelledby="test-equipe-retrait-titre"
+			@submit.prevent="confirmRemoval"
+		>
+			<h4 id="test-equipe-retrait-titre">
+				{{ t('team.removeHeading', { name: removing.name }) }}
+			</h4>
+			<DepartureImpact
+				v-model="confirmLastHolder"
+				:impact="impact"
+			/>
+			<div>
+				<button
+					type="button"
+					@click="removing = null"
+				>
+					<ActionIcon name="cancel" />{{ t('team.cancel') }}
+				</button>
+				<button
+					type="submit"
+					:disabled="busy || !canConfirmRemoval"
+				>
+					<ActionIcon
+						name="delete"
+						:busy="busy"
+					/>{{ t('team.confirmRemoveButton') }}
+				</button>
+			</div>
+		</form>
 		<form
 			v-if="canManage"
 			@submit.prevent="add"
