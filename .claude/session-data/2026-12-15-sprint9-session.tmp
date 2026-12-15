@@ -1,0 +1,52 @@
+# Session: 2026-12-15
+
+**Started:** 2026-12-15 ~12:40
+**Last Updated:** 2026-12-15 ~21:10
+**Project:** SuiviTestIntrusion (worktree `.claude/worktrees/intelligent-feistel-9af065` : branches `feature/*` et branche locale `claude/intelligent-feistel-9af065` poussée vers `main` pour la doc, `.stories` et les fusions)
+**Topic:** Sprint 9 (« Tu peux réaliser le sprint 9 en utilisant Opus 5.5 avec un effort extra et en utilisant l'Ultracode. »), piloté à distance depuis le projet Claude ; **mis en pause** à la demande de Lionel (« Mets le développement en pause après avoir noté l'évolution BloodHound. »).
+
+---
+
+## What We Are Building
+
+Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA Vue 3 dans `frontend/`). Le sprint 9 (17 points) livre le diagramme réseau, les objectifs et méthodologies, le périmètre applicatif et cloud, le déroulement du test et la mise à jour des dépendances PHP.
+
+---
+
+## What WORKED (with evidence)
+
+- **Sprint 9 inscrit au ledger** : engagement-6, engagement-7, deroulement-1, deroulement-2 et socle-10 (nouvelle story : 25 avis de `composer audit`, 2 points).
+- **engagement-6 terminée** et fusionnée dans `main` par `--no-ff` (980a18b), CI verte (SQLite, MySQL, MariaDB, PostgreSQL, SPA, e2e, Docker, licences), branche supprimée ; 1 h 20 notée dans 22.01.
+  - Diagramme réseau Mermaid (import dynamique, `securityLevel: 'strict'`, clés `secure`, échappement de `%`, `{` et `}`), objectifs et méthodologies.
+  - Licences des dépendances de Mermaid : exceptions `elkjs` (EPL-2.0) et `robust-predicates` (Unlicense), table `undeclared` (`khroma` : MIT) dans `scripts/licenses/policy.json`.
+  - Revue à deux agents : 8 constats, tous corrigés.
+- **Évolution V3 notée** (d0b0321) : export pour BloodHound, fiche [[53.02 Export BloodHound]], index 53.00 et liste de 11.01.
+- **engagement-7, API terminée** sur `feature/engagement-7` (commit 9e056cc, non poussé) :
+  - tables `scope_applications` et `scope_cloud_resources`, colonne `tests.scope_modules`, route `PUT /tests/{id}/scope-modules` (chef de projet ; refus de désactiver un sous-module qui contient des objets) ;
+  - application rattachée à une machine ou une ressource cloud ; compte rattaché à une machine ou une application ;
+  - secret d'un compte : document de la GED lié par `scope_object`, rattaché au test quand le compte est supprimé ;
+  - `missing_authorizations` dans la fiche du test : ressources cloud incluses sans référence ni date d'autorisation.
+  - Tests : `ScopeApplicationsCloudTest`, `AccountSecretTest`, `ScopeObjectsTest`, `DocumentUploadTest` (32 tests, 353 assertions) ; Larastan et PHP-CS-Fixer propres.
+
+---
+
+## What Did NOT Work (and why)
+
+- **Larastan** : `collect()` sur un tableau non typé ne résout pas `TKey`/`TValue` ; annoter la variable (`@var list<array<string, mixed>>`).
+- **Tableau des temps de 22.01** : une remarque plus large que la colonne (351 caractères) réaligne tout le tableau ; la raccourcir.
+- **`git rev-parse --short`** n'accepte qu'une révision : la chaîne `&&` s'arrête.
+
+---
+
+## Notes for Next Session
+
+- **Reprendre engagement-7** : `git switch feature/engagement-7` ; la story est « en cours » dans le ledger. Reste la SPA :
+  - `ScopeView` : onglets Applications et Cloud selon les sous-modules activés, bascule des sous-modules pour le chef de projet ;
+  - écran des applications (`ScopeApplications.vue`) avec hébergement et comptes ;
+  - brancher `ScopeCloudResources.vue` et `AccountSecret.vue` (déjà écrits, non vérifiés) ; retirer ou réécrire la mention `scope.noSecret` ;
+  - `DocumentsView` : libellé des liens `scope_object` (« Secret d'un compte ») ; `TestView` : alerte des autorisations cloud manquantes au passage « En cours » ;
+  - libellés `cloud.*`, `secrets.*` et des applications dans `fr.json`, tests unitaires, parcours e2e, puis la vérification complète, la CI, la fusion et 14.01 (nouvelles tables et lien `scope_object`).
+- Temps d'engagement-7 : début 17:27 ; travail interrompu par la limite d'usage puis par la pause ; à noter dans 22.01 à la fin de la story.
+- Restent ensuite deroulement-1, deroulement-2 et socle-10, puis la clôture du sprint (Gantt et jalons de 22.01, CLAUDE.md).
+- Catalogue réglementaire de vulnerabilites-4 toujours ouvert.
+- `.obsidian/app.json` (modifié) et `.claude/Administrateur.txt` (non suivi) appartiennent à l'utilisateur : jamais commités.
