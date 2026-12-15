@@ -56,9 +56,9 @@ async function signedIn(page: Page, name: string, adjust = ''): Promise<void> {
  * Crée une organisation et un test, puis ouvre l'écran Documents du test.
  *
  * @param page Page Playwright, connectée en administrateur.
- * @returns Nom de l'organisation et identifiant du test.
+ * @returns Nom de l'organisation et référence du test.
  */
-async function openTestDocuments(page: Page): Promise<{ organisation: string, testId: string }> {
+async function openTestDocuments(page: Page): Promise<{ organisation: string, reference: string }> {
 	const organisation = `Banque ${randomUUID().slice(0, 8)}`
 	const reference = `PT-${randomUUID().slice(0, 8)}`
 
@@ -74,12 +74,11 @@ async function openTestDocuments(page: Page): Promise<{ organisation: string, te
 	await page.getByLabel(fr.tests.title, { exact: true }).fill('Test externe du site vitrine')
 	await page.getByRole('button', { name: fr.tests.create }).click()
 	await expect(page.getByRole('heading', { name: `${reference} — Test externe du site vitrine` })).toBeVisible()
-	const testId = /\/tests\/([0-9A-Za-z]{26})/.exec(page.url())?.[1] ?? ''
 
 	await page.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
 	await expect(page.getByText(fr.documents.empty)).toBeVisible()
 
-	return { organisation, testId }
+	return { organisation, reference }
 }
 
 /**
@@ -144,7 +143,7 @@ test('un membre de l’équipe dépose une preuve chiffrée dans son navigateur'
 
 test('le chef de projet partage une preuve au client final, qui la lit dans son navigateur', async ({ page, browser }: { page: Page, browser: Browser }) => {
 	await signedInAdmin(page)
-	const { organisation, testId } = await openTestDocuments(page)
+	const { organisation, reference } = await openTestDocuments(page)
 	await deposit(page, 'rapport-flash.txt', 'Injection SQL confirmée sur /login\n')
 
 	// Le client final : compte de l'organisation, hors de l'équipe du test.
@@ -161,7 +160,10 @@ test('le chef de projet partage une preuve au client final, qui la lit dans son 
 	await expect(page.getByRole('link', { name: fr.testMenu.documents })).toContainText('1')
 
 	// Visible mais non déchiffrable tant que le partage n'est pas confirmé.
-	await client.goto(`/tests/${testId}/documents`)
+	// Navigation dans la SPA : recharger la page verrouillerait le coffre (Worker de session).
+	await client.getByRole('banner').getByRole('link', { name: fr.nav.tests, exact: true }).click()
+	await client.getByRole('link', { name: reference }).click()
+	await client.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
 	const clientRow = client.getByRole('row', { name: /rapport-flash\.txt/ })
 	await expect(clientRow).toContainText(fr.documents.shareRequested)
 
@@ -172,7 +174,8 @@ test('le chef de projet partage une preuve au client final, qui la lit dans son 
 	await expect(page.getByText(fr.documents.shares.done.replace('{name}', 'Cliente GED'))).toBeVisible({ timeout: 30_000 })
 	await expect(page.getByRole('heading', { name: fr.documents.shares.heading })).toHaveCount(0)
 
-	await client.reload()
+	await client.getByRole('link', { name: fr.testMenu.synthesis }).click()
+	await client.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
 	await expect(clientRow).toContainText(fr.documents.readable)
 	await clientRow.getByRole('button', { name: 'rapport-flash.txt', exact: true }).click()
 	await expect(client.getByLabel(fr.documents.textPreview)).toContainText('Injection SQL confirmée', { timeout: 30_000 })
