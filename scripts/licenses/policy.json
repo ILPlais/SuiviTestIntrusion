@@ -1,8 +1,13 @@
 {
-	"$comment": "Licences autorisées pour les dépendances livrées (13.07). LGPL et polices sous OFL : exception nommée par paquet.",
+	"$comment": "Licences autorisées pour les dépendances livrées (13.07). LGPL, polices sous OFL et dépendances de Mermaid : exception nommée par paquet. undeclared : licence vérifiée dans le fichier de licence d'un paquet qui ne la déclare pas.",
 	"allowed": ["MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Apache-2.0", "MPL-2.0"],
 	"exceptions": {
 		"@fontsource/cascadia-code": "OFL-1.1",
-		"openpgp": "LGPL-3.0+"
+		"elkjs": "EPL-2.0",
+		"openpgp": "LGPL-3.0+",
+		"robust-predicates": "Unlicense"
+	},
+	"undeclared": {
+		"khroma": "MIT"
 	}
 }
