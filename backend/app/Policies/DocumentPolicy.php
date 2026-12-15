@@ -102,6 +102,20 @@ class DocumentPolicy
 	}
 
 	/**
+	 * Révoquer un accès ouvert par une ACL (ged-chiffree-6) : chef de projet de
+	 * l'organisation, administrateur ou propriétaire du document (13.05).
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param Document $document Document visé.
+	 * @return bool
+	 */
+	public function revoke(User $user, Document $document): bool
+	{
+		return $document->status === DocumentStatus::Ready
+			&& ($document->owner_id === $user->id || PenetrationTestPolicy::manages($user, $user->roleIn($document->tenant_id)));
+	}
+
+	/**
 	 * Déposer une preuve dans un test : membre de l'équipe.
 	 *
 	 * @param User $user Utilisateur courant.

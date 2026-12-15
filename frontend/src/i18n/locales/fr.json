@@ -192,6 +192,18 @@
 				"unsupported": "Format de chiffrement inconnu : partage impossible.",
 				"failed": "Le partage a échoué."
 			}
+		},
+		"revocation": {
+			"revoke": "Révoquer",
+			"revokeFor": "Révoquer l'accès de {name}",
+			"legend": "Révoquer l'accès de {name}",
+			"strong": "Révocation forte (recommandée) : nouvelle clé, document rechiffré dans votre navigateur pour les détenteurs restants.",
+			"soft": "Révocation douce : accès et clé retirés, document inchangé.",
+			"softWarning": "Attention : en révocation douce, le document n'est pas rechiffré. Si ce compte a conservé la clé du document ou une copie, il peut encore le lire. Préférez la révocation forte.",
+			"confirm": "Confirmer la révocation",
+			"strongDone": "Accès de {name} révoqué ; document rechiffré avec une nouvelle clé.",
+			"softDone": "Accès de {name} révoqué (révocation douce).",
+			"rekeyFailed": "Accès de {name} retiré, mais le rechiffrement a échoué : la révocation n'est que douce."
 		}
 	},
 	"team": {

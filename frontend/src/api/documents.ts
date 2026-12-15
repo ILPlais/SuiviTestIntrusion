@@ -13,6 +13,11 @@
  * document à un compte, ce qui crée une demande ; un détenteur la confirme
  * après avoir vérifié hors bande l'empreinte du bénéficiaire, et son Worker
  * chiffre les CEK pour lui.
+ *
+ * Révocation (ged-chiffree-6) : douce, l'accès et l'entrée de trousseau sont
+ * retirés ; forte (par défaut), le navigateur du révocateur déchiffre le
+ * document, le rechiffre avec une nouvelle CEK pour les détenteurs restants et
+ * le redépose par une session de remplacement.
  */
 import { decryptEvidenceFile, encryptEvidenceFile, shareEvidenceKeysWith } from '../crypto'
 import { SCHEMA_CRYPTO } from '../crypto/protocol'
@@ -97,11 +102,32 @@ export async function uploadEvidence(
 		schema_crypto: SCHEMA_CRYPTO,
 		links,
 	})).data
-	const base = `/documents/${encodeURIComponent(session.id)}`
+
+	return sendEncrypted(session.id, file, recipients, onProgress)
+}
+
+/**
+ * Chiffre un clair dans le Worker et l'envoie dans une session de
+ * téléversement ouverte, par parties, puis la finalise ; en cas d'échec, la
+ * session est abandonnée pour ne pas laisser de blob partiel.
+ *
+ * @param sessionId Document en cours de dépôt (ou session de remplacement).
+ * @param plain Clair à chiffrer.
+ * @param recipients Destinataires de la CEK, clés et empreintes.
+ * @param onProgress Octets chiffrés envoyés.
+ * @returns Le document finalisé.
+ */
+async function sendEncrypted(
+	sessionId: string,
+	plain: Blob,
+	recipients: { userId: number, publicKey: string, fingerprint: string }[],
+	onProgress: (sent: number) => void,
+): Promise<EvidenceDocument> {
+	const base = `/documents/${encodeURIComponent(sessionId)}`
 
 	try {
 		let sent = 0
-		const result = await encryptEvidenceFile(file, recipients, async (part, index) => {
+		const result = await encryptEvidenceFile(plain, recipients, async (part, index) => {
 			const form = new FormData()
 			form.append('part', new Blob([part as BlobPart]), 'partie.bin')
 			await postForm(`${base}/parts/${index}`, form)
@@ -265,4 +291,59 @@ export async function serveShareRequest(request: ShareRequest): Promise<{ status
  */
 export function groupFingerprint(fingerprint: string): string {
 	return fingerprint.toUpperCase().match(/.{1,4}/g)?.join(' ') ?? ''
+}
+
+/** Mode de révocation : forte par défaut (nouvelle CEK), douce sur avertissement. */
+export type RevocationMode = 'strong' | 'soft'
+
+/** Réponse d'une révocation forte : session de remplacement et détenteurs restants. */
+interface StrongRevocation {
+	mode: 'strong'
+	replacement: { id: string, part_size: number }
+	recipients: { user_id: number, public_key: string, key_fingerprint: string }[]
+}
+
+/**
+ * Révoque l'accès d'un compte à un document (ged-chiffree-6). En mode fort,
+ * le document est aussitôt déchiffré dans le Worker, rechiffré avec une
+ * nouvelle CEK pour les détenteurs restants et redéposé.
+ *
+ * @param documentId Identifiant du document.
+ * @param userId Compte dont l'accès est retiré.
+ * @param mode Forte ou douce.
+ * @param onProgress Octets rechiffrés envoyés (révocation forte).
+ */
+export async function revokeAccess(documentId: string, userId: number, mode: RevocationMode, onProgress: (sent: number) => void = () => {}): Promise<void> {
+	const result = (await postJson<{ data: StrongRevocation | { mode: 'soft' } }>(
+		`/documents/${encodeURIComponent(documentId)}/revocations`,
+		{ user_id: userId, mode },
+	)).data
+	if (result.mode === 'soft') {
+		return
+	}
+
+	try {
+		const { plain } = await openEvidence(documentId)
+		await sendEncrypted(result.replacement.id, plain, result.recipients.map((recipient) => ({
+			userId: recipient.user_id,
+			publicKey: recipient.public_key,
+			fingerprint: recipient.key_fingerprint,
+		})), onProgress)
+	} catch (error) {
+		// L'accès est déjà retiré ; seule la nouvelle clé manque : la session est abandonnée.
+		await deleteJson(`/documents/${encodeURIComponent(result.replacement.id)}/upload`).catch(() => null)
+		throw new RekeyFailedError(error)
+	}
+}
+
+/** Rechiffrement d'une révocation forte échoué : l'accès reste retiré (révocation douce de fait). */
+export class RekeyFailedError extends Error {
+	/**
+	 * Construit l'erreur à partir de sa cause.
+	 *
+	 * @param cause Erreur du déchiffrement, du chiffrement ou de l'envoi.
+	 */
+	constructor(cause: unknown) {
+		super('Rechiffrement inachevé', { cause })
+	}
 }

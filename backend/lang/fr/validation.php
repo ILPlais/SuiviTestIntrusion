@@ -47,6 +47,7 @@ return [
 			'foreign' => 'Un des objets liés n\'appartient pas à ce test.',
 		],
 		'keyring' => [
+			'holders_mismatch' => 'Le nouveau trousseau doit couvrir exactement les détenteurs restants du document.',
 			'team_mismatch' => 'L\'équipe du test a changé pendant le dépôt : rechargez la page et recommencez.',
 		],
 		'part' => [
@@ -57,6 +58,10 @@ return [
 			// membre : aucune énumération des comptes (engagement-9, 14.01).
 			'not_assignable' => 'Ce compte ne peut pas être affecté à l\'équipe de ce test.',
 			'not_grantable' => 'Ce compte ne peut pas recevoir l\'accès à ce document.',
+			'not_revocable' => 'Ce compte n\'a pas d\'accès ouvert sur ce document.',
+		],
+		'mode' => [
+			'not_holder' => 'La révocation forte rechiffre le document dans votre navigateur : il faut en détenir la clé.',
 		],
 		'entries' => [
 			'not_shareable' => 'Une entrée ne correspond à aucun document que vous pouvez partager à ce compte.',

@@ -9,6 +9,8 @@
  * Partage (ged-chiffree-5) : le chef de projet ouvre la preuve au client
  * final, la confirme dans l'encadré « Partages à traiter » après avoir vu
  * l'empreinte de sa clé ; le client la lit alors dans son propre navigateur.
+ * Révocation forte (ged-chiffree-6) : le document est rechiffré dans le
+ * navigateur du chef de projet et disparaît de la liste du client.
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -141,7 +143,7 @@ test('un membre de l’équipe dépose une preuve chiffrée dans son navigateur'
 	expect((await download).suggestedFilename()).toBe('dump-config-cms.txt')
 })
 
-test('le chef de projet partage une preuve au client final, qui la lit dans son navigateur', async ({ page, browser }: { page: Page, browser: Browser }) => {
+test('le chef de projet partage une preuve au client final, qui la lit, puis révoque son accès', async ({ page, browser }: { page: Page, browser: Browser }) => {
 	await signedInAdmin(page)
 	const { organisation, reference } = await openTestDocuments(page)
 	await deposit(page, 'rapport-flash.txt', 'Injection SQL confirmée sur /login\n')
@@ -179,5 +181,22 @@ test('le chef de projet partage une preuve au client final, qui la lit dans son 
 	await expect(clientRow).toContainText(fr.documents.readable)
 	await clientRow.getByRole('button', { name: 'rapport-flash.txt', exact: true }).click()
 	await expect(client.getByLabel(fr.documents.textPreview)).toContainText('Injection SQL confirmée', { timeout: 30_000 })
+
+	// Révocation forte (par défaut) : nouvelle clé, document rechiffré.
+	await page.getByRole('button', { name: fr.documents.revocation.revokeFor.replace('{name}', 'Cliente GED') }).click()
+	await expect(page.getByLabel(fr.documents.revocation.strong)).toBeChecked()
+	await page.getByLabel(fr.documents.revocation.soft).check()
+	await expect(page.getByText(fr.documents.revocation.softWarning)).toBeVisible()
+	await page.getByLabel(fr.documents.revocation.strong).check()
+	await expectNoAccessibilityViolations(page)
+	await page.getByRole('button', { name: fr.documents.revocation.confirm }).click()
+	await expect(page.getByText(fr.documents.revocation.strongDone.replace('{name}', 'Cliente GED'))).toBeVisible({ timeout: 60_000 })
+
+	// Le chef de projet relit le document rechiffré ; le client ne le voit plus.
+	await row.getByRole('button', { name: 'rapport-flash.txt', exact: true }).click()
+	await expect(page.getByLabel(fr.documents.textPreview)).toContainText('Injection SQL confirmée', { timeout: 30_000 })
+	await client.getByRole('link', { name: fr.testMenu.synthesis }).click()
+	await client.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
+	await expect(client.getByText(fr.documents.empty)).toBeVisible()
 	await context.close()
 })

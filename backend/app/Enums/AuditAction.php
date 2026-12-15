@@ -148,6 +148,9 @@ enum AuditAction: string
 	/** Partage d'un document révoqué. */
 	case DocumentRevoked = 'document.revoked';
 
+	/** Document rechiffré avec une nouvelle CEK après une révocation forte (ged-chiffree-6). */
+	case DocumentRekeyed = 'document.rekeyed';
+
 	/** Propriété d'un document transférée. */
 	case OwnershipTransferred = 'document.ownership_transferred';
 
