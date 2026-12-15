@@ -23,7 +23,7 @@ Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA V
   - ged-chiffree-8 (commentaires et mots-clés en clair, recherche sur les métadonnées, historique des versions, purge de toutes les versions, rétention par organisation avec purge quotidienne `suivi:purge-retention`) ;
   - engagement-3 (catalogue par organisation copié de 11.05 à sa création et modifiable par son administrateur, réponses par test avec libellés figés, rubriques ouvertes au client, conditions d'affichage, avancement, bandeau indicatif des sous-modules du périmètre).
 - **Tests en local** : API 323 tests ; Vitest 161 tests ; e2e 24 parcours.
-- **22.01** : temps passé noté pour chaque story ; sprint 8 : 19 points en 3 h 30 ; Gantt, sprints, jalons et chemin critique régénérés.
+- **22.01** : temps passé noté pour chaque story ; sprint 8 : 22 points en 3 h 30 ; Gantt, sprints, jalons et chemin critique régénérés.
 
 ---
 
@@ -51,6 +51,6 @@ Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA V
   - planifier le sprint 9 (proposition de 22.01 : engagement-6, engagement-7, deroulement-1 et deroulement-2, 15 points) ;
   - catalogue réglementaire de vulnerabilites-4 toujours ouvert ;
   - mettre à jour les dépendances PHP : `composer audit` signale 25 avis antérieurs (guzzle, laravel/framework, commonmark, carbon, symfony).
-- engagement-3 vaut plutôt 8 points que 5 (éditeur du catalogue) ; les points du ledger sont restés à 5.
+- engagement-3 réestimée de 5 à 8 points (éditeur du catalogue) dans le ledger, sur décision de Lionel : le sprint 8 compte 22 points.
 - Le menu du test n'affiche pas encore l'avancement du questionnaire (« 31/38 » de la maquette 03) : l'écran Engagement l'affiche.
 - `.obsidian/app.json` (modifié) et `.claude/Administrateur.txt` (non suivi) appartiennent à l'utilisateur : jamais commités.

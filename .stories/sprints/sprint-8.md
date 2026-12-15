@@ -8,10 +8,10 @@
 
 | ID                  | Title                                             | Points | Status |
 | ------------------- | ------------------------------------------------- | ------ | ------ |
-| [[engagement-3]]    | Questionnaire d'engagement                        | 5      | done   |
+| [[engagement-3]]    | Questionnaire d'engagement                        | 8      | done   |
 | [[ged-chiffree-7]]  | Validation des fichiers et antivirus              | 3      | done   |
 | [[ged-chiffree-8]]  | Métadonnées, recherche, versions et rétention     | 3      | done   |
 | [[ged-chiffree-9]]  | Départ d'un utilisateur : trousseaux et propriété | 5      | done   |
 | [[ged-chiffree-10]] | Stockage S3-compatible des preuves                | 3      | done   |
 
-## Total Points: 19
+## Total Points: 22
