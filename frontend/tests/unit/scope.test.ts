@@ -54,7 +54,7 @@ describe('groupScope', () => {
 		const grouped = groupScope(objects)
 
 		expect(grouped.hosts.map((entry) => entry.host.label)).toEqual(['srv-api01', 'srv-mail01'])
-		expect(grouped.accounts.map((entry) => [entry.account.id, entry.hostLabel])).toEqual([['A1', 'srv-mail01'], ['A2', null]])
+		expect(grouped.accounts.map((entry) => [entry.account.id, entry.parentLabel])).toEqual([['A1', 'srv-mail01'], ['A2', null]])
 	})
 
 	it('écarte un service dont la machine n\'est pas dans la liste', () => {

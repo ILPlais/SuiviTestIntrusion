@@ -319,6 +319,8 @@ class PenetrationTestController extends Controller
 			'can_manage' => PenetrationTestPolicy::manages($user, $roles[$test->tenant_id] ?? null),
 			// Le périmètre est tenu par toute l'équipe, testeurs compris (engagement-4).
 			'can_manage_scope' => ScopeObjectPolicy::manages($user, $roles[$test->tenant_id] ?? null),
+			// Sous-modules du périmètre activés en plus du réseau (engagement-7).
+			'scope_modules' => $test->scope_modules ?? [],
 			// Résumé du risque (resultats-1) : colonne « Risque » de la liste et bandeau
 			// du test (maquettes 01 et 02 de 15.01) ; le détail est sur /tests/{id}/risk.
 			'risk' => $this->riskSummary($test),
@@ -326,8 +328,9 @@ class PenetrationTestController extends Controller
 	}
 
 	/**
-	 * Représentation complète d'un test : résumé, phases et historique des
-	 * statuts, du plus récent au plus ancien.
+	 * Représentation complète d'un test : résumé, phases, historique des statuts,
+	 * du plus récent au plus ancien, et ressources cloud incluses sans autorisation
+	 * tracée du fournisseur (alerte avant le passage « En cours », engagement-7).
 	 *
 	 * @param PenetrationTest $test Test à présenter (relations chargées).
 	 * @param User $user Utilisateur courant.
@@ -354,6 +357,7 @@ class PenetrationTestController extends Controller
 					'changed_at' => $this->date($change->created_at),
 				];
 			})->all(),
+			'missing_authorizations' => $test->missingAuthorizations(),
 		];
 	}
 

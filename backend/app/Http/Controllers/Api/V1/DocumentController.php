@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Audit\AuditLog;
 use App\Enums\AuditAction;
 use App\Enums\DocumentStatus;
+use App\Enums\ScopeObjectType;
 use App\Ged\KeyringDeparture;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
@@ -15,6 +16,7 @@ use App\Models\DocumentLink;
 use App\Models\KeyringEntry;
 use App\Models\PenetrationTest;
 use App\Models\Phase;
+use App\Models\ScopeObject;
 use App\Models\Tenant;
 use App\Models\TestMember;
 use App\Models\User;
@@ -574,6 +576,8 @@ class DocumentController extends Controller
 				'test' => $link['id'] === $test->id,
 				'phase' => Phase::query()->whereKey($link['id'])->where('test_id', $test->id)->exists(),
 				'vulnerability' => Vulnerability::query()->whereKey($link['id'])->where('test_id', $test->id)->exists(),
+				// Seuls les comptes de test portent un secret (engagement-7).
+				'scope_object' => ScopeObject::query()->whereKey($link['id'])->where('test_id', $test->id)->where('type', ScopeObjectType::Account->value)->exists(),
 				default => false,
 			};
 			if (! $belongs) {

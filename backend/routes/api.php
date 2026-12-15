@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QuestionnaireCatalogController;
 use App\Http\Controllers\Api\V1\ReencryptionController;
 use App\Http\Controllers\Api\V1\RemediationController;
+use App\Http\Controllers\Api\V1\ScopeModuleController;
 use App\Http\Controllers\Api\V1\ScopeObjectController;
 use App\Http\Controllers\Api\V1\TenantController;
 use App\Http\Controllers\Api\V1\TestMemberController;
@@ -135,6 +136,7 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::put('tests/{test}/questionnaire', [TestQuestionnaireController::class, 'save'])->name('tests.questionnaire.save');
 		// Périmètre réseau (engagement-4) : liste et création par le test, le reste par l'objet.
 		Route::apiResource('tests.scope-objects', ScopeObjectController::class)->shallow();
+		Route::put('tests/{test}/scope-modules', [ScopeModuleController::class, 'update'])->name('tests.scope-modules.update');
 		// Diagramme du réseau (engagement-6) : source Mermaid, rendue dans le navigateur seulement.
 		Route::get('tests/{test}/network-diagram', [NetworkDiagramController::class, 'show'])->name('tests.network-diagram.show');
 		Route::put('tests/{test}/network-diagram', [NetworkDiagramController::class, 'update'])->name('tests.network-diagram.update');

@@ -580,7 +580,7 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 							{{ entry.account.label }}
 						</th>
 						<td>{{ entry.account.account?.role_description ?? '' }}</td>
-						<td>{{ entry.hostLabel ?? t('scope.noHost') }}</td>
+						<td>{{ entry.parentLabel ?? t('scope.noHost') }}</td>
 						<td>
 							<span
 								class="tag"
