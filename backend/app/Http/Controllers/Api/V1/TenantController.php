@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Audit\AuditLog;
+use App\Engagement\DefaultQuestionnaire;
 use App\Enums\AuditAction;
 use App\Enums\TenantRole;
 use App\Http\Api\ApiListQuery;
@@ -70,6 +71,8 @@ class TenantController extends Controller
 		Gate::authorize('create', Tenant::class);
 
 		$tenant = Tenant::create($request->validate($this->rules(creating: true)));
+		// Copie du questionnaire d'engagement initial, propre à l'organisation (engagement-3).
+		DefaultQuestionnaire::copyTo($tenant->id);
 		$this->audit->record(AuditAction::TenantCreated, $tenant, after: AuditLog::snapshot($tenant, ['name', 'legal_name', 'allow_executables', 'retention_months']));
 
 		return new JsonResponse(['data' => $this->present($tenant, $this->roles($request))], 201);
