@@ -809,7 +809,7 @@ watch(() => props.id, (id) => {
 							:aria-label="t('documents.details.openFor', { name: document.name })"
 							@click="details = document"
 						>
-							{{ t('documents.details.open', { count: document.comments_count }) }}
+							{{ t('documents.details.open', document.comments_count) }}
 						</button>
 					</td>
 					<td><code>{{ document.mime }}</code></td>

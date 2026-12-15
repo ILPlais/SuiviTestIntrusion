@@ -161,6 +161,15 @@ watch(() => props.id, (id) => {
 						</li>
 						<li>
 							<RouterLink
+								:to="{ name: 'test-engagement', params: { id: test.id } }"
+								:class="{ current: section === 'test-engagement' }"
+								:aria-current="section === 'test-engagement' ? 'page' : undefined"
+							>
+								<NfIcon name="edit" />{{ t('testMenu.engagement') }}
+							</RouterLink>
+						</li>
+						<li>
+							<RouterLink
 								:to="{ name: 'test-scope', params: { id: test.id } }"
 								:class="{ current: section === 'test-scope' }"
 							>

@@ -31,6 +31,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
 				meta: { requiresAuth: true },
 				children: [
 					{ path: '', name: 'test', component: () => import('./views/TestView.vue'), props: true },
+					{ path: 'engagement', name: 'test-engagement', component: () => import('./views/QuestionnaireView.vue'), props: true },
 					{ path: 'perimetre', name: 'test-scope', component: () => import('./views/ScopeView.vue'), props: true },
 					{ path: 'vulnerabilites', name: 'test-vulnerabilities', component: () => import('./views/VulnerabilitiesView.vue'), props: true },
 					{ path: 'vulnerabilites/:vulnerabilityId', name: 'vulnerability', component: () => import('./views/VulnerabilityView.vue'), props: true },

@@ -10,6 +10,7 @@ import { useRouter } from 'vue-router'
 import { ApiError, deleteJson, getJson, patchJson } from '../api/client'
 import type { Organisation } from '../api/organisations'
 import MarkdownField from '../components/MarkdownField.vue'
+import QuestionnaireCatalog from '../components/QuestionnaireCatalog.vue'
 import MarkdownView from '../render/MarkdownView.vue'
 import { useAuthStore } from '../stores/auth'
 import ActionIcon from '../components/ActionIcon.vue'
@@ -216,6 +217,10 @@ watch(() => props.id, load, { immediate: true })
 					:busy="busy"
 				/>{{ t('organisations.delete') }}
 			</button>
+			<QuestionnaireCatalog
+				v-if="canEdit"
+				:tenant-id="organisation.id"
+			/>
 		</template>
 	</template>
 </template>
