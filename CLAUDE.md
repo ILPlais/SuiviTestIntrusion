@@ -25,12 +25,12 @@ Application Web de suivi de tests d'intrusion. Le projet est en **début de dév
 
 ## Planification (ECC)
 
-Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 78 stories (58 en V1 dont 36 terminées, 20 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 7 terminés, sprint 8 planifié ; planification en points dans `22.01`.
+Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 78 stories (58 en V1 dont 41 terminées, 20 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 8 terminés, sprint 9 à planifier ; planification en points dans `22.01`.
 
 - Projet personnel mené sur du temps libre : aucune date prévue (ni sprint, ni livraison). Un sprint est un lot d'environ 15 points ; seul le **temps réellement passé** compte, noté dans le tableau de `22.01` à la fin de chaque story.
 
 - Toute écriture dans `.stories/` passe par `ledger.js` du skill (`node <skill-dir>/scripts/ledger.js <commande> --root <racine>`), jamais à la main.
-- L'epic `decisions` (ADR crypto, KDF, LDAP/AD, infra, licence/i18n) passe **avant tout code**. Sprint 7 terminé (engagement-9, ged-chiffree-3 à 6 : 21 points en 4 h 40 ; GED chiffrée : dépôt découpé, lecture, partage piloté par ACL, révocation forte et douce) ; Gantt, jalons et chemin critique régénérés dans `22.01`. Sprint 8 planifié (ged-chiffree-7 à 10 et engagement-3, 19 points). Prochaine étape : rédiger l'ADR sur l'antivirus face au chiffrement de bout en bout, puis implémenter ged-chiffree-7 ; décider du catalogue réglementaire laissé ouvert par vulnerabilites-4.
+- L'epic `decisions` (ADR crypto, KDF, LDAP/AD, infra, licence/i18n) passe **avant tout code**. Sprint 8 terminé (ADR 13.08, ged-chiffree-7 à 10 et engagement-3 : 19 points en 3 h 30 ; GED chiffrée terminée : contrôle des fichiers dans le navigateur, métadonnées en clair, versions, rétention, départ d'un utilisateur, stockage S3 ; questionnaire d'engagement avec catalogue par organisation) ; Gantt, jalons et chemin critique régénérés dans `22.01`. Prochaine étape : planifier le sprint 9 (engagement-6, engagement-7, deroulement-1 et 2, 15 points) ; décider du catalogue réglementaire laissé ouvert par vulnerabilites-4 ; mettre à jour les dépendances PHP (25 avis de `composer audit`).
 - Pas d'issues GitHub : le suivi reste dans les fichiers.
 
 ## Reprise sur un autre poste

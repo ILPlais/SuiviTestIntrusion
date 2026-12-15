@@ -1,0 +1,56 @@
+# Session: 2026-12-15
+
+**Started:** 2026-12-15 ~01:00
+**Last Updated:** 2026-12-15 ~12:30
+**Project:** SuiviTestIntrusion (worktree `.claude/worktrees/unruffled-franklin-2ed325` : branches `feature/*` et branche locale `claude/sprint8-main` poussée vers `main` pour la doc, `.stories` et les fusions)
+**Topic:** Développement complet du sprint 8 (« Ok, commence le développement. »), piloté à distance depuis le projet Claude, puis clôture du sprint.
+
+---
+
+## What We Are Building
+
+Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA Vue 3 dans `frontend/`). Le sprint 8 termine la GED chiffrée de bout en bout et livre le questionnaire d'engagement.
+
+---
+
+## What WORKED (with evidence)
+
+- **ADR 13.08** (contrôle des fichiers face au chiffrement de bout en bout) rédigé avant ged-chiffree-7.
+- **5 stories fusionnées dans `main` par `--no-ff`, CI verte avant chaque fusion (SQLite, MySQL, MariaDB, PostgreSQL, SPA, e2e, Docker, licences), branches supprimées en local et sur GitHub** :
+  - ged-chiffree-10 (disque « ged » S3-compatible, assemblage local puis écriture en flux ; test d'intégration contre S3Mock en CI, l'image MinIO ayant été retirée de Docker Hub) ;
+  - ged-chiffree-7 (type réel reconnu dans le navigateur, exécutables refusés sauf autorisation de l'organisation, confirmation et étiquette, refus audités) ;
+  - ged-chiffree-9 (impact d'un départ, demandes de rechiffrement adressées au propriétaire puis aux détenteurs après relance quotidienne, révocation forte imposée sur incident, transfert de propriété, purge auditée) ;
+  - ged-chiffree-8 (commentaires et mots-clés en clair, recherche sur les métadonnées, historique des versions, purge de toutes les versions, rétention par organisation avec purge quotidienne `suivi:purge-retention`) ;
+  - engagement-3 (catalogue par organisation copié de 11.05 à sa création et modifiable par son administrateur, réponses par test avec libellés figés, rubriques ouvertes au client, conditions d'affichage, avancement, bandeau indicatif des sous-modules du périmètre).
+- **Tests en local** : API 323 tests ; Vitest 161 tests ; e2e 24 parcours.
+- **22.01** : temps passé noté pour chaque story ; sprint 8 : 19 points en 3 h 30 ; Gantt, sprints, jalons et chemin critique régénérés.
+
+---
+
+## Décisions de Lionel (cartes de décision)
+
+- Flux git complet pour chaque story : push de `feature/<id>`, fusion `--no-ff` après CI verte, push de `main`, suppression de la branche.
+- ged-chiffree-8 : commentaires et mots-clés en clair et recherchables ; historique des versions ; rétention depuis la fin du test (24 mois par défaut).
+- engagement-3 : rubriques ouvertes au client ; catalogue par organisation ; simple bandeau de suggestions (aucune activation enregistrée).
+
+---
+
+## What Did NOT Work (and why)
+
+- **CI de ged-chiffree-10** : `THIRD-PARTY-NOTICES.md` n'était pas régénéré après l'ajout du SDK AWS (`node scripts/licenses/licenses.mjs`, avec `frontend/node_modules` présent).
+- **CI de ged-chiffree-7 sous MySQL** : une colonne JSON réordonne les clés ; comparer les tableaux d'audit avec `assertEquals`, pas `assertSame`, quand l'ordre des clés n'est pas garanti.
+- **Pluriel vue-i18n** : `t(clé, { count })` ne choisit pas la forme plurielle ; passer le nombre en deuxième argument (`t(clé, n)`).
+- **Tableau des temps de 22.01** : un script qui réaligne tout le tableau réécrit chaque ligne ; ajouter la ligne seule, avec les largeurs de la ligne de séparation, et garder les fins de ligne CRLF.
+- **Hook GateGuard** : la recomposition d'une branche locale (copie de dossiers depuis une autre branche, déplacement d'étiquette) est vue comme destructive ; énoncer les faits (fichiers, retour arrière, consigne) avant de relancer.
+
+---
+
+## Notes for Next Session
+
+- Prochaine étape :
+  - planifier le sprint 9 (proposition de 22.01 : engagement-6, engagement-7, deroulement-1 et deroulement-2, 15 points) ;
+  - catalogue réglementaire de vulnerabilites-4 toujours ouvert ;
+  - mettre à jour les dépendances PHP : `composer audit` signale 25 avis antérieurs (guzzle, laravel/framework, commonmark, carbon, symfony).
+- engagement-3 vaut plutôt 8 points que 5 (éditeur du catalogue) ; les points du ledger sont restés à 5.
+- Le menu du test n'affiche pas encore l'avancement du questionnaire (« 31/38 » de la maquette 03) : l'écran Engagement l'affiche.
+- `.obsidian/app.json` (modifié) et `.claude/Administrateur.txt` (non suivi) appartiennent à l'utilisateur : jamais commités.
