@@ -8,6 +8,7 @@ use App\Models\AuditEvent;
 use App\Models\PenetrationTest;
 use App\Models\QuestionnaireQuestion;
 use App\Models\Tenant;
+use App\Models\TestAnswer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -141,7 +142,8 @@ class QuestionnaireTest extends TestCase
 		$this->assertSame($total + 9, $response->json('data.progress.total'));
 		$this->assertSame(2, $response->json('data.progress.answered'));
 		$this->assertSame(['network', 'applications', 'radio'], array_column($response->json('data.suggestions'), 'module'));
-		$this->assertDatabaseHas('test_answers', ['question_id' => $scope, 'value' => json_encode(['ip_ranges', 'applications'])]);
+		// Valeur relue par le modèle : une colonne JSON ne se compare pas en SQL sous PostgreSQL.
+		$this->assertSame(['ip_ranges', 'applications'], TestAnswer::query()->where('question_id', $scope)->sole()->value);
 
 		// Une valeur hors des options est refusée ; une valeur vide retire la réponse.
 		$this->answer([$scope => ['satellite']])->assertUnprocessable();
