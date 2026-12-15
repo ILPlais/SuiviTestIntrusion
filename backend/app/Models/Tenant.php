@@ -22,8 +22,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property string|null $legal_name
  * @property string|null $presentation
  * @property bool $allow_executables Exécutables et charges acceptés dans la GED (13.08).
+ * @property int $retention_months Durée de rétention des preuves après la fin d'un test (ged-chiffree-8).
  */
-#[Fillable(['name', 'legal_name', 'presentation', 'allow_executables'])]
+#[Fillable(['name', 'legal_name', 'presentation', 'allow_executables', 'retention_months'])]
 class Tenant extends Model
 {
 	/** @use HasFactory<TenantFactory> */
@@ -37,6 +38,7 @@ class Tenant extends Model
 	 */
 	protected $attributes = [
 		'allow_executables' => false,
+		'retention_months' => 24,
 	];
 
 	/**
@@ -68,6 +70,7 @@ class Tenant extends Model
 	{
 		return [
 			'allow_executables' => 'boolean',
+			'retention_months' => 'integer',
 		];
 	}
 }

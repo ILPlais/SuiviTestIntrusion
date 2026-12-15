@@ -160,7 +160,10 @@ enum AuditAction: string
 	/** Rechiffrement demandé au départ d'un utilisateur. */
 	case ReencryptionRequested = 'document.reencryption_requested';
 
-	/** Document purgé : blob et trousseau effacés (ged-chiffree-9). */
+	/** Métadonnées d'un document modifiées (mots-clés, ged-chiffree-8). */
+	case DocumentUpdated = 'document.updated';
+
+	/** Document purgé : blob et trousseau effacés (ged-chiffree-9), à la demande ou à l'échéance de rétention (ged-chiffree-8). */
 	case DocumentPurged = 'document.purged';
 
 	/** Compte retiré d'une organisation (ged-chiffree-9). */

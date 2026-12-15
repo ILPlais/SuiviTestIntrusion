@@ -9,6 +9,8 @@ use App\Ged\KeyringDeparture;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\DocumentAccess;
+use App\Models\DocumentComment;
+use App\Models\DocumentKeyword;
 use App\Models\DocumentLink;
 use App\Models\KeyringEntry;
 use App\Models\PenetrationTest;
@@ -50,6 +52,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * vérifiés, les écrit en flux sur le disque « ged », local ou S3 (ged-chiffree-10).
  * L'ouverture et la finalisation relèvent de la classe Écriture lourde ; les
  * parties, rattachées à une session ouverte, ne passent qu'une à la fois.
+ *
+ * Versions (ged-chiffree-8) : une session ouverte par storeVersion() finalise
+ * une nouvelle version, chiffrée pour les détenteurs de la version
+ * courante ; celle-ci est marquée remplacée et reste lisible dans l'historique.
+ * La liste ne montre que la dernière version et se filtre sur les métadonnées
+ * en clair (nom, type, mots-clés, commentaires), jamais sur le contenu.
  */
 class DocumentController extends Controller
 {
@@ -57,10 +65,11 @@ class DocumentController extends Controller
 	private const REJECTION_REASONS = ['too_large', 'type_not_allowed', 'extension_mismatch', 'executable'];
 
 	/**
-	 * Documents visibles d'un test, avec leurs liens et l'indication d'une clé
-	 * pour l'utilisateur courant.
+	 * Documents visibles d'un test (dernière version), avec leurs liens et
+	 * l'indication d'une clé pour l'utilisateur courant ; `search` filtre sur les
+	 * métadonnées en clair seulement (ged-chiffree-8).
 	 *
-	 * @param Request $request Requête courante.
+	 * @param Request $request Requête courante, avec `search` facultatif.
 	 * @param PenetrationTest $test Test résolu à travers le filtre (404 sinon).
 	 * @return JsonResponse
 	 */
@@ -68,10 +77,14 @@ class DocumentController extends Controller
 	{
 		Gate::authorize('viewAny', [Document::class, $test]);
 		$user = $this->user($request);
+		$request->validate(['search' => ['sometimes', 'nullable', 'string', 'max:100']]);
+		$search = trim((string) $request->query('search', ''));
 
 		$documents = Document::query()
 			->where('test_id', $test->id)
 			->where('status', DocumentStatus::Ready)
+			->whereNull('superseded_at')
+			->when($search !== '', fn ($query) => $this->searchMetadata($query, $search))
 			// Hors de l'équipe et de la direction du test : documents ouverts par une ACL seulement.
 			->when(! DocumentPolicy::seesWholeTest($user, $test), fn ($query) => $query->whereIn(
 				'id',
@@ -82,10 +95,15 @@ class DocumentController extends Controller
 			->orderByDesc('created_at')
 			->orderByDesc('id')
 			->get();
+		self::loadGroupMetadata($documents);
 
 		return new JsonResponse([
 			'data' => $documents->map(fn (Document $document) => $this->present($document, $user))->all(),
-			'meta' => ['upload_policy' => $this->uploadPolicy($test)],
+			'meta' => [
+				'upload_policy' => $this->uploadPolicy($test),
+				// Échéance de rétention des preuves du test, ou null tant que sa fin n'est pas connue.
+				'retention_until' => $test->retentionUntil()?->toIso8601ZuluString(),
+			],
 		]);
 	}
 
@@ -227,6 +245,79 @@ class DocumentController extends Controller
 	}
 
 	/**
+	 * Historique des versions d'un document, de la plus récente à la plus
+	 * ancienne ; chacune se lit avec sa propre entrée de trousseau.
+	 *
+	 * @param Request $request Requête courante.
+	 * @param Document $document Une version du document (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function versions(Request $request, Document $document): JsonResponse
+	{
+		Gate::authorize('view', $document);
+		$user = $this->user($request);
+		$versions = $document->versionsQuery()
+			->where('status', DocumentStatus::Ready)
+			->with(['links', 'owner'])
+			->withExists(['keyring as has_key' => fn ($query) => $query->where('user_id', $user->id)])
+			->get()
+			// Une ACL ne vaut que pour les versions qu'elle couvre.
+			->filter(fn (Document $version) => Gate::allows('view', $version))
+			->values();
+		self::loadGroupMetadata($versions);
+
+		return new JsonResponse(['data' => $versions->map(fn (Document $version) => $this->present($version, $user))->all()]);
+	}
+
+	/**
+	 * Ouvre le dépôt d'une nouvelle version : mêmes contrôles qu'un dépôt ;
+	 * renvoie les clés publiques des détenteurs de la version courante, pour
+	 * qui le navigateur chiffre la nouvelle CEK.
+	 *
+	 * @param Request $request Requête portant les métadonnées du fichier.
+	 * @param Document $document Version courante du document (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function storeVersion(Request $request, Document $document): JsonResponse
+	{
+		/** @var PenetrationTest $test */
+		$test = $document->test;
+		Gate::authorize('create', [Document::class, $test]);
+		abort_if($document->status !== DocumentStatus::Ready || $document->superseded_at !== null, 409);
+		$valid = $request->validate([
+			'name' => ['required', 'string', 'max:255'],
+			'mime' => ['required', 'string', 'max:255'],
+			'plain_size' => ['required', 'integer', 'min:0'],
+			'executable' => ['sometimes', 'boolean'],
+			'confirm_malicious' => ['sometimes', 'boolean'],
+			'schema_crypto' => ['required', Rule::in([Document::SCHEMA_CRYPTO])],
+		]);
+		$user = $this->user($request);
+		$executable = (bool) ($valid['executable'] ?? false);
+		$this->checkFile($test, $user, $valid['name'], (int) $valid['plain_size'], $valid['mime'], $executable, (bool) ($valid['confirm_malicious'] ?? false));
+
+		$version = new Document($valid);
+		$version->potentially_malicious = $executable;
+		$version->id = (string) Str::ulid();
+		$version->tenant_id = $test->tenant_id;
+		$version->test_id = $test->id;
+		$version->owner_id = $document->owner_id;
+		$version->created_by = $user->id;
+		$version->status = DocumentStatus::Uploading;
+		$version->root_id = $document->groupId();
+		$version->version = (int) $document->versionsQuery()->max('version') + 1;
+		$version->storage_path = sprintf('%s/%s/%s/%s.bin', strtolower($test->tenant_id), strtolower($test->id), now()->format('Y/m'), strtolower($version->id));
+		$version->save();
+
+		return new JsonResponse(['data' => [
+			'id' => $version->id,
+			'version' => $version->version,
+			'part_size' => (int) config('suivi.ged.part_size'),
+			'recipients' => $document->holderRecipients(),
+		]], 201);
+	}
+
+	/**
 	 * Reçoit une partie du blob, dans l'ordre, et l'ajoute à la fin du fichier.
 	 *
 	 * @param Request $request Requête multipart portant le champ `part`.
@@ -285,8 +376,12 @@ class DocumentController extends Controller
 		/** @var PenetrationTest $test */
 		$test = $document->test;
 		$original = $document->replaces_id === null ? null : Document::query()->find($document->replaces_id);
+		// Nouvelle version : chiffrée pour les détenteurs de la version courante.
+		$head = $document->root_id === null || $original instanceof Document ? null : $this->currentVersion($document);
 		if ($original instanceof Document) {
 			$this->checkHolders($original, $valid['keyring']);
+		} elseif ($head instanceof Document) {
+			$this->checkHolders($head, $valid['keyring']);
 		} else {
 			$this->checkKeyring($test, $valid['keyring']);
 		}
@@ -309,7 +404,10 @@ class DocumentController extends Controller
 		if ($original instanceof Document) {
 			return $this->replace($original, $document, $valid, $user);
 		}
-		DB::transaction(function () use ($document, $valid, $user): void {
+		DB::transaction(function () use ($document, $valid, $user, $head): void {
+			if ($head instanceof Document) {
+				$this->supersede($head, $document);
+			}
 			foreach ($valid['keyring'] as $item) {
 				$entry = new KeyringEntry(['user_id' => (int) $item['user_id'], 'pkesk' => $item['pkesk']]);
 				$entry->tenant_id = $document->tenant_id;
@@ -329,6 +427,8 @@ class DocumentController extends Controller
 			'cipher_size' => $document->cipher_size,
 			'cipher_hash' => $document->cipher_hash,
 			'potentially_malicious' => $document->potentially_malicious,
+			'version' => $document->version,
+			'root_id' => $document->root_id,
 			'links' => $document->links->map(fn (DocumentLink $link) => $link->linkable_type.':'.$link->linkable_id)->all(),
 			'keyring' => $document->keyring->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
 		], actor: $user);
@@ -521,6 +621,92 @@ class DocumentController extends Controller
 	}
 
 	/**
+	 * Version courante (prête, non remplacée) du document d'une session de
+	 * nouvelle version.
+	 *
+	 * @param Document $session Session de dépôt d'une nouvelle version.
+	 * @return Document
+	 */
+	private function currentVersion(Document $session): Document
+	{
+		/** @var Document|null $head */
+		$head = $session->versionsQuery()
+			->where('status', DocumentStatus::Ready)
+			->whereNull('superseded_at')
+			->first();
+		abort_unless($head instanceof Document, 409);
+
+		return $head;
+	}
+
+	/**
+	 * Fait d'une session finalisée la version courante : la précédente est
+	 * marquée remplacée (elle reste lisible) ; la nouvelle reprend ses liens,
+	 * ses ACL et son propriétaire.
+	 *
+	 * @param Document $head Version courante.
+	 * @param Document $version Nouvelle version.
+	 * @return void
+	 */
+	private function supersede(Document $head, Document $version): void
+	{
+		$head->superseded_at = now();
+		$head->save();
+		// Numéro fixé à la finalisation : une session abandonnée ne laisse pas de trou.
+		$version->version = $head->version + 1;
+		$version->owner_id = $head->owner_id;
+		foreach ($head->links()->get() as $link) {
+			$copy = new DocumentLink(['linkable_type' => $link->linkable_type, 'linkable_id' => $link->linkable_id]);
+			$copy->tenant_id = $version->tenant_id;
+			$version->links()->save($copy);
+		}
+		foreach (DocumentAccess::query()->where('document_id', $head->id)->get() as $access) {
+			$copy = $access->replicate();
+			$copy->document_id = $version->id;
+			$copy->save();
+		}
+	}
+
+	/**
+	 * Filtre sur les métadonnées en clair (ged-chiffree-8) : nom, type,
+	 * mots-clés et commentaires du document, jamais son contenu chiffré.
+	 *
+	 * @param \Illuminate\Database\Eloquent\Builder<Document> $query Requête des documents.
+	 * @param string $search Texte cherché.
+	 * @return void
+	 */
+	private function searchMetadata(\Illuminate\Database\Eloquent\Builder $query, string $search): void
+	{
+		// Recherche littérale : les jokers de LIKE sont neutralisés.
+		$like = '%'.addcslashes(mb_strtolower($search), '%_\\').'%';
+		$group = DB::raw('coalesce(root_id, id)');
+		$query->where(fn ($inner) => $inner
+			->whereRaw('lower(name) like ?', [$like])
+			->orWhereRaw('lower(mime) like ?', [$like])
+			->orWhereIn($group, DocumentKeyword::query()->whereRaw('keyword like ?', [$like])->select('document_id'))
+			->orWhereIn($group, DocumentComment::query()->whereRaw('lower(body) like ?', [$like])->select('document_id')));
+	}
+
+	/**
+	 * Charge les mots-clés et le nombre de commentaires de chaque document,
+	 * portés par la première version, en deux requêtes.
+	 *
+	 * @param \Illuminate\Support\Collection<int, Document> $documents Documents à présenter.
+	 * @return void
+	 */
+	public static function loadGroupMetadata(\Illuminate\Support\Collection $documents): void
+	{
+		$groups = $documents->map(fn (Document $document) => $document->groupId())->unique()->values();
+		$keywords = DocumentKeyword::query()->whereIn('document_id', $groups)->orderBy('keyword')->get()->groupBy('document_id');
+		$comments = DocumentComment::query()->whereIn('document_id', $groups)
+			->selectRaw('document_id, count(*) as total')->groupBy('document_id')->pluck('total', 'document_id');
+		foreach ($documents as $document) {
+			$document->setAttribute('keyword_list', $keywords->get($document->groupId(), collect())->pluck('keyword')->all());
+			$document->setAttribute('comments_count', (int) ($comments[$document->groupId()] ?? 0));
+		}
+	}
+
+	/**
 	 * Remplace le blob et le trousseau d'un document par ceux d'une session de
 	 * rechiffrement vérifiée : l'identifiant, les liens et les ACL restent ;
 	 * l'ancien blob est supprimé, la session disparaît (ged-chiffree-6) et les
@@ -628,6 +814,9 @@ class DocumentController extends Controller
 		/** @var User|null $owner */
 		$owner = $document->owner;
 		$hasKey = $document->getAttribute('has_key');
+		if ($document->getAttribute('keyword_list') === null) {
+			self::loadGroupMetadata(collect([$document]));
+		}
 
 		return [
 			'id' => $document->id,
@@ -642,6 +831,13 @@ class DocumentController extends Controller
 			// Étiquette « Contenu potentiellement malveillant » (13.08).
 			'potentially_malicious' => $document->potentially_malicious,
 			'owner' => $owner?->name,
+			// Versions (ged-chiffree-8) : identifiant commun, numéro, remplacée ou non.
+			'group_id' => $document->groupId(),
+			'version' => $document->version,
+			'superseded' => $document->superseded_at !== null,
+			// Métadonnées en clair, recherchables (décision du 2026-12-15).
+			'keywords' => $document->getAttribute('keyword_list'),
+			'comments_count' => $document->getAttribute('comments_count'),
 			'links' => $document->links->map(fn (DocumentLink $link) => ['type' => $link->linkable_type, 'id' => $link->linkable_id])->all(),
 			// Vrai si l'utilisateur courant a une entrée de trousseau (11.11 : ACL ET trousseau).
 			'has_key' => $hasKey !== null ? (bool) $hasKey : $document->keyring()->where('user_id', $user->id)->exists(),

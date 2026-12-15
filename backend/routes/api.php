@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\CompanyProfileController;
 use App\Http\Controllers\Api\V1\CspReportController;
 use App\Http\Controllers\Api\V1\DepartureController;
 use App\Http\Controllers\Api\V1\DocumentController;
+use App\Http\Controllers\Api\V1\DocumentMetadataController;
 use App\Http\Controllers\Api\V1\DocumentRevocationController;
 use App\Http\Controllers\Api\V1\DocumentShareController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -92,6 +93,13 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		// Lecture (ged-chiffree-4) : fiche et entrée de trousseau, puis blob chiffré.
 		Route::get('documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
 		Route::get('documents/{document}/blob', [DocumentController::class, 'blob'])->middleware('concurrent:export')->name('documents.blob');
+		// Versions et métadonnées en clair (ged-chiffree-8).
+		Route::get('documents/{document}/versions', [DocumentController::class, 'versions'])->name('documents.versions.index');
+		Route::post('documents/{document}/versions', [DocumentController::class, 'storeVersion'])->middleware(['throttle:heavy', 'concurrent:heavy'])->name('documents.versions.store');
+		Route::get('documents/{document}/comments', [DocumentMetadataController::class, 'comments'])->name('documents.comments.index');
+		Route::post('documents/{document}/comments', [DocumentMetadataController::class, 'comment'])->name('documents.comments.store');
+		Route::delete('document-comments/{comment}', [DocumentMetadataController::class, 'destroyComment'])->name('document-comments.destroy');
+		Route::put('documents/{document}/keywords', [DocumentMetadataController::class, 'keywords'])->name('documents.keywords');
 		// Partage de CEK piloté par ACL (ged-chiffree-5).
 		Route::get('documents/{document}/access', [DocumentShareController::class, 'access'])->name('documents.access.index');
 		Route::post('documents/{document}/access', [DocumentShareController::class, 'grant'])->name('documents.access.store');

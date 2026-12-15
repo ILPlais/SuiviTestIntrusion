@@ -28,3 +28,10 @@ Artisan::command('suivi:remind-reencryptions', function (KeyringDeparture $depar
 	$this->info("🔔 {$reminded} demande(s) de rechiffrement relancée(s).");
 })->purpose('Relance les demandes de rechiffrement en attente');
 Schedule::command('suivi:remind-reencryptions')->daily();
+
+// Purge quotidienne des preuves arrivées à échéance de rétention (ged-chiffree-8, 11.11).
+Artisan::command('suivi:purge-retention', function () {
+	$purged = Document::purgeExpired();
+	$this->info("🧹 {$purged} document(s) purgé(s) à l'échéance de rétention.");
+})->purpose('Purge les preuves dont la durée de rétention est échue');
+Schedule::command('suivi:purge-retention')->daily();

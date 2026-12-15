@@ -175,8 +175,9 @@ class DepartureController extends Controller
 	}
 
 	/**
-	 * Purge un document : blob, sessions de remplacement, trousseau, liens et
-	 * ACL effacés ; les demandes de rechiffrement vidées sont closes.
+	 * Purge anticipée d'un document dans toutes ses versions (11.11) : blobs,
+	 * sessions de remplacement, trousseaux, liens, ACL, commentaires et
+	 * mots-clés effacés ; les demandes de rechiffrement vidées sont closes.
 	 *
 	 * @param Document $document Document résolu à travers le filtre (404 sinon).
 	 * @return JsonResponse
@@ -184,20 +185,12 @@ class DepartureController extends Controller
 	public function purge(Document $document): JsonResponse
 	{
 		Gate::authorize('purge', $document);
-		$before = ['name' => $document->name, 'cipher_hash' => $document->cipher_hash, 'owner_id' => $document->owner_id];
+		$before = ['name' => $document->name, 'cipher_hash' => $document->cipher_hash, 'owner_id' => $document->owner_id, 'reason' => 'manual'];
 
-		$requestIds = ReencryptionItem::query()->where('document_id', $document->id)->pluck('request_id');
-		$sessions = Document::query()->where('replaces_id', $document->id)->get();
-		DB::transaction(function () use ($document, $sessions, $requestIds): void {
-			$sessions->each(fn (Document $session) => $session->delete());
-			$document->delete();
-			$this->closeEmptyRequests($requestIds);
-		});
-		// Les blobs ne s'effacent qu'une fois les lignes supprimées : un échec
-		// laisse un fichier orphelin, jamais un document sans blob.
-		$sessions->each(fn (Document $session) => $session->deleteBlob());
-		$document->deleteBlob();
-		$this->audit->record(AuditAction::DocumentPurged, $document, before: $before);
+		$requestIds = ReencryptionItem::query()->whereIn('document_id', $document->versionsQuery()->pluck('id'))->pluck('request_id');
+		$versions = $document->purge();
+		$this->closeEmptyRequests($requestIds);
+		$this->audit->record(AuditAction::DocumentPurged, $document, before: $before + ['versions' => $versions]);
 
 		return new JsonResponse(null, 204);
 	}
