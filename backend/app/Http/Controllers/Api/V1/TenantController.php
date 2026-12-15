@@ -70,14 +70,15 @@ class TenantController extends Controller
 		Gate::authorize('create', Tenant::class);
 
 		$tenant = Tenant::create($request->validate($this->rules(creating: true)));
-		$this->audit->record(AuditAction::TenantCreated, $tenant, after: AuditLog::snapshot($tenant, ['name', 'legal_name']));
+		$this->audit->record(AuditAction::TenantCreated, $tenant, after: AuditLog::snapshot($tenant, ['name', 'legal_name', 'allow_executables']));
 
 		return new JsonResponse(['data' => $this->present($tenant, $this->roles($request))], 201);
 	}
 
 	/**
 	 * Met à jour les champs fournis de la fiche (administrateur, ou chef de projet
-	 * de l'organisation).
+	 * de l'organisation). L'acceptation des exécutables dans la GED reste à
+	 * l'administrateur d'instance (13.08).
 	 *
 	 * @param Request $request Requête portant les champs modifiés.
 	 * @param Tenant $tenant Organisation résolue à travers le filtre (404 sinon).
@@ -86,6 +87,9 @@ class TenantController extends Controller
 	public function update(Request $request, Tenant $tenant): JsonResponse
 	{
 		Gate::authorize('update', $tenant);
+		/** @var User $user */
+		$user = $request->user();
+		abort_if($request->has('allow_executables') && ! $user->is_instance_admin, 403);
 
 		$tenant->update($request->validate($this->rules(creating: false)));
 		$this->audit->recordChanges(AuditAction::TenantUpdated, $tenant);
@@ -124,6 +128,8 @@ class TenantController extends Controller
 			'name' => [$creating ? 'required' : 'sometimes', 'required', 'string', 'max:255'],
 			'legal_name' => ['sometimes', 'nullable', 'string', 'max:255'],
 			'presentation' => ['sometimes', 'nullable', 'string', 'max:20000'],
+			// Exécutables et charges acceptés dans la GED (ged-chiffree-7, 13.08).
+			'allow_executables' => ['sometimes', 'boolean'],
 		];
 	}
 
@@ -146,7 +152,7 @@ class TenantController extends Controller
 	 *
 	 * @param Tenant $tenant Organisation à présenter.
 	 * @param array<string, TenantRole> $roles Rôles de l'utilisateur par organisation.
-	 * @return array{id: string, name: string, legal_name: string|null, presentation: string|null, role: string|null}
+	 * @return array{id: string, name: string, legal_name: string|null, presentation: string|null, allow_executables: bool, role: string|null}
 	 */
 	private function present(Tenant $tenant, array $roles): array
 	{
@@ -155,6 +161,7 @@ class TenantController extends Controller
 			'name' => $tenant->name,
 			'legal_name' => $tenant->legal_name,
 			'presentation' => $tenant->presentation,
+			'allow_executables' => $tenant->allow_executables,
 			'role' => ($roles[$tenant->id] ?? null)?->value,
 		];
 	}

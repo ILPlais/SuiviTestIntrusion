@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Storage;
  * @property int $received_size
  * @property int $parts_received
  * @property string|null $replaces_id Document remplacé par cette session (révocation forte).
+ * @property bool $potentially_malicious Exécutable ou charge accepté par l'organisation (13.08).
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon $created_at
  */
 #[Fillable(['name', 'mime', 'plain_size', 'schema_crypto'])]
@@ -167,6 +168,7 @@ class Document extends Model
 			'status' => DocumentStatus::class,
 			'plain_size' => 'integer',
 			'cipher_size' => 'integer',
+			'potentially_malicious' => 'boolean',
 			'received_size' => 'integer',
 			'parts_received' => 'integer',
 		];

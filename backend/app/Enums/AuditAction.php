@@ -139,6 +139,9 @@ enum AuditAction: string
 	/** Preuve chiffrée déposée : blob complet, hash vérifié (ged-chiffree-3). */
 	case DocumentUploaded = 'document.uploaded';
 
+	/** Fichier refusé au dépôt : type, exécutable ou taille (ged-chiffree-7, 13.08). */
+	case DocumentRejected = 'document.rejected';
+
 	/** Accès à un document accordé à un compte (ACL, ged-chiffree-5). */
 	case DocumentAccessGranted = 'document.access_granted';
 
