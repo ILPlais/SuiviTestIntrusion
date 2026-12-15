@@ -5,6 +5,8 @@ Dépendances livrées avec SuiviTestIntrusion et leurs licences. Fichier génér
 
 | **Source** | **Paquet** | **Version** | **Licence** |
 | --- | --- | --- | --- |
+| composer | aws/aws-crt-php | v1.2.7 | Apache-2.0 |
+| composer | aws/aws-sdk-php | 3.414.0 | Apache-2.0 |
 | composer | brick/math | 1.0.0 | MIT |
 | composer | carbonphp/carbon-doctrine-types | 3.2.1 | MIT |
 | composer | dedoc/scramble | v0.13.55 | MIT |
@@ -27,11 +29,13 @@ Dépendances livrées avec SuiviTestIntrusion et leurs licences. Fichier génér
 | composer | league/commonmark | 2.10.7 | BSD-3-Clause |
 | composer | league/config | v1.2.0 | BSD-3-Clause |
 | composer | league/flysystem | 3.36.0 | MIT |
+| composer | league/flysystem-aws-s3-v3 | 3.35.3 | MIT |
 | composer | league/flysystem-local | 3.35.3 | MIT |
 | composer | league/mime-type-detection | 1.17.0 | MIT |
 | composer | league/uri | 7.10.0 | MIT |
 | composer | league/uri-interfaces | 7.10.0 | MIT |
 | composer | monolog/monolog | 3.13.0 | MIT |
+| composer | mtdowling/jmespath.php | 2.11.0 | MIT |
 | composer | myclabs/deep-copy | 1.14.0 | MIT |
 | composer | nesbot/carbon | 3.15.1 | MIT |
 | composer | nette/schema | v1.4.0 | BSD-3-Clause ou GPL-2.0-only ou GPL-3.0-only |
@@ -61,6 +65,7 @@ Dépendances livrées avec SuiviTestIntrusion et leurs licences. Fichier génér
 | composer | symfony/error-handler | v7.4.22 | MIT |
 | composer | symfony/event-dispatcher | v7.4.17 | MIT |
 | composer | symfony/event-dispatcher-contracts | v3.8.1 | MIT |
+| composer | symfony/filesystem | v7.4.23 | MIT |
 | composer | symfony/finder | v7.4.23 | MIT |
 | composer | symfony/http-foundation | v7.4.23 | MIT |
 | composer | symfony/http-kernel | v7.4.23 | MIT |

@@ -120,7 +120,8 @@ class FileControlTest extends TestCase
 		$this->postJson($url, ['name' => 'x', 'size' => 1, 'reason' => 'autre'])->assertUnprocessable();
 
 		$event = AuditEvent::query()->where('action', AuditAction::DocumentRejected)->sole();
-		$this->assertSame(['name' => 'photo.png', 'size' => 1234, 'mime' => 'application/pdf', 'reason' => 'extension_mismatch', 'checked_by' => 'browser'], $event->after);
+		// assertEquals : une colonne JSON de MySQL réordonne les clés.
+		$this->assertEquals(['name' => 'photo.png', 'size' => 1234, 'mime' => 'application/pdf', 'reason' => 'extension_mismatch', 'checked_by' => 'browser'], $event->after);
 		$this->assertSame($this->tester->id, $event->user_id);
 
 		Sanctum::actingAs($this->member(TenantRole::Client));
