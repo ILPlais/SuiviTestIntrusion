@@ -1,7 +1,7 @@
 # Session: 2026-12-15
 
 **Started:** 2026-12-15 ~12:40
-**Last Updated:** 2026-12-15 ~21:10
+**Last Updated:** 2026-12-15 ~23:25
 **Project:** SuiviTestIntrusion (worktree `.claude/worktrees/intelligent-feistel-9af065` : branches `feature/*` et branche locale `claude/intelligent-feistel-9af065` poussée vers `main` pour la doc, `.stories` et les fusions)
 **Topic:** Sprint 9 (« Tu peux réaliser le sprint 9 en utilisant Opus 5.5 avec un effort extra et en utilisant l'Ultracode. »), piloté à distance depuis le projet Claude ; **mis en pause** à la demande de Lionel (« Mets le développement en pause après avoir noté l'évolution BloodHound. »).
 
@@ -21,7 +21,7 @@ Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA V
   - Licences des dépendances de Mermaid : exceptions `elkjs` (EPL-2.0) et `robust-predicates` (Unlicense), table `undeclared` (`khroma` : MIT) dans `scripts/licenses/policy.json`.
   - Revue à deux agents : 8 constats, tous corrigés.
 - **Évolution V3 notée** (d0b0321) : export pour BloodHound, fiche [[53.02 Export BloodHound]], index 53.00 et liste de 11.01.
-- **engagement-7, API terminée** sur `feature/engagement-7` (commit 9e056cc, non poussé) :
+- **engagement-7, API terminée** sur `feature/engagement-7` (commit 9e056cc, poussé sur GitHub pour la reprise ; sa CI peut échouer tant que la SPA est inachevée) :
   - tables `scope_applications` et `scope_cloud_resources`, colonne `tests.scope_modules`, route `PUT /tests/{id}/scope-modules` (chef de projet ; refus de désactiver un sous-module qui contient des objets) ;
   - application rattachée à une machine ou une ressource cloud ; compte rattaché à une machine ou une application ;
   - secret d'un compte : document de la GED lié par `scope_object`, rattaché au test quand le compte est supprimé ;
@@ -40,7 +40,7 @@ Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA V
 
 ## Notes for Next Session
 
-- **Reprendre engagement-7** : `git switch feature/engagement-7` ; la story est « en cours » dans le ledger. Reste la SPA :
+- **Reprendre engagement-7** : `git fetch origin` puis `git switch feature/engagement-7` (sur un autre poste, la branche suit `origin/feature/engagement-7`) ; la story est « en cours » dans le ledger. Pour `/ecc:resume-session`, copier d'abord cette note dans `~/.claude/session-data/`. Reste la SPA :
   - `ScopeView` : onglets Applications et Cloud selon les sous-modules activés, bascule des sous-modules pour le chef de projet ;
   - écran des applications (`ScopeApplications.vue`) avec hébergement et comptes ;
   - brancher `ScopeCloudResources.vue` et `AccountSecret.vue` (déjà écrits, non vérifiés) ; retirer ou réécrire la mention `scope.noSecret` ;
