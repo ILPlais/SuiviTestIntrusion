@@ -1,0 +1,70 @@
+# Session: 2026-12-14 → 2026-12-15
+
+**Started:** 2026-12-14
+**Last Updated:** 2026-12-15 ~02:00
+**Project:** SuiviTestIntrusion (worktree `.claude/worktrees/musing-bose-8e457b` pour les branches, copie principale sur `main` pour la doc, `.stories` et les fusions)
+**Topic:** Développement complet du sprint 7 (« Tu peux lancer le développement du sprint 7 », puis « Termine le sprint. »), piloté à distance depuis le projet Claude.
+
+---
+
+## What We Are Building
+
+Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA Vue 3 dans `frontend/`). Le sprint 7 livre la GED chiffrée de bout en bout, hors validation, métadonnées, départ d'un utilisateur et S3 : dépôt découpé, lecture, partage piloté par ACL, révocation.
+
+---
+
+## What WORKED (with evidence)
+
+- **5 stories fusionnées dans `main` par `--no-ff`, CI verte avant chaque fusion, branches supprimées** :
+  - engagement-9 (équipe d'un test) ;
+  - ged-chiffree-3 (téléversement chiffré, 16 Mio par partie, contrôle de la taille et du hash ; prototype du chiffrement en flux consigné dans 13.01) ;
+  - ged-chiffree-4 (déchiffrement dans le Worker de session, contrôle du hash, aperçu PNG/JPEG/WebP/GIF/texte, téléchargement en octet-stream) ;
+  - ged-chiffree-5 (ACL, table `share_requests`, encadré « Partages à traiter », compteur du menu, partage groupé à l'affectation, CEK rechiffrée dans le Worker après contrôle de l'empreinte) ;
+  - ged-chiffree-6 (révocation douce ; révocation forte par défaut, avec rechiffrement dans le navigateur, session de remplacement `documents.replaces_id`, nouveau blob et nouveau trousseau sous le même identifiant ; audit `document.revoked` et `document.rekeyed`).
+- **Dernière CI** (`feature/ged-chiffree-6`) :
+  - API : 302 tests sous SQLite, MySQL, MariaDB et PostgreSQL ;
+  - Vitest : 138 tests ;
+  - e2e : 20 parcours ;
+  - build de production : 4 parcours (Chromium, Firefox) ;
+  - Docker et licences au vert.
+- **22.01** :
+  - temps passé noté pour chaque story ;
+  - sprint 7 : 21 points en 4 h 40 ;
+  - 15 minutes par point ;
+  - Gantt, sprints, jalons et chemin critique régénérés, avec ged-chiffree-10 (S3, 3 points) ajoutée au sprint 8 prévisionnel.
+
+---
+
+## Décisions de Lionel (cartes de décision)
+
+- Workflow complet : push, branches `feature/*`, CI, `--no-ff`.
+- Affectation par test (engagement-9).
+- Stockage local seulement ; le S3 passe dans ged-chiffree-10.
+- Envoi découpé en parties de 16 Mio.
+- Clair en mémoire, plafond de 100 Mio (13.01, `.env.example`).
+- Demandes de partage dans un encadré « Partages à traiter », avec un compteur dans le menu du test.
+- Chaque partage est confirmé par un détenteur, qui voit l'empreinte de la clé du bénéficiaire.
+
+---
+
+## What Did NOT Work (and why)
+
+- **e2e locaux sous WSL** :
+  - lents (2 à 5 min par parcours) et parfois au-delà des délais ;
+  - la base e2e locale (`~/sti-dev/backend`) doit être migrée à la main (`php artisan migrate --force`) après chaque nouvelle migration ;
+  - la CI est la référence.
+- **Recharger la page (`goto`, `reload`) dans un e2e** verrouille le coffre, car le Worker de session disparaît. Il faut naviguer dans la SPA.
+- **`php artisan tinker` en console** ne voit aucune organisation à cause du filtre de tenant : passer par `TenantAccess::withoutRestriction`.
+- **Libellé « Compte »** : il entrait en collision avec la navigation « Compte » ; renommé « Compte bénéficiaire ».
+- **Ledger** : le JSON d'`apply` attend `{"update": {"<id>.md": "<contenu>"}}` ; la clé `writes` est ignorée sans erreur.
+
+---
+
+## Notes for Next Session
+
+- Prochaine étape :
+  - planifier le sprint 8 (proposition de 22.01 : ged-chiffree-7 à 10 et engagement-3, 19 points) ;
+  - rédiger l'ADR sur l'antivirus face au chiffrement de bout en bout avant ged-chiffree-7 ;
+  - catalogue réglementaire de vulnerabilites-4 toujours ouvert.
+- Révocation forte : si le rechiffrement échoue, l'accès reste retiré (révocation douce de fait). Le message le dit, mais rien ne propose de relancer le rechiffrement.
+- `.obsidian/app.json` (modifié) et `.claude/Administrateur.txt` (non suivi) appartiennent à l'utilisateur : jamais commités.

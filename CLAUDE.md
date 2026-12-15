@@ -25,12 +25,12 @@ Application Web de suivi de tests d'intrusion. Le projet est en **début de dév
 
 ## Planification (ECC)
 
-Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 76 stories (56 en V1 dont 31 terminées, 20 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 6 terminés, sprint 7 planifié ; planification en points dans `22.01`.
+Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 78 stories (58 en V1 dont 36 terminées, 20 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 7 terminés, sprint 8 à planifier ; planification en points dans `22.01`.
 
 - Projet personnel mené sur du temps libre : aucune date prévue (ni sprint, ni livraison). Un sprint est un lot d'environ 15 points ; seul le **temps réellement passé** compte, noté dans le tableau de `22.01` à la fin de chaque story.
 
 - Toute écriture dans `.stories/` passe par `ledger.js` du skill (`node <skill-dir>/scripts/ledger.js <commande> --root <racine>`), jamais à la main.
-- L'epic `decisions` (ADR crypto, KDF, LDAP/AD, infra, licence/i18n) passe **avant tout code**. Sprint 6 terminé (identite-6, ged-chiffree-1, identite-7, ged-chiffree-2) ; sprint 7 planifié (ged-chiffree-3 à 6, 18 points, Gantt régénéré dans `22.01`) ; prochaine étape : implémenter ged-chiffree-3, en commençant par le prototype du chiffrement en flux dans le navigateur ; décider du catalogue réglementaire laissé ouvert par vulnerabilites-4.
+- L'epic `decisions` (ADR crypto, KDF, LDAP/AD, infra, licence/i18n) passe **avant tout code**. Sprint 7 terminé (engagement-9, ged-chiffree-3 à 6 : 21 points en 4 h 40 ; GED chiffrée : dépôt découpé, lecture, partage piloté par ACL, révocation forte et douce) ; Gantt, jalons et chemin critique régénérés dans `22.01`. Prochaine étape : planifier le sprint 8 (proposition de `22.01` : ged-chiffree-7 à 10 et engagement-3, 19 points ; l'ADR sur l'antivirus face au chiffrement de bout en bout passe avant ged-chiffree-7) ; décider du catalogue réglementaire laissé ouvert par vulnerabilites-4.
 - Pas d'issues GitHub : le suivi reste dans les fichiers.
 
 ## Reprise sur un autre poste
