@@ -5,6 +5,9 @@
 	  (actif, invité, verrouillé, désactivé), désactivation et réactivation,
 	  déverrouillage anticipé, lien de réinitialisation du mot de passe,
 	  suppression d'un compte désactivé après saisie de « SUPPRIMER ».
+	- Départ (ged-chiffree-9) : avant la suppression ou la désactivation pour
+	  incident, l'impact sur les contenus chiffrés est affiché (tests ouverts,
+	  tests validés, documents à détenteur unique, à confirmer explicitement).
 	- Onglet Invitations : invitations en attente, renvoi (nouveau lien) et
 	  annulation ; formulaire d'invitation. Un chef de projet n'y invite que des
 	  clients finaux de ses organisations, et ne voit que ses invitations.
@@ -17,6 +20,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
 	cancelInvitation,
+	deactivateForIncident,
 	deleteUser,
 	invite,
 	issuePasswordReset,
@@ -28,10 +32,12 @@ import {
 	type ManagedUser,
 } from '../api/accounts'
 import { ApiError, getJson } from '../api/client'
+import { fetchUserDepartureImpact, type DepartureImpact as Impact } from '../api/departures'
 import type { Organisation, OrganisationRole } from '../api/organisations'
 import { useAuthStore } from '../stores/auth'
 import { formatDateTime } from '../utils/dates'
 import ActionIcon from '../components/ActionIcon.vue'
+import DepartureImpact from '../components/DepartureImpact.vue'
 import IssuedLink from '../components/IssuedLink.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 
@@ -53,9 +59,18 @@ const issued = ref<{ link: string, intro: string } | null>(null)
 
 /** Formulaire d'invitation. */
 const form = ref({ email: '', name: '', tenantId: '', role: 'client' as OrganisationRole, admin: false })
-/** Compte dont la suppression est en cours de confirmation. */
+/** Compte dont la suppression ou la désactivation pour incident est en cours de confirmation. */
 const deleting = ref<ManagedUser | null>(null)
+const departure = ref<'delete' | 'incident'>('delete')
 const confirmation = ref('')
+/** Impact du départ sur les contenus chiffrés (ged-chiffree-9) et confirmation du dernier détenteur. */
+const impact = ref<Impact | null>(null)
+const confirmLastHolder = ref(false)
+
+/** Vrai si le départ peut être confirmé : impact lu, mot saisi, dernier détenteur confirmé. */
+const canConfirmDeparture = computed(() => impact.value !== null
+	&& (departure.value === 'incident' || confirmation.value === CONFIRMATION_WORD)
+	&& (impact.value.sole_holder_documents.length === 0 || confirmLastHolder.value))
 
 /** Organisations où l'on peut inviter : toutes pour un administrateur, celles où l'on est chef de projet sinon. */
 const invitableOrganisations = computed(() => organisations.value.filter((organisation) => isAdmin.value || organisation.role === 'project_manager'))
@@ -169,14 +184,39 @@ async function reset(user: ManagedUser): Promise<void> {
 	})
 }
 
-/** Supprime le compte confirmé. */
+/**
+ * Prépare la suppression ou la désactivation pour incident : lit l'impact
+ * sur les contenus chiffrés.
+ *
+ * @param user Compte visé.
+ * @param mode Suppression ou incident.
+ */
+async function prepareDeparture(user: ManagedUser, mode: 'delete' | 'incident'): Promise<void> {
+	deleting.value = user
+	departure.value = mode
+	confirmation.value = ''
+	confirmLastHolder.value = false
+	impact.value = null
+	try {
+		impact.value = await fetchUserDepartureImpact(user.id)
+	} catch (caught) {
+		deleting.value = null
+		error.value = describe(caught)
+	}
+}
+
+/** Supprime ou désactive pour incident le compte confirmé. */
 async function confirmDeletion(): Promise<void> {
 	const target = deleting.value
-	if (!target || confirmation.value !== CONFIRMATION_WORD) {
+	if (!target || !canConfirmDeparture.value) {
 		return
 	}
-	await run(`delete-${target.id}`, async () => {
-		await deleteUser(target.id)
+	await run(`${departure.value}-${target.id}`, async () => {
+		if (departure.value === 'incident') {
+			await deactivateForIncident(target.id, confirmLastHolder.value)
+		} else {
+			await deleteUser(target.id, confirmLastHolder.value)
+		}
 		deleting.value = null
 		confirmation.value = ''
 	})
@@ -323,6 +363,14 @@ onMounted(load)
 									:busy="busy === `deactivate-${user.id}`"
 								/>{{ t('accounts.deactivate') }}
 							</button>
+							<button
+								v-if="user.id !== auth.user?.id"
+								type="button"
+								:disabled="busy !== null"
+								@click="prepareDeparture(user, 'incident')"
+							>
+								<ActionIcon name="cancel" />{{ t('accounts.deactivateIncident') }}
+							</button>
 						</template>
 						<template v-else-if="user.status === 'deactivated'">
 							<button
@@ -338,7 +386,7 @@ onMounted(load)
 							<button
 								type="button"
 								:disabled="busy !== null"
-								@click="deleting = user; confirmation = ''"
+								@click="prepareDeparture(user, 'delete')"
 							>
 								<ActionIcon name="delete" />{{ t('accounts.delete') }}
 							</button>
@@ -357,16 +405,22 @@ onMounted(load)
 			@submit.prevent="confirmDeletion"
 		>
 			<h3 id="suppression-titre">
-				{{ t('accounts.deleteHeading', { name: deleting.name }) }}
+				{{ t(departure === 'incident' ? 'accounts.incidentHeading' : 'accounts.deleteHeading', { name: deleting.name }) }}
 			</h3>
-			<p>{{ t('accounts.deleteWarning') }}</p>
-			<p>{{ t('accounts.deleteNoContent') }}</p>
-			<label for="suppression-confirmation">{{ t('accounts.deleteConfirm', { word: CONFIRMATION_WORD }) }}</label>
-			<input
-				id="suppression-confirmation"
-				v-model="confirmation"
-				autocomplete="off"
-			>
+			<p>{{ t(departure === 'incident' ? 'accounts.incidentWarning' : 'accounts.deleteWarning') }}</p>
+			<DepartureImpact
+				v-model="confirmLastHolder"
+				:impact="impact"
+				:incident="departure === 'incident'"
+			/>
+			<template v-if="departure === 'delete'">
+				<label for="suppression-confirmation">{{ t('accounts.deleteConfirm', { word: CONFIRMATION_WORD }) }}</label>
+				<input
+					id="suppression-confirmation"
+					v-model="confirmation"
+					autocomplete="off"
+				>
+			</template>
 			<div>
 				<button
 					type="button"
@@ -376,12 +430,12 @@ onMounted(load)
 				</button>
 				<button
 					type="submit"
-					:disabled="confirmation !== CONFIRMATION_WORD || busy !== null"
+					:disabled="!canConfirmDeparture || busy !== null"
 				>
 					<ActionIcon
 						name="delete"
-						:busy="busy === `delete-${deleting.id}`"
-					/>{{ t('accounts.deleteForever') }}
+						:busy="busy === `${departure}-${deleting.id}`"
+					/>{{ t(departure === 'incident' ? 'accounts.incidentConfirm' : 'accounts.deleteForever') }}
 				</button>
 			</div>
 		</form>

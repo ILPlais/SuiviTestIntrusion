@@ -1,5 +1,6 @@
 <?php
 
+use App\Ged\KeyringDeparture;
 use App\Models\AuditEvent;
 use App\Models\Document;
 use Illuminate\Foundation\Inspiring;
@@ -19,3 +20,11 @@ Artisan::command('suivi:purge-uploads', function () {
 	$this->info("🧹 {$purged} dépôt(s) inachevé(s) purgé(s).");
 })->purpose('Purge les sessions de téléversement de la GED abandonnées');
 Schedule::command('suivi:purge-uploads')->hourly();
+
+// Relance quotidienne des rechiffrements en attente depuis plus de 24 h
+// (ged-chiffree-9) : la demande s'ouvre à tous les détenteurs.
+Artisan::command('suivi:remind-reencryptions', function (KeyringDeparture $departure) {
+	$reminded = $departure->remind();
+	$this->info("🔔 {$reminded} demande(s) de rechiffrement relancée(s).");
+})->purpose('Relance les demandes de rechiffrement en attente');
+Schedule::command('suivi:remind-reencryptions')->daily();

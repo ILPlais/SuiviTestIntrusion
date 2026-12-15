@@ -220,7 +220,47 @@
 			"confirm": "Confirmer la révocation",
 			"strongDone": "Accès de {name} révoqué ; document rechiffré avec une nouvelle clé.",
 			"softDone": "Accès de {name} révoqué (révocation douce).",
-			"rekeyFailed": "Accès de {name} retiré, mais le rechiffrement a échoué : la révocation n'est que douce."
+			"rekeyFailed": "Accès de {name} retiré, mais le rechiffrement a échoué : il reste à faire dans « Rechiffrements à traiter »."
+		},
+		"reencryptions": {
+			"heading": "Rechiffrements à traiter",
+			"intro": "Ces documents étaient lisibles par un compte parti ou dont l'accès a été révoqué. Votre navigateur les déchiffre et les rechiffre avec une nouvelle clé pour les détenteurs restants.",
+			"reasons": {
+				"deleted": "compte supprimé",
+				"incident": "incident",
+				"unassigned": "retiré de l'équipe",
+				"tenant_removed": "retiré de l'organisation",
+				"revocation": "accès révoqué"
+			},
+			"departed": "compte : {name}",
+			"reminded": "relancé {n} fois | relancé {n} fois",
+			"reencrypt": "Rechiffrer",
+			"reencryptFor": "Rechiffrer {name}",
+			"done": "{name} rechiffré avec une nouvelle clé.",
+			"failed": "Le rechiffrement de {name} a échoué ; vous pouvez le relancer.",
+			"progressHeading": "Avancement des rechiffrements",
+			"progress": "{reason} : {done} sur {total} document(s)",
+			"late": "en retard, relancé {n} fois | en retard, relancé {n} fois"
+		},
+		"soleHolders": {
+			"heading": "Documents à détenteur unique",
+			"intro": "Un seul compte détient la clé de ces documents : s'il part, ils deviennent illisibles. Ouvrez-les à un autre membre ou purgez-les.",
+			"item": "{name} — seul détenteur : {holder}",
+			"purge": "Purger",
+			"purgeFor": "Purger {name}"
+		},
+		"ownership": {
+			"heading": "Propriété",
+			"owner": "Propriétaire : {name}",
+			"newOwner": "Nouveau propriétaire (détenteur de la clé)",
+			"transfer": "Transférer la propriété",
+			"transferred": "Propriété de {document} transférée à {name}.",
+			"noHolder": "Aucun autre détenteur de la clé."
+		},
+		"purge": {
+			"button": "Purger le document",
+			"confirm": "Purger définitivement {name} ? Le fichier chiffré et ses clés seront effacés.",
+			"done": "{name} purgé."
 		}
 	},
 	"team": {
@@ -241,7 +281,9 @@
 		"removed": "✅ Membre retiré.",
 		"removeButton": "Retirer",
 		"remove": "Retirer {name} de l’équipe",
-		"confirmRemove": "Retirer {name} de l’équipe du test ?"
+		"removeHeading": "Retirer {name} de l’équipe ?",
+		"confirmRemoveButton": "Retirer de l’équipe",
+		"cancel": "Annuler"
 	},
 	"scope": {
 		"heading": "Périmètre — {test}",
@@ -656,7 +698,6 @@
 		"delete": "Supprimer…",
 		"deleteHeading": "Supprimer le compte de {name} ?",
 		"deleteWarning": "La suppression est définitive : mot de passe, double authentification, clés et rattachements sont effacés ; le compte devient « Utilisateur supprimé » dans l'historique, et son adresse peut être invitée à nouveau.",
-		"deleteNoContent": "Aucun contenu chiffré n'a ce compte pour seul détenteur.",
 		"deleteConfirm": "Pour confirmer, saisir {word}",
 		"deleteForever": "Supprimer définitivement",
 		"cancel": "Annuler",
@@ -679,7 +720,11 @@
 		"linkLabel": "Lien à transmettre",
 		"copyLink": "Copier le lien",
 		"copied": "Lien copié",
-		"linkOnce": "Ce lien ne sera plus affiché : le serveur n'en garde qu'une empreinte. En cas de perte, émettez-en un nouveau."
+		"linkOnce": "Ce lien ne sera plus affiché : le serveur n'en garde qu'une empreinte. En cas de perte, émettez-en un nouveau.",
+		"deactivateIncident": "Désactiver (incident)…",
+		"incidentHeading": "Désactiver le compte de {name} pour incident ?",
+		"incidentWarning": "Le compte ne peut plus se connecter, ses accès aux contenus chiffrés sont retirés aussitôt et la révocation forte de tous ses contenus est demandée. La propriété de ses documents passe au chef de projet de chaque test.",
+		"incidentConfirm": "Désactiver pour incident"
 	},
 	"reset": {
 		"heading": "Réinitialiser le mot de passe",
@@ -696,5 +741,15 @@
 		"wrongRecoveryKey": "Cette clé de récupération n'ouvre pas la clé privée du compte.",
 		"finish": "Enregistrer le nouveau mot de passe",
 		"done": "Mot de passe réinitialisé : connectez-vous avec le nouveau. Toutes les autres sessions ont été fermées."
+	},
+	"departure": {
+		"openTests": "Test ouvert concerné : le rechiffrement de ses documents sera demandé aux détenteurs restants. | {n} tests ouverts concernés : le rechiffrement de leurs documents sera demandé aux détenteurs restants.",
+		"validatedTests": "Test validé concerné : accès retiré sans rechiffrement (révocation douce). Si ce compte a gardé une copie, il peut encore la lire. | {n} tests validés concernés : accès retiré sans rechiffrement (révocation douce). Si ce compte a gardé une copie, il peut encore la lire.",
+		"incidentTests": "Incident : le rechiffrement de tous ses contenus sera demandé, tests validés compris.",
+		"noContent": "Aucun contenu chiffré n'a ce compte pour seul détenteur.",
+		"soleHolder": "Ce compte est le seul détenteur de ces documents, qui deviendront illisibles :",
+		"soleHolderItem": "{name} ({test})",
+		"confirmLastHolder": "Je comprends que ces documents deviendront illisibles (ils peuvent d'abord être purgés ou ouverts à un autre membre).",
+		"loading": "Lecture de l'impact sur les contenus chiffrés…"
 	}
 }

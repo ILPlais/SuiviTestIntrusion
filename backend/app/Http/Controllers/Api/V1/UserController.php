@@ -6,6 +6,8 @@ use App\Accounts\AccountLifecycle;
 use App\Audit\AuditLog;
 use App\Auth\AccountLockout;
 use App\Enums\AuditAction;
+use App\Enums\ReencryptionReason;
+use App\Ged\KeyringDeparture;
 use App\Http\Api\ApiListQuery;
 use App\Http\Controllers\Controller;
 use App\Models\Invitation;
@@ -54,9 +56,12 @@ class UserController extends Controller
 
 	/**
 	 * Désactive un compte : connexion refusée, sessions et jetons révoqués,
-	 * invitations qu'il a émises annulées (11.06).
+	 * invitations qu'il a émises annulées (11.06), propriété de ses documents
+	 * transférée au chef de projet de chaque test (ged-chiffree-9). Avec
+	 * `incident`, ses accès aux contenus chiffrés sont aussitôt retirés et une
+	 * révocation forte est demandée sur tous ses contenus (11.11).
 	 *
-	 * @param Request $request Requête courante.
+	 * @param Request $request Requête portant `incident` et `confirm_last_holder`.
 	 * @param User $user Compte visé.
 	 * @return JsonResponse
 	 *
@@ -67,8 +72,16 @@ class UserController extends Controller
 		Gate::authorize('manage-users');
 		$this->assertNotSelf($request, $user);
 		abort_if($user->pseudonymized_at !== null, 404);
+		$request->validate(['incident' => ['sometimes', 'boolean'], 'confirm_last_holder' => ['sometimes', 'boolean']]);
+		$incident = $request->boolean('incident');
+		/** @var User $actor */
+		$actor = $request->user();
+		$departure = app(KeyringDeparture::class);
+		if ($incident) {
+			$departure->confirmLastHolder($request->boolean('confirm_last_holder'), $user);
+		}
 
-		DB::transaction(function () use ($user): void {
+		DB::transaction(function () use ($user, $incident, $actor, $departure): void {
 			$locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 			// Dernier administrateur actif : sans lui, plus personne n'administrerait l'instance.
 			if ($locked->is_instance_admin && $locked->canSignIn() && $this->accounts->activeAdminCount() <= 1) {
@@ -79,10 +92,15 @@ class UserController extends Controller
 			foreach (Invitation::query()->pending()->where('invited_by', $user->id)->get() as $invitation) {
 				InvitationController::cancel($invitation);
 			}
+			if ($incident) {
+				$departure->leave($user, ReencryptionReason::Incident, $actor);
+			} else {
+				$departure->transferOwnership($user, $actor);
+			}
 		});
 
 		$this->accounts->revokeAccess($user);
-		$this->audit->record(AuditAction::AccountDeactivated, $user, after: ['deactivated_at' => $user->deactivated_at?->toIso8601String()]);
+		$this->audit->record(AuditAction::AccountDeactivated, $user, after: ['deactivated_at' => $user->deactivated_at?->toIso8601String(), 'incident' => $incident]);
 
 		return new JsonResponse(['data' => $this->present($user->refresh())]);
 	}
@@ -114,9 +132,12 @@ class UserController extends Controller
 	 * Supprime un compte désactivé : données d'authentification, second facteur,
 	 * clé publique et copies de la clé privée effacées, rattachements retirés,
 	 * adresse libérée ; la ligne reste, pseudonymisée, pour l'historique (11.06).
-	 * L'empreinte de la clé reste dans le journal d'audit (13.05).
+	 * L'empreinte de la clé reste dans le journal d'audit (13.05). Ses entrées
+	 * de trousseau sont retirées et un rechiffrement est demandé pour les tests
+	 * ouverts (ged-chiffree-9) ; s'il est le dernier détenteur de documents,
+	 * `confirm_last_holder` est exigé.
 	 *
-	 * @param Request $request Requête courante.
+	 * @param Request $request Requête portant `confirm_last_holder`.
 	 * @param User $user Compte désactivé.
 	 * @return Response
 	 *
@@ -131,10 +152,16 @@ class UserController extends Controller
 		if ($user->deactivated_at === null) {
 			throw ValidationException::withMessages(['user' => [__('accounts.not_deactivated')]]);
 		}
+		/** @var User $actor */
+		$actor = $request->user();
+		$departure = app(KeyringDeparture::class);
+		$departure->confirmLastHolder($request->boolean('confirm_last_holder'), $user);
 
 		$before = ['email' => $user->email, 'name' => $user->name, 'key_fingerprint' => $user->key_fingerprint];
 
-		DB::transaction(function () use ($user): void {
+		DB::transaction(function () use ($user, $actor, $departure): void {
+			// Avant la pseudonymisation : les demandes nomment encore le partant.
+			$departure->leave($user, ReencryptionReason::Deleted, $actor);
 			$user->tenants()->detach();
 			$user->invitations()->delete();
 			$user->tokens()->delete();

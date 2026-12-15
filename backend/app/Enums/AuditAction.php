@@ -160,6 +160,12 @@ enum AuditAction: string
 	/** Rechiffrement demandé au départ d'un utilisateur. */
 	case ReencryptionRequested = 'document.reencryption_requested';
 
+	/** Document purgé : blob et trousseau effacés (ged-chiffree-9). */
+	case DocumentPurged = 'document.purged';
+
+	/** Compte retiré d'une organisation (ged-chiffree-9). */
+	case TenantMemberRemoved = 'tenant.member_removed';
+
 	/** Export produit (rapport, CSV, JSON). */
 	case ExportGenerated = 'export.generated';
 

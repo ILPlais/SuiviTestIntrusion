@@ -114,12 +114,26 @@ export async function userAction(id: number, action: 'deactivate' | 'reactivate'
 }
 
 /**
- * Supprime définitivement un compte désactivé (pseudonymisé).
+ * Supprime définitivement un compte désactivé (pseudonymisé) ; ses accès aux
+ * contenus chiffrés sont retirés (ged-chiffree-9).
  *
  * @param id Identifiant du compte.
+ * @param confirmLastHolder Confirmation explicite s'il est le dernier détenteur de documents.
  */
-export async function deleteUser(id: number): Promise<void> {
-	await deleteJson(`/users/${id}`)
+export async function deleteUser(id: number, confirmLastHolder = false): Promise<void> {
+	await deleteJson(`/users/${id}`, { confirm_last_holder: confirmLastHolder })
+}
+
+/**
+ * Désactive un compte pour incident : accès aux contenus chiffrés retirés
+ * aussitôt et révocation forte demandée sur tous ses contenus (11.11).
+ *
+ * @param id Identifiant du compte.
+ * @param confirmLastHolder Confirmation explicite s'il est le dernier détenteur de documents.
+ * @returns Le compte mis à jour.
+ */
+export async function deactivateForIncident(id: number, confirmLastHolder = false): Promise<ManagedUser> {
+	return (await postJson<{ data: ManagedUser }>(`/users/${id}/deactivate`, { incident: true, confirm_last_holder: confirmLastHolder })).data
 }
 
 /**

@@ -40,7 +40,8 @@ class DocumentShareController extends Controller
 {
 	/**
 	 * ACL du document et comptes auxquels l'ouvrir : comptes de l'organisation
-	 * pouvant se connecter, hors équipe du test et hors ACL existantes.
+	 * pouvant se connecter, hors équipe du test et hors ACL existantes ; avec
+	 * le propriétaire et les détenteurs de la clé (transfert de propriété).
 	 *
 	 * @param Document $document Document résolu à travers le filtre (404 sinon).
 	 * @return JsonResponse
@@ -62,6 +63,13 @@ class DocumentShareController extends Controller
 				'has_key' => $document->keyring()->where('user_id', $access->user_id)->exists(),
 			])->values()->all(),
 			'candidates' => $candidates->map(fn (User $user) => ['user_id' => $user->id, 'name' => $user->name])->values()->all(),
+			// Propriétaire et détenteurs : cibles du transfert de propriété (ged-chiffree-9).
+			'owner_id' => $document->owner_id,
+			'holders' => User::query()
+				->whereIn('id', $document->keyring()->pluck('user_id'))
+				->orderBy('name')
+				->get()
+				->map(fn (User $user) => ['user_id' => $user->id, 'name' => $user->name])->values()->all(),
 		]]);
 	}
 

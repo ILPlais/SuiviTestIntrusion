@@ -15,6 +15,11 @@
  * Contrôle des fichiers (ged-chiffree-7, 13.08) : un exécutable déguisé est
  * refusé avant tout envoi ; accepté par l’organisation, il exige une
  * confirmation et porte l’étiquette « Contenu potentiellement malveillant ».
+ *
+ * Départ d'un utilisateur (ged-chiffree-9) : un document à détenteur unique
+ * est signalé au chef de projet ; un testeur affecté reçoit la clé par
+ * partage groupé ; à son retrait de l'équipe, l'impact est affiché et le
+ * propriétaire rechiffre le document depuis « Rechiffrements à traiter ».
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -235,4 +240,51 @@ test('un exécutable est refusé avant tout envoi, puis accepté avec confirmati
 	await expect(row).toContainText('application/octet-stream')
 	await row.getByRole('button', { name: 'outil.exe', exact: true }).click()
 	await expect(page.getByText(fr.documents.malicious.beforeDownload)).toBeVisible({ timeout: 30_000 })
+})
+
+test('au retrait d’un testeur, le propriétaire rechiffre les documents qu’il détenait', async ({ page, browser }: { page: Page, browser: Browser }) => {
+	await signedInAdmin(page)
+	const { organisation } = await openTestDocuments(page)
+	await deposit(page, 'journal-scan.txt', 'Port 22 ouvert sur 203.0.113.7\n')
+
+	// Seul l'auteur détient la clé : le document est signalé à la direction du test.
+	await expect(page.getByRole('heading', { name: fr.documents.soleHolders.heading })).toBeVisible()
+	await expect(page.getByRole('button', { name: fr.documents.soleHolders.purgeFor.replace('{name}', 'journal-scan.txt') })).toBeVisible()
+	await expectNoAccessibilityViolations(page)
+
+	// Un testeur de l'organisation, doté d'une clé, est affecté à l'équipe.
+	const context = await browser.newContext()
+	const tester = await context.newPage()
+	await signedIn(tester, 'Testeur GED', `$user->forceFill(["is_instance_admin" => false])->save(); $user->tenants()->attach(App\\Models\\Tenant::where("name", "${organisation}")->firstOrFail()->id, ["role" => "tester"]);`)
+	await page.getByRole('link', { name: fr.testMenu.synthesis }).click()
+	await page.getByLabel(fr.team.addLabel).selectOption({ label: fr.team.candidate.replace('{name}', 'Testeur GED').replace('{role}', fr.roles.tester) })
+	await page.getByRole('button', { name: fr.team.add }).click()
+	await expect(page.getByText(fr.team.added)).toBeVisible()
+
+	// Partage groupé : le testeur devient détenteur, le document n'a plus de détenteur unique.
+	await page.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
+	await page.getByRole('button', { name: fr.documents.shares.shareWith.replace('{name}', 'Testeur GED') }).click()
+	await expect(page.getByText(fr.documents.shares.done.replace('{name}', 'Testeur GED'))).toBeVisible({ timeout: 30_000 })
+	await page.getByRole('link', { name: fr.testMenu.synthesis }).click()
+
+	// Retrait : l'impact annonce le rechiffrement du test ouvert.
+	await page.getByRole('button', { name: fr.team.remove.replace('{name}', 'Testeur GED') }).click()
+	const dialog = page.getByRole('alertdialog')
+	await expect(dialog).toContainText(fr.departure.openTests.split(' | ')[0])
+	await expect(dialog).toContainText(fr.departure.noContent)
+	await expectNoAccessibilityViolations(page)
+	await dialog.getByRole('button', { name: fr.team.confirmRemoveButton }).click()
+	await expect(page.getByText(fr.team.removed)).toBeVisible()
+
+	// Le propriétaire rechiffre le document dans son navigateur, puis le relit.
+	await page.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
+	await expect(page.getByRole('heading', { name: fr.documents.reencryptions.heading })).toBeVisible()
+	await expectNoAccessibilityViolations(page)
+	await page.getByRole('button', { name: fr.documents.reencryptions.reencryptFor.replace('{name}', 'journal-scan.txt') }).click()
+	await expect(page.getByText(fr.documents.reencryptions.done.replace('{name}', 'journal-scan.txt'))).toBeVisible({ timeout: 60_000 })
+	await expect(page.getByRole('heading', { name: fr.documents.reencryptions.heading })).toHaveCount(0)
+	const row = page.getByRole('row', { name: /journal-scan\.txt/ })
+	await row.getByRole('button', { name: 'journal-scan.txt', exact: true }).click()
+	await expect(page.getByLabel(fr.documents.textPreview)).toContainText('Port 22 ouvert', { timeout: 30_000 })
+	await context.close()
 })

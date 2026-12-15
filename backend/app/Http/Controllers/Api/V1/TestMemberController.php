@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Audit\AuditLog;
 use App\Enums\AuditAction;
 use App\Enums\DocumentStatus;
+use App\Enums\ReencryptionReason;
 use App\Enums\TenantRole;
+use App\Ged\KeyringDeparture;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\PenetrationTest;
@@ -18,6 +20,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
@@ -119,19 +122,31 @@ class TestMemberController extends Controller
 	}
 
 	/**
-	 * Retire un membre de l'équipe. Les conséquences sur les trousseaux
-	 * (entrées supprimées, rechiffrement des tests ouverts) relèvent de ged-chiffree-9.
+	 * Retire un membre de l'équipe : ses entrées de trousseau du test sont
+	 * retirées et un rechiffrement demandé si le test est ouvert
+	 * (ged-chiffree-9) ; `confirm_last_holder` est exigé s'il est le dernier
+	 * détenteur de documents du test.
 	 *
+	 * @param Request $request Requête portant `confirm_last_holder`.
 	 * @param PenetrationTest $test Test résolu à travers le filtre (404 sinon).
 	 * @param int $user Identifiant du compte à retirer.
 	 * @return JsonResponse
 	 */
-	public function destroy(PenetrationTest $test, int $user): JsonResponse
+	public function destroy(Request $request, PenetrationTest $test, int $user): JsonResponse
 	{
 		Gate::authorize('update', $test);
 
-		$member = $test->members()->where('user_id', $user)->firstOrFail();
-		$member->delete();
+		$member = $test->members()->where('user_id', $user)->with('user')->firstOrFail();
+		/** @var User $account */
+		$account = $member->user;
+		$departure = app(KeyringDeparture::class);
+		$departure->confirmLastHolder($request->boolean('confirm_last_holder'), $account, testId: $test->id);
+		/** @var User $actor */
+		$actor = $request->user();
+		DB::transaction(function () use ($member, $account, $actor, $test, $departure): void {
+			$member->delete();
+			$departure->leave($account, ReencryptionReason::Unassigned, $actor, testId: $test->id);
+		});
 		app(AuditLog::class)->record(AuditAction::TestMemberRemoved, $test, before: ['user_id' => $member->user_id, 'role' => $member->role->value]);
 
 		return new JsonResponse(null, 204);

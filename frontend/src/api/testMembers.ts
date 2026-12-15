@@ -69,13 +69,15 @@ export async function addMember(testId: string, userId: number): Promise<TestMem
 }
 
 /**
- * Retire un membre de l'équipe.
+ * Retire un membre de l'équipe ; ses accès aux contenus du test sont retirés
+ * et leur rechiffrement demandé si le test est ouvert (ged-chiffree-9).
  *
  * @param testId Identifiant du test.
  * @param userId Compte à retirer.
+ * @param confirmLastHolder Confirmation explicite s'il est le dernier détenteur de documents.
  */
-export async function removeMember(testId: string, userId: number): Promise<void> {
-	await deleteJson(`${path(testId)}/${userId}`)
+export async function removeMember(testId: string, userId: number, confirmLastHolder = false): Promise<void> {
+	await deleteJson(`${path(testId)}/${userId}`, { confirm_last_holder: confirmLastHolder })
 }
 
 /**

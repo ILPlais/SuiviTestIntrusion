@@ -103,7 +103,7 @@ test('un administrateur invite, réinitialise, désactive puis supprime un compt
 	await expect(userPage.getByText(fr.vault.unlocked)).toBeVisible({ timeout: 30_000 })
 
 	// Désactivation : la session ouverte est fermée, la connexion refusée.
-	await row.getByRole('button', { name: fr.accounts.deactivate }).click()
+	await row.getByRole('button', { name: fr.accounts.deactivate, exact: true }).click()
 	await expect(row).toContainText(fr.accounts.statuses.deactivated)
 	await login(userPage, userEmail, NEW_PASSWORD)
 	await expect(userPage.getByText('Ce compte est désactivé. Adressez-vous à un administrateur.')).toBeVisible()
@@ -113,6 +113,8 @@ test('un administrateur invite, réinitialise, désactive puis supprime un compt
 	await row.getByRole('button', { name: fr.accounts.delete }).click()
 	const confirm = page.getByRole('button', { name: fr.accounts.deleteForever })
 	await expect(confirm).toBeDisabled()
+	// Impact sur les contenus chiffrés (ged-chiffree-9) : ce compte n'en détient aucun seul.
+	await expect(page.getByText(fr.departure.noContent)).toBeVisible()
 	await page.getByLabel('Pour confirmer, saisir SUPPRIMER').fill('SUPPRIMER')
 	await confirm.click()
 	await expect(row).toHaveCount(0)

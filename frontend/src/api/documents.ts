@@ -259,6 +259,10 @@ export interface DocumentGrantee {
 export interface DocumentAccessList {
 	granted: DocumentGrantee[]
 	candidates: { user_id: number, name: string }[]
+	/** Propriétaire du document (ged-chiffree-9). */
+	owner_id: number | null
+	/** Détenteurs de la clé : cibles du transfert de propriété. */
+	holders: { user_id: number, name: string }[]
 }
 
 /** Demande de partage qu'un détenteur peut servir (GET /tests/{id}/share-requests). */
@@ -342,11 +346,40 @@ export function groupFingerprint(fingerprint: string): string {
 /** Mode de révocation : forte par défaut (nouvelle CEK), douce sur avertissement. */
 export type RevocationMode = 'strong' | 'soft'
 
-/** Réponse d'une révocation forte : session de remplacement et détenteurs restants. */
-interface StrongRevocation {
-	mode: 'strong'
+/** Session de remplacement ouverte par le serveur et détenteurs restants. */
+export interface ReplacementSession {
 	replacement: { id: string, part_size: number }
 	recipients: { user_id: number, public_key: string, key_fingerprint: string }[]
+}
+
+/** Réponse d'une révocation forte. */
+interface StrongRevocation extends ReplacementSession {
+	mode: 'strong'
+}
+
+/**
+ * Rechiffre un document dans une session de remplacement : déchiffrement
+ * dans le Worker, nouvelle CEK pour les détenteurs restants, redépôt sous le
+ * même identifiant (ged-chiffree-6, ged-chiffree-9).
+ *
+ * @param documentId Document à rechiffrer (l'utilisateur en détient la clé).
+ * @param session Session de remplacement et destinataires.
+ * @param onProgress Octets rechiffrés envoyés.
+ */
+export async function reencryptDocument(documentId: string, session: ReplacementSession, onProgress: (sent: number) => void = () => {}): Promise<void> {
+	try {
+		const { plain } = await openEvidence(documentId)
+		await sendEncrypted(session.replacement.id, plain, session.recipients.map((recipient) => ({
+			userId: recipient.user_id,
+			publicKey: recipient.public_key,
+			fingerprint: recipient.key_fingerprint,
+		})), onProgress)
+	} catch (error) {
+		// L'accès est déjà retiré ; seule la nouvelle clé manque : la session est
+		// abandonnée et la demande de rechiffrement reste à traiter.
+		await deleteJson(`/documents/${encodeURIComponent(session.replacement.id)}/upload`).catch(() => null)
+		throw new RekeyFailedError(error)
+	}
 }
 
 /**
@@ -367,22 +400,13 @@ export async function revokeAccess(documentId: string, userId: number, mode: Rev
 	if (result.mode === 'soft') {
 		return
 	}
-
-	try {
-		const { plain } = await openEvidence(documentId)
-		await sendEncrypted(result.replacement.id, plain, result.recipients.map((recipient) => ({
-			userId: recipient.user_id,
-			publicKey: recipient.public_key,
-			fingerprint: recipient.key_fingerprint,
-		})), onProgress)
-	} catch (error) {
-		// L'accès est déjà retiré ; seule la nouvelle clé manque : la session est abandonnée.
-		await deleteJson(`/documents/${encodeURIComponent(result.replacement.id)}/upload`).catch(() => null)
-		throw new RekeyFailedError(error)
-	}
+	await reencryptDocument(documentId, result, onProgress)
 }
 
-/** Rechiffrement d'une révocation forte échoué : l'accès reste retiré (révocation douce de fait). */
+/**
+ * Rechiffrement échoué : l'accès reste retiré (révocation douce de fait) et
+ * la demande de rechiffrement reste à traiter, relançable (ged-chiffree-9).
+ */
 export class RekeyFailedError extends Error {
 	/**
 	 * Construit l'erreur à partir de sa cause.
