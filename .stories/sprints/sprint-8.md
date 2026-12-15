@@ -12,6 +12,6 @@
 | [[ged-chiffree-7]]  | Validation des fichiers et antivirus              | 3      | in-progress |
 | [[ged-chiffree-8]]  | Métadonnées, recherche, versions et rétention     | 3      | todo        |
 | [[ged-chiffree-9]]  | Départ d'un utilisateur : trousseaux et propriété | 5      | review      |
-| [[ged-chiffree-10]] | Stockage S3-compatible des preuves                | 3      | review      |
+| [[ged-chiffree-10]] | Stockage S3-compatible des preuves                | 3      | done        |
 
 ## Total Points: 19
