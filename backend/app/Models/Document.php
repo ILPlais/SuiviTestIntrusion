@@ -35,6 +35,7 @@ use Illuminate\Support\Facades\Storage;
  * @property DocumentStatus $status
  * @property int $received_size
  * @property int $parts_received
+ * @property string|null $replaces_id Document remplacé par cette session (révocation forte).
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon $created_at
  */
 #[Fillable(['name', 'mime', 'plain_size', 'schema_crypto'])]

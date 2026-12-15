@@ -224,7 +224,12 @@ class DocumentController extends Controller
 		$this->checkCipherSize($document->plain_size, (int) $valid['cipher_size']);
 		/** @var PenetrationTest $test */
 		$test = $document->test;
-		$this->checkKeyring($test, $valid['keyring']);
+		$original = $document->replaces_id === null ? null : Document::query()->find($document->replaces_id);
+		if ($original instanceof Document) {
+			$this->checkHolders($original, $valid['keyring']);
+		} else {
+			$this->checkKeyring($test, $valid['keyring']);
+		}
 
 		$disk = Document::disk();
 		$intact = $document->received_size === (int) $valid['cipher_size']
@@ -237,6 +242,9 @@ class DocumentController extends Controller
 		}
 
 		$user = $this->user($request);
+		if ($original instanceof Document) {
+			return $this->replace($original, $document, $valid, $user);
+		}
 		DB::transaction(function () use ($document, $valid, $user): void {
 			foreach ($valid['keyring'] as $item) {
 				$entry = new KeyringEntry(['user_id' => (int) $item['user_id'], 'pkesk' => $item['pkesk']]);
@@ -335,6 +343,64 @@ class DocumentController extends Controller
 		if ($expected !== $received) {
 			throw ValidationException::withMessages(['keyring' => [__('validation.custom.keyring.team_mismatch')]]);
 		}
+	}
+
+	/**
+	 * Le trousseau d'un rechiffrement doit couvrir exactement les détenteurs
+	 * restants du document remplacé (révocation forte, ged-chiffree-6).
+	 *
+	 * @param Document $original Document remplacé.
+	 * @param array<int, array{user_id: int|string, pkesk: string}> $keyring Entrées reçues.
+	 * @return void
+	 */
+	private function checkHolders(Document $original, array $keyring): void
+	{
+		$expected = $original->keyring()->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+		$received = collect($keyring)->map(fn (array $entry) => (int) $entry['user_id'])->sort()->values()->all();
+
+		if ($expected !== $received) {
+			throw ValidationException::withMessages(['keyring' => [__('validation.custom.keyring.holders_mismatch')]]);
+		}
+	}
+
+	/**
+	 * Remplace le blob et le trousseau d'un document par ceux d'une session de
+	 * rechiffrement vérifiée : l'identifiant, les liens et les ACL restent ;
+	 * l'ancien blob est supprimé, la session disparaît (ged-chiffree-6).
+	 *
+	 * @param Document $original Document remplacé.
+	 * @param Document $replacement Session de rechiffrement finalisée.
+	 * @param array{cipher_size: int|string, cipher_hash: string, keyring: array<int, array{user_id: int|string, pkesk: string}>} $valid Finalisation validée.
+	 * @param User $user Révocateur.
+	 * @return JsonResponse
+	 */
+	private function replace(Document $original, Document $replacement, array $valid, User $user): JsonResponse
+	{
+		$oldPath = $original->storage_path;
+		DB::transaction(function () use ($original, $replacement, $valid, $user): void {
+			$original->keyring()->delete();
+			foreach ($valid['keyring'] as $item) {
+				$entry = new KeyringEntry(['user_id' => (int) $item['user_id'], 'pkesk' => $item['pkesk']]);
+				$entry->tenant_id = $original->tenant_id;
+				$entry->created_by = $user->id;
+				$original->keyring()->save($entry);
+			}
+			$original->storage_path = $replacement->storage_path;
+			$original->cipher_size = (int) $valid['cipher_size'];
+			$original->cipher_hash = $valid['cipher_hash'];
+			$original->save();
+			// La session ne garde pas le blob : il appartient désormais au document.
+			$replacement->delete();
+		});
+		Document::disk()->delete($oldPath);
+		$original->load('links', 'keyring', 'owner');
+		app(AuditLog::class)->record(AuditAction::DocumentRekeyed, $original, after: [
+			'cipher_size' => $original->cipher_size,
+			'cipher_hash' => $original->cipher_hash,
+			'keyring' => $original->keyring->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
+		], actor: $user);
+
+		return new JsonResponse(['data' => $this->present($original, $user)]);
 	}
 
 	/**

@@ -19,6 +19,10 @@
 	traiter » montre aux détenteurs chaque bénéficiaire et l'empreinte de sa
 	clé, à vérifier hors bande avant de cliquer sur « Partager ». Un membre
 	affecté plus tard reçoit tout le test en une seule confirmation.
+
+	Révocation (ged-chiffree-6) : forte par défaut (nouvelle clé, document
+	rechiffré dans le navigateur du révocateur) ; la révocation douce n'est
+	proposée qu'avec un avertissement explicite.
 -->
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
@@ -33,12 +37,15 @@ import {
 	NoDocumentKeyError,
 	NoTeamKeyError,
 	openEvidence,
+	RekeyFailedError,
+	revokeAccess,
 	saveEvidence,
 	serveShareRequest,
 	uploadEvidence,
 	type DocumentAccessList,
 	type DocumentLink,
 	type EvidenceDocument,
+	type RevocationMode,
 	type ShareRequest,
 } from '../api/documents'
 import { TEST_CONTEXT } from '../api/testContext'
@@ -370,6 +377,53 @@ async function grant(): Promise<void> {
 	}
 }
 
+/** Compte dont la révocation est en préparation, mode choisi, envoi en cours. */
+const revoking = ref<number | null>(null)
+const revocationMode = ref<RevocationMode>('strong')
+const revocationBusy = ref(false)
+
+/**
+ * Prépare la révocation d'un compte : forte par défaut.
+ *
+ * @param userId Compte visé.
+ */
+function prepareRevocation(userId: number): void {
+	revoking.value = userId
+	revocationMode.value = 'strong'
+}
+
+/** Révoque l'accès choisi, puis rafraîchit le panneau et la liste. */
+async function revoke(): Promise<void> {
+	const current = access.value
+	const userId = revoking.value
+	if (current === null || userId === null || revocationBusy.value) {
+		return
+	}
+	revocationBusy.value = true
+	error.value = null
+	message.value = null
+	const name = current.list.granted.find((granted) => granted.user_id === userId)?.name ?? ''
+	try {
+		await revokeAccess(current.document.id, userId, revocationMode.value)
+		message.value = t(revocationMode.value === 'strong' ? 'documents.revocation.strongDone' : 'documents.revocation.softDone', { name })
+	} catch (caught) {
+		if (caught instanceof RekeyFailedError) {
+			error.value = t('documents.revocation.rekeyFailed', { name })
+		} else if (caught instanceof ApiError && caught.status === 422) {
+			error.value = Object.values(caught.details).flat()[0] ?? caught.message
+		} else {
+			error.value = t('auth.unexpected')
+		}
+	} finally {
+		revocationBusy.value = false
+		revoking.value = null
+		await showAccess(current.document)
+		documents.value = await fetchDocuments(props.id)
+		shares.value = await fetchShareRequests(props.id)
+		await context?.refreshShares()
+	}
+}
+
 onBeforeUnmount(closeEvidence)
 
 watch(() => props.id, (id) => {
@@ -600,6 +654,60 @@ watch(() => props.id, (id) => {
 				<span :class="['tag', granted.has_key ? 'tag-green' : 'tag-yellow']">
 					{{ granted.has_key ? t('documents.readable') : t('documents.shareRequested') }}
 				</span>
+				<button
+					v-if="revoking !== granted.user_id"
+					type="button"
+					class="link-button"
+					:aria-label="t('documents.revocation.revokeFor', { name: granted.name })"
+					@click="prepareRevocation(granted.user_id)"
+				>
+					{{ t('documents.revocation.revoke') }}
+				</button>
+				<form
+					v-else
+					class="revocation"
+					@submit.prevent="revoke"
+				>
+					<fieldset>
+						<legend>{{ t('documents.revocation.legend', { name: granted.name }) }}</legend>
+						<label>
+							<input
+								v-model="revocationMode"
+								type="radio"
+								value="strong"
+							>
+							{{ t('documents.revocation.strong') }}
+						</label>
+						<label>
+							<input
+								v-model="revocationMode"
+								type="radio"
+								value="soft"
+							>
+							{{ t('documents.revocation.soft') }}
+						</label>
+						<p
+							v-if="revocationMode === 'soft'"
+							class="revocation-warning"
+						>
+							<NfIcon name="warning" />{{ t('documents.revocation.softWarning') }}
+						</p>
+					</fieldset>
+					<button
+						type="submit"
+						:disabled="revocationBusy"
+						:aria-busy="revocationBusy"
+					>
+						{{ t('documents.revocation.confirm') }}
+					</button>
+					<button
+						type="button"
+						:disabled="revocationBusy"
+						@click="revoking = null"
+					>
+						{{ t('common.cancel') }}
+					</button>
+				</form>
 			</li>
 		</ul>
 		<p v-else>
@@ -753,6 +861,16 @@ watch(() => props.id, (id) => {
 .evidence-facts dd {
 	margin: 0;
 	overflow-wrap: anywhere;
+}
+
+.revocation fieldset {
+	display: grid;
+	gap: 0.25lh;
+}
+
+.revocation-warning {
+	margin: 0;
+	color: var(--peach, inherit);
 }
 
 .share-list {
