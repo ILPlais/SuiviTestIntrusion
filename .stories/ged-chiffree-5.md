@@ -3,7 +3,7 @@
 **ID:** ged-chiffree-5
 **Epic:** ged-chiffree
 **Sprint:** 7
-**Status:** review
+**Status:** done
 **Points:** 5
 
 ## Context
@@ -12,11 +12,11 @@ En tant que chef de projet, je veux donner accès à un document à un collègue
 
 ## Acceptance Criteria
 
-- [ ] ACL accordée → demande de partage → notification aux détenteurs
-- [ ] Ajout de l'entrée de trousseau côté client
-- [ ] Partage groupé par test à l'affectation d'un membre : une seule demande, traitée par le navigateur d'un détenteur (13.05)
-- [ ] Document visible mais non déchiffrable tant que le partage n'est pas fait
-- [ ] Vérification des empreintes de clés hors bande
+- [x] ACL accordée → demande de partage → notification aux détenteurs
+- [x] Ajout de l'entrée de trousseau côté client
+- [x] Partage groupé par test à l'affectation d'un membre : une seule demande, traitée par le navigateur d'un détenteur (13.05)
+- [x] Document visible mais non déchiffrable tant que le partage n'est pas fait
+- [x] Vérification des empreintes de clés hors bande
 
 ## Technical Notes
 
@@ -26,6 +26,6 @@ Décisions du 2026-12-14 : les demandes de partage sont une table, présentée a
 
 ## Definition of Done
 
-- [ ] Tests written first cover the acceptance criteria
-- [ ] Code review and verification loop passed
-- [ ] Code merged to main
+- [x] Tests written first cover the acceptance criteria
+- [x] Code review and verification loop passed
+- [x] Code merged to main

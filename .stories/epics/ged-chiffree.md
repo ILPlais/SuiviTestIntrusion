@@ -31,7 +31,7 @@ Stocker les preuves chiffrées dans le navigateur ; le serveur ne voit jamais le
 | [[ged-chiffree-2]]  | Cycle de vie de la clé en mémoire                 | done   |
 | [[ged-chiffree-3]]  | Téléversement chiffré                             | done   |
 | [[ged-chiffree-4]]  | Téléchargement et déchiffrement                   | done   |
-| [[ged-chiffree-5]]  | Partage de CEK piloté par ACL                     | review |
+| [[ged-chiffree-5]]  | Partage de CEK piloté par ACL                     | done   |
 | [[ged-chiffree-6]]  | Révocation forte et douce                         | todo   |
 | [[ged-chiffree-7]]  | Validation des fichiers et antivirus              | todo   |
 | [[ged-chiffree-8]]  | Métadonnées, recherche, versions et rétention     | todo   |
