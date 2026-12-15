@@ -39,11 +39,40 @@ return [
 		],
 
 		// Blobs chiffrés de la GED (ged-chiffree-3, 11.11) : hors base, jamais servis
-		// directement ; S3 viendra avec ged-chiffree-10.
-		'ged' => [
+		// directement. Disque local par défaut ; GED_STORAGE_DRIVER=s3 le place sur
+		// un stockage objet S3-compatible (ged-chiffree-10, 13.06), même convention
+		// de chemin {tenant}/{test}/{yyyy}/{mm}/{uuid}.bin.
+		'ged' => env('GED_STORAGE_DRIVER', 'local') === 's3' ? [
+			'driver' => 's3',
+			'key' => env('GED_S3_KEY'),
+			'secret' => env('GED_S3_SECRET'),
+			'region' => env('GED_S3_REGION', 'us-east-1'),
+			'bucket' => env('GED_S3_BUCKET'),
+			// Point d'accès d'un S3 compatible (MinIO, Garage, Ceph…) ; vide pour AWS.
+			'endpoint' => env('GED_S3_ENDPOINT') ?: null,
+			// Adressage par chemin (http://hôte/compartiment), attendu par MinIO.
+			'use_path_style_endpoint' => (bool) env('GED_S3_PATH_STYLE', true),
+			// Préfixe facultatif, pour partager un compartiment.
+			'root' => env('GED_S3_PREFIX', ''),
+			'visibility' => 'private',
+			'throw' => true,
+			'report' => false,
+		] : [
 			'driver' => 'local',
 			// Variable vide dans .env : dossier par défaut.
 			'root' => env('GED_STORAGE_PATH') ?: storage_path('app/ged'),
+			'serve' => false,
+			'throw' => true,
+			'report' => false,
+		],
+
+		// Dépôts en cours de la GED (ged-chiffree-10) : les parties s'assemblent
+		// toujours sur le disque local du serveur, où la taille et le SHA-256 sont
+		// vérifiés, avant l'écriture en flux du blob sur le disque « ged ». Un
+		// stockage objet n'accepte pas l'ajout en fin de fichier.
+		'ged_staging' => [
+			'driver' => 'local',
+			'root' => env('GED_STAGING_PATH') ?: storage_path('app/ged-staging'),
 			'serve' => false,
 			'throw' => true,
 			'report' => false,

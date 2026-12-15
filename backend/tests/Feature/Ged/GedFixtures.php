@@ -49,7 +49,8 @@ trait GedFixtures
 	protected PenetrationTest $test;
 
 	/**
-	 * Crée l'organisation, l'équipe et le test ; disque « ged » factice.
+	 * Crée l'organisation, l'équipe et le test ; disques « ged » et
+	 * d'assemblage factices.
 	 *
 	 * @return void
 	 */
@@ -57,6 +58,7 @@ trait GedFixtures
 	{
 		parent::setUp();
 		Storage::fake('ged');
+		Storage::fake('ged_staging');
 
 		$this->client = Tenant::factory()->create();
 		$this->manager = $this->member(TenantRole::ProjectManager);

@@ -81,8 +81,22 @@ jobs:
       - name: Analyse statique (Larastan)
         if: matrix.database == 'sqlite'
         run: composer analyse
+      # Test d'intégration du stockage S3 de la GED (ged-chiffree-10) : S3Mock,
+      # service S3-compatible sans authentification, l'image MinIO n'étant plus
+      # publiée sur Docker Hub. Sur la seule variante SQLite.
+      - name: Service S3 de test (S3Mock)
+        if: matrix.database == 'sqlite'
+        run: |
+          docker run --detach --name s3mock --publish 9090:9090 adobe/s3mock:5.2
+          for attempt in $(seq 1 30); do
+            curl --silent --output /dev/null http://127.0.0.1:9090/ && exit 0
+            sleep 2
+          done
+          docker logs s3mock
+          exit 1
       - name: Tests
         env:
+          GED_S3_TEST_ENDPOINT: ${{ matrix.database == 'sqlite' && 'http://127.0.0.1:9090' || '' }}
           DB_CONNECTION: ${{ matrix.database }}
           DB_HOST: 127.0.0.1
           DB_PORT: ${{ matrix.port }}

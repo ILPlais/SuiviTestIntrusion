@@ -38,7 +38,8 @@ class DocumentReadTest extends TestCase
 
 		$response = $this->get("/api/v1/documents/{$id}/blob");
 		$response->assertOk()
-			->assertHeader('Content-Type', 'application/octet-stream');
+			->assertHeader('Content-Type', 'application/octet-stream')
+			->assertHeader('Content-Length', '2048');
 		$this->assertStringStartsWith('attachment', (string) $response->headers->get('Content-Disposition'));
 		$this->assertStringNotContainsString('capture', (string) $response->headers->get('Content-Disposition'));
 		$this->assertSame($blob, $response->streamedContent());
