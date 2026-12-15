@@ -32,7 +32,7 @@ Saisir le cadre d'un test : acteurs, questionnaire d'engagement, périmètre, ob
 | [[engagement-3]] | Questionnaire d'engagement                             | done   |
 | [[engagement-4]] | Périmètre réseau                                       | done   |
 | [[engagement-5]] | Périmètre étendu (physique, radio, ingénierie sociale) | todo   |
-| [[engagement-6]] | Diagramme réseau Mermaid, objectifs et méthodologies   | review |
+| [[engagement-6]] | Diagramme réseau Mermaid, objectifs et méthodologies   | done   |
 | [[engagement-7]] | Périmètre applicatif et ressources                     | todo   |
 | [[engagement-8]] | Validation formelle de l'engagement                    | todo   |
 | [[engagement-9]] | Affectation des membres d'un test                      | done   |

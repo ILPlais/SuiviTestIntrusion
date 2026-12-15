@@ -10,7 +10,7 @@
 | ----------------- | ---------------------------------------------------- | ------ | ------ |
 | [[deroulement-1]] | Phases et modèle de tâche                            | 5      | todo   |
 | [[deroulement-2]] | Attribution des tâches et verrou optimiste           | 2      | todo   |
-| [[engagement-6]]  | Diagramme réseau Mermaid, objectifs et méthodologies | 3      | review |
+| [[engagement-6]]  | Diagramme réseau Mermaid, objectifs et méthodologies | 3      | done   |
 | [[engagement-7]]  | Périmètre applicatif et ressources                   | 5      | todo   |
 | [[socle-10]]      | Mise à jour des dépendances (avis de sécurité)       | 2      | todo   |
 

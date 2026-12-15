@@ -3,7 +3,7 @@
 **ID:** engagement-6
 **Epic:** engagement
 **Sprint:** 9
-**Status:** review
+**Status:** done
 **Points:** 3
 
 ## Context
