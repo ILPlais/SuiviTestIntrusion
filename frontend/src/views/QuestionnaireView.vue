@@ -10,11 +10,17 @@
 	  activé (décision de Lionel).
 	- Les réponses à des questions retirées depuis restent affichées, avec
 	  leur libellé au moment de la réponse.
+
+	Onglets (engagement-6) : « Questionnaire » et « Méthodologies »
+	(catalogue de 11.13, correspondance des phases), tenues par l'équipe du
+	test ; le test vient du gabarit TestLayout (TEST_CONTEXT).
 -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
+import { TEST_CONTEXT } from '../api/testContext'
+import TestMethodologies from '../components/TestMethodologies.vue'
 import {
 	fetchQuestionnaire,
 	saveAnswers,
@@ -35,7 +41,29 @@ const props = defineProps<{
 }>()
 
 const { t, locale } = useI18n()
+const context = inject(TEST_CONTEXT, null)
+const test = computed(() => context?.test.value ?? null)
 
+/** Onglets de l'écran d'engagement. */
+const TABS = ['questionnaire', 'methodologies'] as const
+
+const tab = ref<typeof TABS[number]>('questionnaire')
+/**
+ * Onglets déjà ouverts : leur panneau, monté à la première ouverture (Mermaid
+ * et les données ne sont chargés qu'à la demande), reste ensuite monté, si
+ * bien qu'une saisie non enregistrée survit au passage par un autre onglet.
+ */
+const opened = ref(new Set<typeof TABS[number]>([tab.value]))
+
+/**
+ * Affiche un onglet et le retient comme ouvert.
+ *
+ * @param name Onglet choisi.
+ */
+function selectTab(name: typeof TABS[number]): void {
+	tab.value = name
+	opened.value.add(name)
+}
 const questionnaire = ref<TestQuestionnaire | null>(null)
 const values = ref<Record<number, AnswerValue>>({})
 const current = ref<number | null>(null)
@@ -250,287 +278,326 @@ watch(() => props.id, (id) => {
 </script>
 
 <template>
-	<LoadingThrobber
-		v-if="loading"
-		:label="t('common.loading')"
-	/>
-	<p
-		v-else-if="error && !questionnaire"
-		role="alert"
+	<div
+		class="tabs"
+		role="tablist"
+		:aria-label="t('engagement.tabsLabel')"
 	>
-		{{ error }}
-	</p>
-	<template v-else-if="questionnaire">
-		<h3 class="questionnaire-heading">
-			{{ t('questionnaire.heading', progress) }}
-		</h3>
-		<div class="questionnaire">
-			<section
-				class="panel"
-				aria-labelledby="themes-titre"
-			>
-				<h4
-					id="themes-titre"
-					class="panel-title"
+		<button
+			v-for="name in TABS"
+			:id="`engagement-onglet-${name}`"
+			:key="name"
+			type="button"
+			role="tab"
+			:aria-selected="tab === name"
+			:aria-controls="`engagement-panneau-${name}`"
+			@click="selectTab(name)"
+		>
+			{{ t(`engagement.tabs.${name}`) }}
+		</button>
+	</div>
+	<div
+		v-show="tab === 'questionnaire'"
+		id="engagement-panneau-questionnaire"
+		role="tabpanel"
+		aria-labelledby="engagement-onglet-questionnaire"
+	>
+		<LoadingThrobber
+			v-if="loading"
+			:label="t('common.loading')"
+		/>
+		<p
+			v-else-if="error && !questionnaire"
+			role="alert"
+		>
+			{{ error }}
+		</p>
+		<template v-else-if="questionnaire">
+			<h3 class="questionnaire-heading">
+				{{ t('questionnaire.heading', progress) }}
+			</h3>
+			<div class="questionnaire">
+				<section
+					class="panel"
+					aria-labelledby="themes-titre"
 				>
-					{{ t('questionnaire.themes') }}
-				</h4>
-				<ul class="themes">
-					<li
-						v-for="entry in sections"
-						:key="entry.id"
+					<h4
+						id="themes-titre"
+						class="panel-title"
 					>
-						<button
-							type="button"
-							class="link-button"
-							:aria-current="entry.id === section?.id ? 'step' : undefined"
-							@click="current = entry.id"
+						{{ t('questionnaire.themes') }}
+					</h4>
+					<ul class="themes">
+						<li
+							v-for="entry in sections"
+							:key="entry.id"
 						>
-							<NfIcon :name="sectionProgress(entry).answered === sectionProgress(entry).total ? 'check' : 'in_progress'" />
-							{{ entry.title }}
-						</button>
-						<span class="theme-count">{{ t('questionnaire.count', sectionProgress(entry)) }}</span>
-					</li>
-				</ul>
-			</section>
+							<button
+								type="button"
+								class="link-button"
+								:aria-current="entry.id === section?.id ? 'step' : undefined"
+								@click="current = entry.id"
+							>
+								<NfIcon :name="sectionProgress(entry).answered === sectionProgress(entry).total ? 'check' : 'in_progress'" />
+								{{ entry.title }}
+							</button>
+							<span class="theme-count">{{ t('questionnaire.count', sectionProgress(entry)) }}</span>
+						</li>
+					</ul>
+				</section>
 
-			<section
-				v-if="section"
-				class="panel"
-				aria-labelledby="theme-titre"
-			>
-				<h4
-					id="theme-titre"
-					class="panel-title"
+				<section
+					v-if="section"
+					class="panel"
+					aria-labelledby="theme-titre"
 				>
-					{{ section.title }}
-				</h4>
-				<p
-					v-if="error"
-					role="alert"
-				>
-					{{ error }}
-				</p>
-				<p
-					v-if="message"
-					role="status"
-				>
-					{{ message }}
-				</p>
-				<p v-if="!questionnaire.can_manage && canAnswerSection">
-					<small>{{ t('questionnaire.clientNote') }}</small>
-				</p>
-				<form @submit.prevent="save(false)">
-					<div
-						v-for="question in shownQuestions(section)"
-						:key="question.id"
-						class="question"
+					<h4
+						id="theme-titre"
+						class="panel-title"
 					>
-						<template v-if="question.answer_type === 'yes_no' || question.answer_type === 'choice' || question.answer_type === 'multi_choice'">
-							<fieldset :aria-describedby="question.help ? `aide-${question.id}` : undefined">
-								<legend>
+						{{ section.title }}
+					</h4>
+					<p
+						v-if="error"
+						role="alert"
+					>
+						{{ error }}
+					</p>
+					<p
+						v-if="message"
+						role="status"
+					>
+						{{ message }}
+					</p>
+					<p v-if="!questionnaire.can_manage && canAnswerSection">
+						<small>{{ t('questionnaire.clientNote') }}</small>
+					</p>
+					<form @submit.prevent="save(false)">
+						<div
+							v-for="question in shownQuestions(section)"
+							:key="question.id"
+							class="question"
+						>
+							<template v-if="question.answer_type === 'yes_no' || question.answer_type === 'choice' || question.answer_type === 'multi_choice'">
+								<fieldset :aria-describedby="question.help ? `aide-${question.id}` : undefined">
+									<legend>
+										{{ question.label }}
+										<span
+											v-if="question.client_editable"
+											class="tag tag-blue"
+										>{{ t('questionnaire.clientEditable') }}</span>
+									</legend>
+									<template v-if="question.answer_type === 'yes_no'">
+										<label
+											v-for="choice in ['yes', 'no']"
+											:key="choice"
+										>
+											<input
+												v-model="values[question.id]"
+												type="radio"
+												:name="`question-${question.id}`"
+												:value="choice"
+												:disabled="!question.can_answer"
+											>
+											{{ t(`questionnaire.${choice}`) }}
+										</label>
+									</template>
+									<template v-else-if="question.answer_type === 'choice'">
+										<label
+											v-for="option in question.options"
+											:key="option.value"
+										>
+											<input
+												v-model="values[question.id]"
+												type="radio"
+												:name="`question-${question.id}`"
+												:value="option.value"
+												:disabled="!question.can_answer"
+											>
+											{{ option.label }}
+										</label>
+									</template>
+									<template v-else>
+										<label
+											v-for="option in question.options"
+											:key="option.value"
+										>
+											<input
+												type="checkbox"
+												:checked="Array.isArray(values[question.id]) && (values[question.id] as string[]).includes(option.value)"
+												:disabled="!question.can_answer"
+												@change="toggle(question, option.value, ($event.target as HTMLInputElement).checked)"
+											>
+											{{ option.label }}
+										</label>
+									</template>
+									<small
+										v-if="question.help"
+										:id="`aide-${question.id}`"
+									>{{ question.help }}</small>
+								</fieldset>
+							</template>
+							<template v-else-if="question.answer_type === 'acknowledgement'">
+								<p
+									v-if="question.help"
+									:id="`aide-${question.id}`"
+									class="disclaimer"
+								>
+									{{ question.help }}
+								</p>
+								<label>
+									<input
+										v-model="values[question.id]"
+										type="checkbox"
+										:disabled="!question.can_answer"
+										:aria-describedby="question.help ? `aide-${question.id}` : undefined"
+									>
+									{{ question.label }}
+								</label>
+							</template>
+							<template v-else>
+								<label :for="`question-${question.id}`">
 									{{ question.label }}
 									<span
 										v-if="question.client_editable"
 										class="tag tag-blue"
 									>{{ t('questionnaire.clientEditable') }}</span>
-								</legend>
-								<template v-if="question.answer_type === 'yes_no'">
-									<label
-										v-for="choice in ['yes', 'no']"
-										:key="choice"
-									>
-										<input
-											v-model="values[question.id]"
-											type="radio"
-											:name="`question-${question.id}`"
-											:value="choice"
-											:disabled="!question.can_answer"
-										>
-										{{ t(`questionnaire.${choice}`) }}
-									</label>
-								</template>
-								<template v-else-if="question.answer_type === 'choice'">
-									<label
-										v-for="option in question.options"
-										:key="option.value"
-									>
-										<input
-											v-model="values[question.id]"
-											type="radio"
-											:name="`question-${question.id}`"
-											:value="option.value"
-											:disabled="!question.can_answer"
-										>
-										{{ option.label }}
-									</label>
-								</template>
-								<template v-else>
-									<label
-										v-for="option in question.options"
-										:key="option.value"
-									>
-										<input
-											type="checkbox"
-											:checked="Array.isArray(values[question.id]) && (values[question.id] as string[]).includes(option.value)"
-											:disabled="!question.can_answer"
-											@change="toggle(question, option.value, ($event.target as HTMLInputElement).checked)"
-										>
-										{{ option.label }}
-									</label>
-								</template>
+								</label>
+								<textarea
+									v-if="question.answer_type === 'long_text'"
+									:id="`question-${question.id}`"
+									:value="textOf(question.id)"
+									rows="3"
+									maxlength="10000"
+									:placeholder="t('questionnaire.placeholder')"
+									:disabled="!question.can_answer"
+									:aria-describedby="question.help ? `aide-${question.id}` : undefined"
+									@input="values[question.id] = ($event.target as HTMLTextAreaElement).value"
+								/>
+								<input
+									v-else-if="question.answer_type === 'number'"
+									:id="`question-${question.id}`"
+									v-model.number="values[question.id]"
+									type="number"
+									min="0"
+									:disabled="!question.can_answer"
+									:aria-describedby="question.help ? `aide-${question.id}` : undefined"
+								>
+								<input
+									v-else
+									:id="`question-${question.id}`"
+									:value="textOf(question.id)"
+									type="text"
+									maxlength="1000"
+									:placeholder="t('questionnaire.placeholder')"
+									:disabled="!question.can_answer"
+									:aria-describedby="question.help ? `aide-${question.id}` : undefined"
+									@input="values[question.id] = ($event.target as HTMLInputElement).value"
+								>
 								<small
 									v-if="question.help"
 									:id="`aide-${question.id}`"
 								>{{ question.help }}</small>
-							</fieldset>
-						</template>
-						<template v-else-if="question.answer_type === 'acknowledgement'">
-							<p
-								v-if="question.help"
-								:id="`aide-${question.id}`"
-								class="disclaimer"
+							</template>
+						</div>
+						<p v-if="canAnswerSection">
+							<button
+								type="submit"
+								:disabled="busy"
 							>
-								{{ question.help }}
-							</p>
-							<label>
-								<input
-									v-model="values[question.id]"
-									type="checkbox"
-									:disabled="!question.can_answer"
-									:aria-describedby="question.help ? `aide-${question.id}` : undefined"
-								>
-								{{ question.label }}
-							</label>
-						</template>
-						<template v-else>
-							<label :for="`question-${question.id}`">
-								{{ question.label }}
-								<span
-									v-if="question.client_editable"
-									class="tag tag-blue"
-								>{{ t('questionnaire.clientEditable') }}</span>
-							</label>
-							<textarea
-								v-if="question.answer_type === 'long_text'"
-								:id="`question-${question.id}`"
-								:value="textOf(question.id)"
-								rows="3"
-								maxlength="10000"
-								:placeholder="t('questionnaire.placeholder')"
-								:disabled="!question.can_answer"
-								:aria-describedby="question.help ? `aide-${question.id}` : undefined"
-								@input="values[question.id] = ($event.target as HTMLTextAreaElement).value"
-							/>
-							<input
-								v-else-if="question.answer_type === 'number'"
-								:id="`question-${question.id}`"
-								v-model.number="values[question.id]"
-								type="number"
-								min="0"
-								:disabled="!question.can_answer"
-								:aria-describedby="question.help ? `aide-${question.id}` : undefined"
+								<ActionIcon
+									name="save"
+									:busy="busy"
+								/>{{ t('common.save') }}
+							</button>
+							<button
+								v-if="nextSection"
+								type="button"
+								:disabled="busy"
+								@click="save(true)"
 							>
-							<input
-								v-else
-								:id="`question-${question.id}`"
-								:value="textOf(question.id)"
-								type="text"
-								maxlength="1000"
-								:placeholder="t('questionnaire.placeholder')"
-								:disabled="!question.can_answer"
-								:aria-describedby="question.help ? `aide-${question.id}` : undefined"
-								@input="values[question.id] = ($event.target as HTMLInputElement).value"
+								{{ t('questionnaire.next', { title: nextSection.title }) }}
+							</button>
+						</p>
+						<p v-else-if="nextSection">
+							<button
+								type="button"
+								@click="current = nextSection.id"
 							>
-							<small
-								v-if="question.help"
-								:id="`aide-${question.id}`"
-							>{{ question.help }}</small>
-						</template>
-					</div>
-					<p v-if="canAnswerSection">
-						<button
-							type="submit"
-							:disabled="busy"
-						>
-							<ActionIcon
-								name="save"
-								:busy="busy"
-							/>{{ t('common.save') }}
-						</button>
-						<button
-							v-if="nextSection"
-							type="button"
-							:disabled="busy"
-							@click="save(true)"
-						>
-							{{ t('questionnaire.next', { title: nextSection.title }) }}
-						</button>
-					</p>
-					<p v-else-if="nextSection">
-						<button
-							type="button"
-							@click="current = nextSection.id"
-						>
-							{{ t('questionnaire.next', { title: nextSection.title }) }}
-						</button>
-					</p>
-					<p v-if="lastSaved">
-						<small>{{ t('questionnaire.lastSaved', { name: lastSaved.answered_by ?? t('questionnaire.unknownAuthor'), date: formatDateTime(lastSaved.updated_at, locale) }) }}</small>
-					</p>
-				</form>
+								{{ t('questionnaire.next', { title: nextSection.title }) }}
+							</button>
+						</p>
+						<p v-if="lastSaved">
+							<small>{{ t('questionnaire.lastSaved', { name: lastSaved.answered_by ?? t('questionnaire.unknownAuthor'), date: formatDateTime(lastSaved.updated_at, locale) }) }}</small>
+						</p>
+					</form>
+				</section>
+			</div>
+
+			<section
+				v-if="questionnaire.suggestions.length > 0"
+				class="panel"
+				aria-labelledby="suggestions-titre"
+			>
+				<h4
+					id="suggestions-titre"
+					class="panel-title"
+				>
+					{{ t('questionnaire.suggestions.heading') }}
+				</h4>
+				<p>{{ t('questionnaire.suggestions.intro') }}</p>
+				<ul>
+					<li
+						v-for="suggestion in questionnaire.suggestions"
+						:key="suggestion.module"
+					>
+						<strong>{{ t(`questionnaire.modules.${suggestion.module}`) }}</strong>
+						<small>{{ t('questionnaire.suggestions.reasons', { reasons: suggestion.reasons.join(' » ; « ') }) }}</small>
+					</li>
+				</ul>
 			</section>
-		</div>
 
-		<section
-			v-if="questionnaire.suggestions.length > 0"
-			class="panel"
-			aria-labelledby="suggestions-titre"
-		>
-			<h4
-				id="suggestions-titre"
-				class="panel-title"
+			<section
+				v-if="questionnaire.archived.length > 0"
+				class="panel"
+				aria-labelledby="archives-titre"
 			>
-				{{ t('questionnaire.suggestions.heading') }}
-			</h4>
-			<p>{{ t('questionnaire.suggestions.intro') }}</p>
-			<ul>
-				<li
-					v-for="suggestion in questionnaire.suggestions"
-					:key="suggestion.module"
+				<h4
+					id="archives-titre"
+					class="panel-title"
 				>
-					<strong>{{ t(`questionnaire.modules.${suggestion.module}`) }}</strong>
-					<small>{{ t('questionnaire.suggestions.reasons', { reasons: suggestion.reasons.join(' » ; « ') }) }}</small>
-				</li>
-			</ul>
-		</section>
+					{{ t('questionnaire.archived') }}
+				</h4>
+				<dl>
+					<template
+						v-for="(entry, index) in questionnaire.archived"
+						:key="index"
+					>
+						<dt>{{ entry.section_title }} — {{ entry.question_label }}</dt>
+						<dd>{{ displayValue(entry.value) }}</dd>
+					</template>
+				</dl>
+			</section>
 
-		<section
-			v-if="questionnaire.archived.length > 0"
-			class="panel"
-			aria-labelledby="archives-titre"
-		>
-			<h4
-				id="archives-titre"
-				class="panel-title"
-			>
-				{{ t('questionnaire.archived') }}
-			</h4>
-			<dl>
-				<template
-					v-for="(entry, index) in questionnaire.archived"
-					:key="index"
-				>
-					<dt>{{ entry.section_title }} — {{ entry.question_label }}</dt>
-					<dd>{{ displayValue(entry.value) }}</dd>
-				</template>
-			</dl>
-		</section>
-
-		<p>
-			<small>{{ t('questionnaire.validation') }}</small>
-		</p>
-	</template>
+			<p>
+				<small>{{ t('questionnaire.validation') }}</small>
+			</p>
+		</template>
+	</div>
+	<div
+		v-if="opened.has('methodologies')"
+		v-show="tab === 'methodologies'"
+		id="engagement-panneau-methodologies"
+		role="tabpanel"
+		aria-labelledby="engagement-onglet-methodologies"
+	>
+		<TestMethodologies
+			v-if="test"
+			:test-id="id"
+			:phases="test.phases"
+			:can-manage="test.can_manage_scope"
+		/>
+	</div>
 </template>
 
 <style scoped>
