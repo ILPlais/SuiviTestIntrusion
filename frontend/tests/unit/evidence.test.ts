@@ -4,13 +4,14 @@
  * Chiffrement d'une preuve (ged-chiffree-3, 13.01, 13.05) : CEK aléatoire,
  * blob SEIPD v2 découpé en parties, hash SHA-256 du ciphertext, trousseau
  * d'équipe (un PKESK v6 par membre), empreintes vérifiées ; déchiffrement
- * (ged-chiffree-4) avec contrôle du hash et des tags AEAD.
+ * (ged-chiffree-4) avec contrôle du hash et des tags AEAD ; partage de la CEK
+ * à un bénéficiaire (ged-chiffree-5).
  */
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import * as openpgp from 'openpgp'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { decryptEvidence, encryptEvidence, EvidenceError, SCHEMA_CRYPTO, type Recipient } from '../../src/crypto/evidence'
+import { decryptEvidence, encryptEvidence, EvidenceError, SCHEMA_CRYPTO, shareEvidenceKeys, type Recipient } from '../../src/crypto/evidence'
 
 /** Membre de test : clé privée et destinataire publié par le serveur. */
 interface Member {
@@ -206,5 +207,46 @@ describe('decryptEvidence', () => {
 	it('refuse une clé hors du trousseau et un schéma inconnu', async () => {
 		await expect(decryptEvidence(streamOf(blob), expected(), client.privateKey)).rejects.toMatchObject({ reason: 'no_key' })
 		await expect(decryptEvidence(streamOf(blob), { ...expected(), schema: 'openpgp-v7' }, tester.privateKey)).rejects.toBeInstanceOf(EvidenceError)
+	})
+})
+
+describe('shareEvidenceKeys', () => {
+	let holder: Member
+	let beneficiary: Member
+	const plain = new TextEncoder().encode('uid=0(root) gid=0(root)')
+	let blob: Uint8Array
+	let result: Awaited<ReturnType<typeof encryptEvidence>>
+
+	beforeAll(async () => {
+		[holder, beneficiary] = await Promise.all([member(5), member(6)])
+		const parts: Uint8Array[] = []
+		result = await encryptEvidence(streamOf(plain), [holder.recipient], async (part) => {
+			parts.push(part)
+		})
+		blob = concat(parts)
+	})
+
+	it('rend au bénéficiaire une entrée qui déchiffre le blob, sans toucher au blob', async () => {
+		const [entry] = await shareEvidenceKeys(
+			[{ id: 'doc-1', schema: SCHEMA_CRYPTO, pkesk: result.keyring[0].pkesk }],
+			beneficiary.recipient,
+			holder.privateKey,
+		)
+
+		expect(entry.documentId).toBe('doc-1')
+		const chunks = await decryptEvidence(streamOf(blob), { schema: SCHEMA_CRYPTO, cipherHash: result.cipherHash, pkesk: entry.pkesk }, beneficiary.privateKey)
+		expect(concat(chunks)).toEqual(plain)
+	})
+
+	it('refuse une clé dont l\'empreinte diffère de celle vérifiée', async () => {
+		const forged: Recipient = { ...beneficiary.recipient, fingerprint: holder.recipient.fingerprint }
+
+		await expect(shareEvidenceKeys([{ id: 'doc-1', schema: SCHEMA_CRYPTO, pkesk: result.keyring[0].pkesk }], forged, holder.privateKey))
+			.rejects.toMatchObject({ reason: 'fingerprint_mismatch' })
+	})
+
+	it('refuse un détenteur qui n\'a pas la clé du document', async () => {
+		await expect(shareEvidenceKeys([{ id: 'doc-1', schema: SCHEMA_CRYPTO, pkesk: result.keyring[0].pkesk }], holder.recipient, beneficiary.privateKey))
+			.rejects.toMatchObject({ reason: 'no_key' })
 	})
 })

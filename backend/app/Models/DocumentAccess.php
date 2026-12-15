@@ -25,7 +25,11 @@ class DocumentAccess extends Model
 	use BelongsToTenant;
 	use HasUlids;
 
-	/** @var string */
+	/**
+	 * Table au singulier : une ligne par couple (document, compte).
+	 *
+	 * @var string
+	 */
 	protected $table = 'document_access';
 
 	/**

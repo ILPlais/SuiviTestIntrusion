@@ -12,14 +12,35 @@
 	Ouvrir un document lisible (ged-chiffree-4) le déchiffre dans le Worker de
 	session après contrôle du hash du blob ; l'aperçu suit 13.04 (images PNG,
 	JPEG, WebP, GIF reconnues à leur signature, texte en textContent) ; tout
-	document se télécharge en application/octet-stream. Le partage viendra avec
-	ged-chiffree-5.
+	document se télécharge en application/octet-stream.
+
+	Partage (ged-chiffree-5, décisions du 2026-12-14) : le chef de projet ouvre
+	un document à un compte de l'organisation ; l'encadré « Partages à
+	traiter » montre aux détenteurs chaque bénéficiaire et l'empreinte de sa
+	clé, à vérifier hors bande avant de cliquer sur « Partager ». Un membre
+	affecté plus tard reçoit tout le test en une seule confirmation.
 -->
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, getJson } from '../api/client'
-import { fetchDocuments, NoDocumentKeyError, NoTeamKeyError, openEvidence, saveEvidence, uploadEvidence, type DocumentLink, type EvidenceDocument } from '../api/documents'
+import {
+	fetchDocumentAccess,
+	fetchDocuments,
+	fetchShareRequests,
+	grantDocumentAccess,
+	groupFingerprint,
+	NoDocumentKeyError,
+	NoTeamKeyError,
+	openEvidence,
+	saveEvidence,
+	serveShareRequest,
+	uploadEvidence,
+	type DocumentAccessList,
+	type DocumentLink,
+	type EvidenceDocument,
+	type ShareRequest,
+} from '../api/documents'
 import { TEST_CONTEXT } from '../api/testContext'
 import type { Vulnerability } from '../api/vulnerabilities'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
@@ -105,6 +126,7 @@ async function load(id: string): Promise<void> {
 	error.value = null
 	try {
 		const received = await fetchDocuments(id)
+		const requests = await fetchShareRequests(id)
 		const all: Vulnerability[] = []
 		for (let page = 1, last = 1; page <= last; page++) {
 			const response = await getJson<{ data: Vulnerability[], meta: { last_page: number } }>(
@@ -115,6 +137,7 @@ async function load(id: string): Promise<void> {
 		}
 		if (id === props.id) {
 			documents.value = received
+			shares.value = requests
 			vulnerabilities.value = all
 			selectedLinks.value = [linkKey({ type: 'test', id })]
 		}
@@ -254,16 +277,152 @@ async function open(document: EvidenceDocument): Promise<void> {
 	}
 }
 
+/** Demandes de partage que l'utilisateur peut servir (ged-chiffree-5). */
+const shares = ref<ShareRequest[]>([])
+/** Demande en cours de partage, ou null. */
+const sharing = ref<string | null>(null)
+
+/**
+ * Message d'un partage refusé ou échoué.
+ *
+ * @param caught Erreur levée par le partage.
+ * @returns Le message à afficher.
+ */
+function shareFailure(caught: unknown): string {
+	if (caught instanceof CryptoError && ['locked', 'fingerprint_mismatch', 'no_key', 'unsupported'].includes(caught.reason)) {
+		return t(`documents.shares.errors.${caught.reason}`)
+	}
+	if (caught instanceof ApiError && caught.status === 422) {
+		return Object.values(caught.details).flat()[0] ?? caught.message
+	}
+
+	return t('documents.shares.errors.failed')
+}
+
+/**
+ * Sert une demande confirmée par le détenteur : son Worker chiffre les CEK
+ * pour le bénéficiaire, puis la liste et le compteur du menu sont rafraîchis.
+ *
+ * @param request Demande à servir.
+ */
+async function serve(request: ShareRequest): Promise<void> {
+	if (sharing.value !== null) {
+		return
+	}
+	sharing.value = request.id
+	error.value = null
+	message.value = null
+	try {
+		await serveShareRequest(request)
+		message.value = t('documents.shares.done', { name: request.beneficiary.name })
+		shares.value = await fetchShareRequests(props.id)
+	} catch (caught) {
+		error.value = shareFailure(caught)
+	} finally {
+		sharing.value = null
+		await context?.refreshShares()
+	}
+}
+
+/** Vrai si l'utilisateur gère le test (chef de projet, administrateur). */
+const canManage = computed(() => test.value?.can_manage === true)
+/** Document dont l'accès est affiché, avec ses ACL. */
+const access = ref<{ document: EvidenceDocument, list: DocumentAccessList } | null>(null)
+const grantee = ref<number | null>(null)
+const granting = ref(false)
+
+/**
+ * Affiche les accès d'un document et les comptes auxquels l'ouvrir.
+ *
+ * @param document Document de la liste.
+ */
+async function showAccess(document: EvidenceDocument): Promise<void> {
+	error.value = null
+	try {
+		access.value = { document, list: await fetchDocumentAccess(document.id) }
+		grantee.value = access.value.list.candidates[0]?.user_id ?? null
+	} catch {
+		access.value = null
+		error.value = t('auth.unexpected')
+	}
+}
+
+/** Ouvre le document au compte choisi : une demande de partage part aux détenteurs. */
+async function grant(): Promise<void> {
+	const current = access.value
+	if (current === null || grantee.value === null || granting.value) {
+		return
+	}
+	granting.value = true
+	error.value = null
+	try {
+		const granted = await grantDocumentAccess(current.document.id, grantee.value)
+		message.value = t('documents.shares.granted', { name: granted.name ?? '' })
+		await showAccess(current.document)
+		shares.value = await fetchShareRequests(props.id)
+		await context?.refreshShares()
+	} catch (caught) {
+		error.value = caught instanceof ApiError && caught.status === 422
+			? Object.values(caught.details).flat()[0] ?? caught.message
+			: t('auth.unexpected')
+	} finally {
+		granting.value = false
+	}
+}
+
 onBeforeUnmount(closeEvidence)
 
 watch(() => props.id, (id) => {
 	closeEvidence()
 	documents.value = []
+	shares.value = []
+	access.value = null
 	void load(id)
 }, { immediate: true })
 </script>
 
 <template>
+	<section
+		v-if="shares.length > 0"
+		class="panel shares"
+		aria-labelledby="partages-titre"
+	>
+		<h3
+			id="partages-titre"
+			class="panel-title"
+		>
+			<NfIcon name="key" />{{ t('documents.shares.heading') }}
+		</h3>
+		<p>{{ t('documents.shares.intro') }}</p>
+		<ul class="share-list">
+			<li
+				v-for="request in shares"
+				:key="request.id"
+			>
+				<p>
+					<strong>{{ request.beneficiary.name }}</strong>
+					—
+					{{ request.scope === 'test'
+						? t('documents.shares.wholeTest', request.documents.length)
+						: request.documents.map((document) => document.name).join(', ') }}
+				</p>
+				<p>
+					{{ t('documents.shares.fingerprint') }}
+					<code class="share-fingerprint">{{ groupFingerprint(request.beneficiary.key_fingerprint) }}</code>
+				</p>
+				<button
+					type="button"
+					:disabled="sharing !== null"
+					:aria-busy="sharing === request.id"
+					:aria-label="t('documents.shares.shareWith', { name: request.beneficiary.name })"
+					@click="serve(request)"
+				>
+					<NfIcon name="key" />{{ t('documents.shares.share') }}
+				</button>
+			</li>
+		</ul>
+	</section>
+
 	<section
 		class="panel"
 		aria-labelledby="documents-titre"
@@ -402,6 +561,15 @@ watch(() => props.id, (id) => {
 							v-else
 							class="tag tag-yellow"
 						><NfIcon name="in_progress" />{{ t('documents.shareRequested') }}</span>
+						<button
+							v-if="canManage"
+							type="button"
+							class="link-button"
+							:aria-label="t('documents.shares.manageFor', { name: document.name })"
+							@click="showAccess(document)"
+						>
+							{{ t('documents.shares.manage') }}
+						</button>
 					</td>
 				</tr>
 			</tbody>
@@ -409,6 +577,67 @@ watch(() => props.id, (id) => {
 		<p>
 			<small>{{ t('documents.previewNote') }}</small>
 		</p>
+	</section>
+
+	<section
+		v-if="access"
+		class="panel"
+		aria-labelledby="acces-titre"
+	>
+		<h3
+			id="acces-titre"
+			class="panel-title"
+		>
+			{{ t('documents.shares.accessHeading', { name: access.document.name }) }}
+		</h3>
+		<p>{{ t('documents.shares.accessIntro') }}</p>
+		<ul v-if="access.list.granted.length > 0">
+			<li
+				v-for="granted in access.list.granted"
+				:key="granted.user_id"
+			>
+				{{ granted.name }}
+				<span :class="['tag', granted.has_key ? 'tag-green' : 'tag-yellow']">
+					{{ granted.has_key ? t('documents.readable') : t('documents.shareRequested') }}
+				</span>
+			</li>
+		</ul>
+		<p v-else>
+			{{ t('documents.shares.noGrant') }}
+		</p>
+		<form
+			v-if="access.list.candidates.length > 0"
+			class="documents-upload"
+			@submit.prevent="grant"
+		>
+			<label for="acces-compte">{{ t('documents.shares.account') }}</label>
+			<select
+				id="acces-compte"
+				v-model="grantee"
+			>
+				<option
+					v-for="candidate in access.list.candidates"
+					:key="candidate.user_id"
+					:value="candidate.user_id"
+				>
+					{{ candidate.name }}
+				</option>
+			</select>
+			<p>
+				<button
+					type="submit"
+					:disabled="grantee === null || granting"
+				>
+					{{ t('documents.shares.grant') }}
+				</button>
+				<button
+					type="button"
+					@click="access = null"
+				>
+					<NfIcon name="cancel" />{{ t('documents.close') }}
+				</button>
+			</p>
+		</form>
 	</section>
 
 	<p
@@ -523,6 +752,23 @@ watch(() => props.id, (id) => {
 
 .evidence-facts dd {
 	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.share-list {
+	padding: 0;
+	list-style: none;
+}
+
+.share-list li + li {
+	margin-block-start: 1lh;
+}
+
+.share-list p {
+	margin: 0;
+}
+
+.share-fingerprint {
 	overflow-wrap: anywhere;
 }
 

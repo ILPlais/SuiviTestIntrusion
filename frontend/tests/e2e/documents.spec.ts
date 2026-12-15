@@ -5,10 +5,14 @@
  * parties, le serveur vérifie la taille et le hash, puis la preuve apparaît,
  * lisible par son auteur. Il l'ouvre (ged-chiffree-4) : déchiffrement dans le
  * Worker de session, aperçu du texte, téléchargement sous son nom d'origine.
+ *
+ * Partage (ged-chiffree-5) : le chef de projet ouvre la preuve au client
+ * final, la confirme dans l'encadré « Partages à traiter » après avoir vu
+ * l'empreinte de sa clé ; le client la lit alors dans son propre navigateur.
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from '@playwright/test'
 import fr from '../../src/i18n/locales/fr.json' with { type: 'json' }
 import { activateAccount } from './activation'
 import { expectNoAccessibilityViolations } from './accessibility'
@@ -21,15 +25,74 @@ const PASSWORD = 'girafe orange sous la pluie de mars'
  * @param page Page Playwright.
  */
 async function signedInAdmin(page: Page): Promise<void> {
+	await signedIn(page, 'Admin GED')
+}
+
+/**
+ * Crée un compte par la commande d'administrateur, l'adapte au besoin (client
+ * d'une organisation), active son coffre et le connecte.
+ *
+ * @param page Page Playwright.
+ * @param name Nom affiché du compte.
+ * @param adjust Code PHP exécuté sur `$user` avant l'activation, hors du filtre
+ *   d'organisation (la console n'a pas d'utilisateur courant).
+ */
+async function signedIn(page: Page, name: string, adjust = ''): Promise<void> {
 	const email = `e2e-ged-${randomUUID()}@example.org`
-	const output = execFileSync('php', ['artisan', 'suivi:create-admin', email, '--name=Admin GED'], { cwd: '../backend', encoding: 'utf8' })
+	const output = execFileSync('php', ['artisan', 'suivi:create-admin', email, `--name=${name}`], { cwd: '../backend', encoding: 'utf8' })
 	const token = /\/activation\/([A-Za-z0-9]{64})/.exec(output)?.[1] ?? ''
+	if (adjust !== '') {
+		execFileSync('php', ['artisan', 'tinker', '--execute', `App\\Tenancy\\TenantAccess::withoutRestriction(function () { $user = App\\Models\\User::where("email", "${email}")->firstOrFail(); ${adjust} });`], { cwd: '../backend', encoding: 'utf8' })
+	}
 
 	await activateAccount(page, token, PASSWORD)
 	await page.getByLabel(fr.auth.email).fill(email)
 	await page.getByLabel(fr.auth.password).fill(PASSWORD)
 	await page.getByRole('button', { name: fr.auth.login }).click()
-	await expect(page.getByText('Bonjour Admin GED.')).toBeVisible()
+	await expect(page.getByText(`Bonjour ${name}.`)).toBeVisible()
+}
+
+/**
+ * Crée une organisation et un test, puis ouvre l'écran Documents du test.
+ *
+ * @param page Page Playwright, connectée en administrateur.
+ * @returns Nom de l'organisation et identifiant du test.
+ */
+async function openTestDocuments(page: Page): Promise<{ organisation: string, testId: string }> {
+	const organisation = `Banque ${randomUUID().slice(0, 8)}`
+	const reference = `PT-${randomUUID().slice(0, 8)}`
+
+	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByLabel(fr.organisations.name).fill(organisation)
+	await page.getByRole('button', { name: fr.organisations.create }).click()
+	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
+
+	await page.getByRole('banner').getByRole('link', { name: fr.nav.tests, exact: true }).click()
+	await page.getByRole('button', { name: fr.tests.newTest }).click()
+	await page.getByLabel(fr.tests.organisation, { exact: true }).selectOption({ label: organisation })
+	await page.getByLabel(fr.tests.reference, { exact: true }).fill(reference)
+	await page.getByLabel(fr.tests.title, { exact: true }).fill('Test externe du site vitrine')
+	await page.getByRole('button', { name: fr.tests.create }).click()
+	await expect(page.getByRole('heading', { name: `${reference} — Test externe du site vitrine` })).toBeVisible()
+	const testId = /\/tests\/([0-9A-Za-z]{26})/.exec(page.url())?.[1] ?? ''
+
+	await page.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
+	await expect(page.getByText(fr.documents.empty)).toBeVisible()
+
+	return { organisation, testId }
+}
+
+/**
+ * Dépose une preuve en texte et attend qu'elle soit visible.
+ *
+ * @param page Page Playwright, sur l'écran Documents.
+ * @param name Nom du fichier.
+ * @param text Contenu du fichier.
+ */
+async function deposit(page: Page, name: string, text: string): Promise<void> {
+	await page.getByLabel(fr.documents.file).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
+	await page.getByRole('button', { name: fr.documents.upload }).click()
+	await expect(page.getByText(fr.documents.uploaded.replace('{name}', name))).toBeVisible({ timeout: 30_000 })
 }
 
 test('un membre de l’équipe dépose une preuve chiffrée dans son navigateur', async ({ page }) => {
@@ -70,11 +133,48 @@ test('un membre de l’équipe dépose une preuve chiffrée dans son navigateur'
 	await expectNoAccessibilityViolations(page)
 
 	// Lecture : aperçu en texte, puis téléchargement du clair.
-	await row.getByRole('button', { name: 'dump-config-cms.txt' }).click()
+	await row.getByRole('button', { name: 'dump-config-cms.txt', exact: true }).click()
 	const preview = page.getByLabel(fr.documents.textPreview)
 	await expect(preview).toContainText('DB_PASSWORD=secret', { timeout: 30_000 })
 	await expectNoAccessibilityViolations(page)
 	const download = page.waitForEvent('download')
 	await page.getByRole('button', { name: fr.documents.download }).click()
 	expect((await download).suggestedFilename()).toBe('dump-config-cms.txt')
+})
+
+test('le chef de projet partage une preuve au client final, qui la lit dans son navigateur', async ({ page, browser }: { page: Page, browser: Browser }) => {
+	await signedInAdmin(page)
+	const { organisation, testId } = await openTestDocuments(page)
+	await deposit(page, 'rapport-flash.txt', 'Injection SQL confirmée sur /login\n')
+
+	// Le client final : compte de l'organisation, hors de l'équipe du test.
+	const context = await browser.newContext()
+	const client = await context.newPage()
+	await signedIn(client, 'Cliente GED', `$user->forceFill(["is_instance_admin" => false])->save(); $user->tenants()->attach(App\\Models\\Tenant::where("name", "${organisation}")->firstOrFail()->id, ["role" => "client"]);`)
+
+	// Accès accordé : une demande de partage part aux détenteurs.
+	const row = page.getByRole('row', { name: /rapport-flash\.txt/ })
+	await row.getByRole('button', { name: fr.documents.shares.manageFor.replace('{name}', 'rapport-flash.txt') }).click()
+	await page.getByLabel(fr.documents.shares.account).selectOption({ label: 'Cliente GED' })
+	await page.getByRole('button', { name: fr.documents.shares.grant }).click()
+	await expect(page.getByRole('heading', { name: fr.documents.shares.heading })).toBeVisible()
+	await expect(page.getByRole('link', { name: fr.testMenu.documents })).toContainText('1')
+
+	// Visible mais non déchiffrable tant que le partage n'est pas confirmé.
+	await client.goto(`/tests/${testId}/documents`)
+	const clientRow = client.getByRole('row', { name: /rapport-flash\.txt/ })
+	await expect(clientRow).toContainText(fr.documents.shareRequested)
+
+	// Le détenteur voit l'empreinte du bénéficiaire, puis partage.
+	await expect(page.locator('.share-fingerprint')).toHaveText(/^([0-9A-F]{4} ?)+$/)
+	await expectNoAccessibilityViolations(page)
+	await page.getByRole('button', { name: fr.documents.shares.shareWith.replace('{name}', 'Cliente GED') }).click()
+	await expect(page.getByText(fr.documents.shares.done.replace('{name}', 'Cliente GED'))).toBeVisible({ timeout: 30_000 })
+	await expect(page.getByRole('heading', { name: fr.documents.shares.heading })).toHaveCount(0)
+
+	await client.reload()
+	await expect(clientRow).toContainText(fr.documents.readable)
+	await clientRow.getByRole('button', { name: 'rapport-flash.txt', exact: true }).click()
+	await expect(client.getByLabel(fr.documents.textPreview)).toContainText('Injection SQL confirmée', { timeout: 30_000 })
+	await context.close()
 })

@@ -167,7 +167,32 @@
 		"schema": "Schéma",
 		"fingerprint": "Empreinte SHA-256 du chiffré",
 		"download": "Télécharger",
-		"close": "Fermer"
+		"close": "Fermer",
+		"shares": {
+			"heading": "Partages à traiter",
+			"intro": "Ces comptes ont reçu l'accès à des documents dont vous détenez la clé. Vérifiez l'empreinte de leur clé avec eux, par un autre canal (téléphone, en personne), avant de partager : votre navigateur chiffrera la clé des documents pour eux.",
+			"wholeTest": "tout le test ({n} document) | tout le test ({n} documents)",
+			"fingerprint": "Empreinte de sa clé :",
+			"share": "Partager",
+			"shareWith": "Partager avec {name}",
+			"done": "Clés partagées avec {name}.",
+			"granted": "Accès accordé à {name} ; un détenteur doit encore lui partager la clé.",
+			"pendingCount": "{n} partage à traiter | {n} partages à traiter",
+			"manage": "Gérer l'accès",
+			"manageFor": "Gérer l'accès à {name}",
+			"accessHeading": "Accès à {name}",
+			"accessIntro": "L'équipe du test y accède déjà. Ouvrir le document à un autre compte de l'organisation (client final compris) envoie une demande de partage aux détenteurs de sa clé.",
+			"noGrant": "Aucun accès hors de l'équipe.",
+			"account": "Compte bénéficiaire",
+			"grant": "Accorder l'accès",
+			"errors": {
+				"locked": "Déverrouillez votre coffre pour partager.",
+				"fingerprint_mismatch": "La clé reçue ne correspond pas à l'empreinte annoncée : partage refusé.",
+				"no_key": "Votre clé ne permet pas d'ouvrir l'un de ces documents.",
+				"unsupported": "Format de chiffrement inconnu : partage impossible.",
+				"failed": "Le partage a échoué."
+			}
+		}
 	},
 	"team": {
 		"heading": "Équipe du test",

@@ -14,6 +14,7 @@ import { computed, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { ApiError, getJson } from '../api/client'
+import { fetchShareRequests } from '../api/documents'
 import type { PenetrationTest } from '../api/penetrationTests'
 import { severityTag, statusTag, TEST_CONTEXT } from '../api/testContext'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
@@ -77,11 +78,35 @@ async function load(id: string): Promise<void> {
 	}
 }
 
-provide(TEST_CONTEXT, { test, refresh: () => load(props.id) })
+/** Demandes de partage à traiter, affichées en compteur sur « Documents ». */
+const pendingShares = ref(0)
+
+/**
+ * Compte les demandes de partage que l'utilisateur peut servir ; un échec
+ * laisse le compteur à zéro (il n'est qu'un rappel).
+ *
+ * @param id Identifiant du test.
+ */
+async function countShares(id: string): Promise<void> {
+	try {
+		const requests = await fetchShareRequests(id)
+		if (id === props.id) {
+			pendingShares.value = requests.length
+		}
+	} catch {
+		if (id === props.id) {
+			pendingShares.value = 0
+		}
+	}
+}
+
+provide(TEST_CONTEXT, { test, refresh: () => load(props.id), pendingShares, refreshShares: () => countShares(props.id) })
 
 watch(() => props.id, (id) => {
 	test.value = null
+	pendingShares.value = 0
 	void load(id)
+	void countShares(id)
 }, { immediate: true })
 </script>
 
@@ -164,6 +189,11 @@ watch(() => props.id, (id) => {
 								:aria-current="section === 'test-documents' ? 'page' : undefined"
 							>
 								<NfIcon name="documents" />{{ t('testMenu.documents') }}
+								<span
+									v-if="pendingShares > 0"
+									class="tag tag-yellow"
+									:title="t('documents.shares.pendingCount', pendingShares)"
+								>{{ pendingShares }}<span class="visually-hidden"> {{ t('documents.shares.pendingCount', pendingShares) }}</span></span>
 							</RouterLink>
 						</li>
 					</ol>

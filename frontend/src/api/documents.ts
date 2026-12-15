@@ -8,8 +8,13 @@
  * porte la taille, le hash et le trousseau, connus seulement à la fin, que le
  * serveur vérifie avant de rendre le document visible. En cas d'échec, la
  * session est abandonnée pour ne pas laisser de blob partiel.
+ *
+ * Partage piloté par ACL (ged-chiffree-5) : un chef de projet ouvre un
+ * document à un compte, ce qui crée une demande ; un détenteur la confirme
+ * après avoir vérifié hors bande l'empreinte du bénéficiaire, et son Worker
+ * chiffre les CEK pour lui.
  */
-import { decryptEvidenceFile, encryptEvidenceFile } from '../crypto'
+import { decryptEvidenceFile, encryptEvidenceFile, shareEvidenceKeysWith } from '../crypto'
 import { SCHEMA_CRYPTO } from '../crypto/protocol'
 import { API_BASE, deleteJson, getJson, postForm, postJson } from './client'
 import { fetchMembers } from './testMembers'
@@ -168,4 +173,96 @@ export function saveEvidence(plain: Blob, name: string): void {
 		// Le téléchargement a déjà démarré : l'URL peut être libérée au tour suivant.
 		setTimeout(() => URL.revokeObjectURL(url), 0)
 	}
+}
+
+/** Compte ayant reçu l'accès à un document (ACL). */
+export interface DocumentGrantee {
+	user_id: number
+	name: string | null
+	/** Vrai si un détenteur lui a déjà partagé la CEK. */
+	has_key: boolean
+}
+
+/** ACL d'un document et comptes de l'organisation auxquels l'ouvrir. */
+export interface DocumentAccessList {
+	granted: DocumentGrantee[]
+	candidates: { user_id: number, name: string }[]
+}
+
+/** Demande de partage qu'un détenteur peut servir (GET /tests/{id}/share-requests). */
+export interface ShareRequest {
+	id: string
+	/** « test » : partage groupé d'un membre affecté plus tard. */
+	scope: 'document' | 'test'
+	beneficiary: {
+		user_id: number
+		name: string
+		public_key: string
+		key_fingerprint: string
+	}
+	/** Documents à partager, avec l'entrée de trousseau du détenteur. */
+	documents: { id: string, name: string, schema_crypto: string, pkesk: string }[]
+	created_at: string
+}
+
+/**
+ * ACL d'un document (chef de projet ou administrateur).
+ *
+ * @param id Identifiant du document.
+ * @returns Accès accordés et comptes candidats.
+ */
+export async function fetchDocumentAccess(id: string): Promise<DocumentAccessList> {
+	return (await getJson<{ data: DocumentAccessList }>(`/documents/${encodeURIComponent(id)}/access`)).data
+}
+
+/**
+ * Ouvre un document à un compte de l'organisation : le serveur crée une
+ * demande de partage de la CEK.
+ *
+ * @param id Identifiant du document.
+ * @param userId Compte bénéficiaire.
+ * @returns L'accès accordé (sans clé tant que le partage n'est pas fait).
+ */
+export async function grantDocumentAccess(id: string, userId: number): Promise<DocumentGrantee> {
+	return (await postJson<{ data: DocumentGrantee }>(`/documents/${encodeURIComponent(id)}/access`, { user_id: userId })).data
+}
+
+/**
+ * Demandes de partage du test que l'utilisateur peut servir.
+ *
+ * @param testId Identifiant du test.
+ * @returns Les demandes en attente.
+ */
+export async function fetchShareRequests(testId: string): Promise<ShareRequest[]> {
+	return (await getJson<{ data: ShareRequest[] }>(`/tests/${encodeURIComponent(testId)}/share-requests`)).data
+}
+
+/**
+ * Sert une demande : le Worker de session vérifie l'empreinte de la clé du
+ * bénéficiaire, chiffre chaque CEK pour lui, puis le serveur ajoute les
+ * entrées de trousseau.
+ *
+ * @param request Demande confirmée par le détenteur.
+ * @returns L'état de la demande et le nombre de documents restants.
+ */
+export async function serveShareRequest(request: ShareRequest): Promise<{ status: 'pending' | 'done', remaining: number }> {
+	const entries = await shareEvidenceKeysWith(
+		request.documents.map((document) => ({ id: document.id, schema: document.schema_crypto, pkesk: document.pkesk })),
+		{ userId: request.beneficiary.user_id, publicKey: request.beneficiary.public_key, fingerprint: request.beneficiary.key_fingerprint },
+	)
+
+	return (await postJson<{ data: { status: 'pending' | 'done', remaining: number } }>(
+		`/share-requests/${encodeURIComponent(request.id)}/complete`,
+		{ entries: entries.map((entry) => ({ document_id: entry.documentId, pkesk: entry.pkesk })) },
+	)).data
+}
+
+/**
+ * Empreinte lisible à voix haute : groupes de quatre caractères en majuscules.
+ *
+ * @param fingerprint Empreinte hexadécimale.
+ * @returns L'empreinte groupée.
+ */
+export function groupFingerprint(fingerprint: string): string {
+	return fingerprint.toUpperCase().match(/.{1,4}/g)?.join(' ') ?? ''
 }

@@ -14,6 +14,10 @@ export interface TestContext {
 	test: Ref<PenetrationTest | null>
 	/** Recharge le test (statut, risque) après une écriture. */
 	refresh: () => Promise<void>
+	/** Demandes de partage que l'utilisateur peut servir (ged-chiffree-5), pour le compteur du menu. */
+	pendingShares: Ref<number>
+	/** Recompte les demandes de partage après un partage. */
+	refreshShares: () => Promise<void>
 }
 
 /** Clé d'injection du contexte du test. */
