@@ -17,11 +17,13 @@ use App\Http\Controllers\Api\V1\InvitationController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PenetrationTestController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\QuestionnaireCatalogController;
 use App\Http\Controllers\Api\V1\ReencryptionController;
 use App\Http\Controllers\Api\V1\RemediationController;
 use App\Http\Controllers\Api\V1\ScopeObjectController;
 use App\Http\Controllers\Api\V1\TenantController;
 use App\Http\Controllers\Api\V1\TestMemberController;
+use App\Http\Controllers\Api\V1\TestQuestionnaireController;
 use App\Http\Controllers\Api\V1\TestRiskController;
 use App\Http\Controllers\Api\V1\TwoFactorController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -117,6 +119,17 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::get('users/{user}/departure-impact', [DepartureController::class, 'userImpact'])->name('users.departure-impact');
 		Route::get('tenants/{tenant}/members/{user}/departure-impact', [DepartureController::class, 'tenantMemberImpact'])->name('tenants.members.departure-impact');
 		Route::delete('tenants/{tenant}/members/{user}', [DepartureController::class, 'removeTenantMember'])->name('tenants.members.destroy');
+		// Questionnaire d'engagement (engagement-3) : catalogue par organisation, réponses par test.
+		Route::get('tenants/{tenant}/questionnaire', [QuestionnaireCatalogController::class, 'index'])->name('tenants.questionnaire.index');
+		Route::post('tenants/{tenant}/questionnaire/sections', [QuestionnaireCatalogController::class, 'storeSection'])->name('tenants.questionnaire.sections.store');
+		Route::patch('questionnaire-sections/{section}', [QuestionnaireCatalogController::class, 'updateSection'])->name('questionnaire-sections.update');
+		Route::post('questionnaire-sections/{section}/move', [QuestionnaireCatalogController::class, 'moveSection'])->name('questionnaire-sections.move');
+		Route::post('questionnaire-sections/{section}/questions', [QuestionnaireCatalogController::class, 'storeQuestion'])->name('questionnaire-sections.questions.store');
+		Route::patch('questionnaire-questions/{question}', [QuestionnaireCatalogController::class, 'updateQuestion'])->name('questionnaire-questions.update');
+		Route::post('questionnaire-questions/{question}/move', [QuestionnaireCatalogController::class, 'moveQuestion'])->name('questionnaire-questions.move');
+		Route::delete('questionnaire-questions/{question}', [QuestionnaireCatalogController::class, 'destroyQuestion'])->name('questionnaire-questions.destroy');
+		Route::get('tests/{test}/questionnaire', [TestQuestionnaireController::class, 'show'])->name('tests.questionnaire.show');
+		Route::put('tests/{test}/questionnaire', [TestQuestionnaireController::class, 'save'])->name('tests.questionnaire.save');
 		// Périmètre réseau (engagement-4) : liste et création par le test, le reste par l'objet.
 		Route::apiResource('tests.scope-objects', ScopeObjectController::class)->shallow();
 		// Fiches de vulnérabilité (vulnerabilites-3) : même découpage que le périmètre.

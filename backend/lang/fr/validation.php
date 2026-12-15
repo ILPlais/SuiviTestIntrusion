@@ -60,6 +60,16 @@ return [
 		'links' => [
 			'foreign' => 'Un des objets liés n\'appartient pas à ce test.',
 		],
+		// Questionnaire d'engagement (engagement-3, 11.05).
+		'options' => [
+			'required_for_choices' => 'Une question à choix demande au moins une option.',
+		],
+		'condition' => [
+			'self' => 'Une question ne peut pas dépendre d\'elle-même.',
+		],
+		'answers' => [
+			'not_answerable' => 'Une des questions n\'existe pas dans ce questionnaire ou ne vous est pas ouverte.',
+		],
 		'keyring' => [
 			'holders_mismatch' => 'Le nouveau trousseau doit couvrir exactement les détenteurs restants du document.',
 			'team_mismatch' => 'L\'équipe du test a changé pendant le dépôt : rechargez la page et recommencez.',

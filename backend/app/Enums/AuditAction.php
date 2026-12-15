@@ -96,6 +96,9 @@ enum AuditAction: string
 	/** Organisation supprimée. */
 	case TenantDeleted = 'tenant.deleted';
 
+	/** Catalogue du questionnaire d'engagement modifié (engagement-3). */
+	case QuestionnaireUpdated = 'tenant.questionnaire_updated';
+
 	/** Rattachement, rôle ou droit d'accès modifié (ACL). */
 	case AclChanged = 'acl.changed';
 
@@ -112,6 +115,9 @@ enum AuditAction: string
 
 	/** Test supprimé. */
 	case TestDeleted = 'test.deleted';
+
+	/** Réponses au questionnaire d'engagement enregistrées (engagement-3). */
+	case QuestionnaireAnswered = 'test.questionnaire_answered';
 
 	/** Membre affecté à l'équipe d'un test (engagement-9). */
 	case TestMemberAdded = 'test.member_added';
