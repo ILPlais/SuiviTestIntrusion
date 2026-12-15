@@ -33,7 +33,7 @@ Stocker les preuves chiffrées dans le navigateur ; le serveur ne voit jamais le
 | [[ged-chiffree-4]]  | Téléchargement et déchiffrement                   | done        |
 | [[ged-chiffree-5]]  | Partage de CEK piloté par ACL                     | done        |
 | [[ged-chiffree-6]]  | Révocation forte et douce                         | done        |
-| [[ged-chiffree-7]]  | Validation des fichiers et antivirus              | todo        |
+| [[ged-chiffree-7]]  | Validation des fichiers et antivirus              | in-progress |
 | [[ged-chiffree-8]]  | Métadonnées, recherche, versions et rétention     | todo        |
-| [[ged-chiffree-9]]  | Départ d'un utilisateur : trousseaux et propriété | todo        |
-| [[ged-chiffree-10]] | Stockage S3-compatible des preuves                | in-progress |
+| [[ged-chiffree-9]]  | Départ d'un utilisateur : trousseaux et propriété | review      |
+| [[ged-chiffree-10]] | Stockage S3-compatible des preuves                | done        |
