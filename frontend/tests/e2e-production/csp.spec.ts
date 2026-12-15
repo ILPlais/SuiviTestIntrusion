@@ -86,3 +86,61 @@ test('activation et connexion sans violation, charge XSS affichée comme texte',
 	await expect(page.getByRole('link', { name: fr.auth.security })).toBeVisible()
 	await expect(page.getByRole('heading', { name: fr.auth.loginHeading })).toHaveCount(0)
 })
+
+test('diagramme Mermaid rendu sans violation, libellé hostile inerte (engagement-6)', async ({ page }) => {
+	const email = `e2e-csp-mermaid-${randomUUID()}@example.org`
+	const output = execFileSync('php', ['artisan', 'suivi:create-admin', email, '--name=Admin Mermaid'], { cwd: '../backend', encoding: 'utf8' })
+	const token = /\/activation\/([A-Za-z0-9]{64})/.exec(output)?.[1] ?? ''
+	const organisation = `Banque ${randomUUID().slice(0, 8)}`
+	const reference = `PT-${randomUUID().slice(0, 8)}`
+
+	await activateAccount(page, token, PASSWORD)
+	await page.getByLabel(fr.auth.email).fill(email)
+	await page.getByLabel(fr.auth.password).fill(PASSWORD)
+	await page.getByRole('button', { name: fr.auth.login }).click()
+	await expect(page.getByText('Bonjour Admin Mermaid.')).toBeVisible()
+
+	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByLabel(fr.organisations.name).fill(organisation)
+	await page.getByRole('button', { name: fr.organisations.create }).click()
+	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
+	await page.getByRole('banner').getByRole('link', { name: fr.nav.tests, exact: true }).click()
+	await page.getByRole('button', { name: fr.tests.newTest }).click()
+	await page.getByLabel(fr.tests.organisation, { exact: true }).selectOption({ label: organisation })
+	await page.getByLabel(fr.tests.reference, { exact: true }).fill(reference)
+	await page.getByLabel(fr.tests.title, { exact: true }).fill('Diagramme')
+	await page.getByRole('button', { name: fr.tests.create }).click()
+	await expect(page.getByRole('heading', { name: `${reference} — Diagramme` })).toBeVisible()
+
+	// Machine au nom hostile, échappée par le générateur puis rendue comme du texte.
+	await page.getByRole('link', { name: fr.testMenu.scope, exact: true }).click()
+	await page.getByRole('button', { name: fr.scope.addHost }).click()
+	const addHost = page.getByRole('group', { name: fr.scope.addHost })
+	await addHost.getByLabel(fr.scope.address).fill('203.0.113.10')
+	await addHost.getByLabel(fr.scope.hostname).fill(XSS)
+	await addHost.getByRole('button', { name: fr.scope.create }).click()
+	await page.getByRole('tab', { name: fr.scope.tabs.diagram }).click()
+	await page.getByRole('button', { name: fr.diagram.generate }).click()
+
+	// Mermaid se charge depuis son propre fichier, calcule et insère le SVG sous Trusted Types.
+	const figure = page.getByRole('figure', { name: fr.diagram.heading })
+	await expect(figure.locator('svg')).toBeVisible({ timeout: 30_000 })
+	await expect(figure).toContainText('203.0.113.10')
+	await expect(figure.locator('img, script, foreignObject')).toHaveCount(0)
+
+	// Source libre hostile, saisie sans échappement par un membre de l'équipe : directive
+	// qui tente de rouvrir le HTML des libellés et d'affaiblir l'assainisseur, libellé
+	// HTML, interaction. Mode strict, clés protégées, DOMPurify et Trusted Types la neutralisent.
+	await page.getByLabel(fr.diagram.sourceLabel).fill([
+		'%%{init: {"securityLevel": "loose", "htmlLabels": true, "flowchart": {"htmlLabels": true}, "dompurifyConfig": {"ADD_TAGS": ["foreignObject", "img"]}}}%%',
+		'flowchart TB',
+		'\tA["<img src=x onerror=window.__xss=1>"] --> B["noeud-final"]',
+		'\tclick A call alert(1)',
+	].join('\n'))
+	await page.getByRole('button', { name: fr.diagram.preview }).click()
+	await expect(figure).toContainText('noeud-final', { timeout: 30_000 })
+	await expect(figure.locator('img, script, foreignObject')).toHaveCount(0)
+	await figure.locator('g.node').first().click()
+	expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined()
+	expect(await unexpectedViolations(page)).toEqual([])
+})

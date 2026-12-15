@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alternatives, check, composerPackages, npmPackages } from './licenses.mjs';
+import { alternatives, check, composerPackages, npmPackages, withUndeclared } from './licenses.mjs';
 
 const policy = { allowed: ['MIT', 'BSD-3-Clause', 'Apache-2.0'], exceptions: { 'openpgp': 'LGPL-3.0-or-later' } };
 
@@ -49,4 +49,16 @@ test('seules les dépendances livrées sont lues dans package-lock.json', () => 
 	} };
 	const read = (dir) => ({ 'node_modules/vue': { license: 'MIT' } })[dir];
 	assert.deepEqual(npmPackages(lock, read), [{ name: 'vue', version: '3.5.0', license: ['MIT'], source: 'npm' }]);
+});
+
+test('une licence vérifiée hors du manifeste complète seulement un paquet nommé qui n\'en déclare aucune', () => {
+	const undeclared = { undeclared: { khroma: 'MIT' } };
+	const packages = withUndeclared([
+		{ name: 'khroma', version: '2', license: [], source: 'npm' },
+		{ name: 'inconnu', version: '1', license: [], source: 'npm' },
+		{ name: 'autre', version: '1', license: ['GPL-3.0-only'], source: 'npm' },
+	], undeclared);
+	assert.deepEqual(packages.map((p) => p.license), [['MIT'], [], ['GPL-3.0-only']]);
+	assert.deepEqual(check(packages, policy).refused.map((p) => p.name), ['inconnu', 'autre']);
+	assert.deepEqual(withUndeclared([{ name: 'khroma', version: '2', license: ['ISC'], source: 'npm' }], undeclared)[0].license, ['ISC']);
 });

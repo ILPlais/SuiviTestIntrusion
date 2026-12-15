@@ -14,6 +14,8 @@ use App\Http\Controllers\Api\V1\DocumentShareController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InstanceController;
 use App\Http\Controllers\Api\V1\InvitationController;
+use App\Http\Controllers\Api\V1\NetworkDiagramController;
+use App\Http\Controllers\Api\V1\ObjectiveController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PenetrationTestController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -23,6 +25,7 @@ use App\Http\Controllers\Api\V1\RemediationController;
 use App\Http\Controllers\Api\V1\ScopeObjectController;
 use App\Http\Controllers\Api\V1\TenantController;
 use App\Http\Controllers\Api\V1\TestMemberController;
+use App\Http\Controllers\Api\V1\TestMethodologyController;
 use App\Http\Controllers\Api\V1\TestQuestionnaireController;
 use App\Http\Controllers\Api\V1\TestRiskController;
 use App\Http\Controllers\Api\V1\TwoFactorController;
@@ -132,6 +135,17 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::put('tests/{test}/questionnaire', [TestQuestionnaireController::class, 'save'])->name('tests.questionnaire.save');
 		// Périmètre réseau (engagement-4) : liste et création par le test, le reste par l'objet.
 		Route::apiResource('tests.scope-objects', ScopeObjectController::class)->shallow();
+		// Diagramme du réseau (engagement-6) : source Mermaid, rendue dans le navigateur seulement.
+		Route::get('tests/{test}/network-diagram', [NetworkDiagramController::class, 'show'])->name('tests.network-diagram.show');
+		Route::put('tests/{test}/network-diagram', [NetworkDiagramController::class, 'update'])->name('tests.network-diagram.update');
+		// Objectifs (engagement-6) : même découpage que le périmètre.
+		Route::apiResource('tests.objectives', ObjectiveController::class)->shallow();
+		// Méthodologies (engagement-6, 11.13) : catalogue, puis celles déclarées par le test.
+		Route::get('methodologies', [TestMethodologyController::class, 'catalog'])->name('methodologies.index');
+		Route::get('tests/{test}/methodologies', [TestMethodologyController::class, 'index'])->name('tests.methodologies.index');
+		Route::post('tests/{test}/methodologies', [TestMethodologyController::class, 'store'])->name('tests.methodologies.store');
+		Route::patch('test-methodologies/{testMethodology}', [TestMethodologyController::class, 'update'])->name('test-methodologies.update');
+		Route::delete('test-methodologies/{testMethodology}', [TestMethodologyController::class, 'destroy'])->name('test-methodologies.destroy');
 		// Fiches de vulnérabilité (vulnerabilites-3) : même découpage que le périmètre.
 		Route::apiResource('tests.vulnerabilities', VulnerabilityController::class)->shallow();
 		// Fiche de remédiation (vulnerabilites-5), créée avec la vulnérabilité : modification seule.

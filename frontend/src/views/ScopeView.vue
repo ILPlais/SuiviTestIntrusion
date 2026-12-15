@@ -10,6 +10,11 @@
 
 	Aucun secret n'est saisi ici : celui d'un compte sera chiffré dans le
 	navigateur avec la GED (ged-chiffree, 13.01).
+
+	Onglets (engagement-6) : « Réseau » (les objets ci-dessus) et
+	« Diagramme » (source Mermaid, générée depuis les machines déclarées).
+	Le diagramme, et Mermaid avec lui, ne se charge qu'à l'ouverture de son
+	onglet.
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
@@ -19,6 +24,7 @@ import type { PenetrationTest } from '../api/penetrationTests'
 import { groupScope, SERVICE_PROTOCOLS, type ScopeObject, type ServiceProtocol } from '../api/scope'
 import ActionIcon from '../components/ActionIcon.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
+import NetworkDiagram from '../components/NetworkDiagram.vue'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -43,6 +49,26 @@ function emptyCommon(): CommonFields {
 	return { included: true, comment: '', constraints: '' }
 }
 
+/** Onglets de l'écran ; Applications et Cloud viendront avec engagement-7. */
+const TABS = ['network', 'diagram'] as const
+
+const tab = ref<typeof TABS[number]>('network')
+/**
+ * Onglets déjà ouverts : leur panneau, monté à la première ouverture (Mermaid
+ * et les données ne sont chargés qu'à la demande), reste ensuite monté, si
+ * bien qu'une saisie non enregistrée survit au passage par un autre onglet.
+ */
+const opened = ref(new Set<typeof TABS[number]>([tab.value]))
+
+/**
+ * Affiche un onglet et le retient comme ouvert.
+ *
+ * @param name Onglet choisi.
+ */
+function selectTab(name: typeof TABS[number]): void {
+	tab.value = name
+	opened.value.add(name)
+}
 const test = ref<PenetrationTest | null>(null)
 const objects = ref<ScopeObject[]>([])
 const loading = ref(false)
@@ -326,459 +352,496 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 	/>
 	<template v-if="test">
 		<div
-			v-if="canManage"
-			class="toolbar"
+			class="tabs"
+			role="tablist"
+			:aria-label="t('scope.tabsLabel')"
 		>
 			<button
+				v-for="name in TABS"
+				:id="`perimetre-onglet-${name}`"
+				:key="name"
 				type="button"
-				:aria-expanded="adding === 'host'"
-				@click="adding = adding === 'host' ? null : 'host'"
+				role="tab"
+				:aria-selected="tab === name"
+				:aria-controls="`perimetre-panneau-${name}`"
+				@click="selectTab(name)"
 			>
-				<ActionIcon name="create" />{{ t('scope.addHost') }}
-			</button>
-			<button
-				v-if="grouped.hosts.length > 0"
-				type="button"
-				:aria-expanded="adding === 'service'"
-				@click="adding = adding === 'service' ? null : 'service'"
-			>
-				<ActionIcon name="create" />{{ t('scope.addService') }}
-			</button>
-			<button
-				type="button"
-				:aria-expanded="adding === 'account'"
-				@click="adding = adding === 'account' ? null : 'account'"
-			>
-				<ActionIcon name="create" />{{ t('scope.addAccount') }}
+				{{ name === 'network' ? t('scope.tabs.network', { count: objects.length }) : t('scope.tabs.diagram') }}
 			</button>
 		</div>
-		<p class="note">
-			{{ t('scope.noSecret') }}
-		</p>
-
-		<h3>{{ t('scope.hosts') }}</h3>
-		<p v-if="grouped.hosts.length === 0">
-			{{ t('scope.empty') }}
-		</p>
-		<table v-else>
-			<caption>{{ t('scope.hostsCaption') }}</caption>
-			<thead>
-				<tr>
-					<th scope="col">
-						{{ t('scope.host') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.addressColumn') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.services') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.inclusion') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.constraints') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.comment') }}
-					</th>
-					<th
-						v-if="canManage"
-						scope="col"
-					>
-						{{ t('scope.actions') }}
-					</th>
-				</tr>
-			</thead>
-			<tbody>
-				<tr
-					v-for="entry in grouped.hosts"
-					:key="entry.host.id"
-					:class="{ excluded: !entry.host.included }"
-				>
-					<th scope="row">
-						{{ entry.host.label }}
-					</th>
-					<td>
-						{{ entry.host.host?.address }}<template v-if="entry.host.host?.operating_system">
-							<br><small>{{ entry.host.host.operating_system }}</small>
-						</template>
-					</td>
-					<td>
-						<span v-if="entry.services.length === 0">{{ t('scope.noService') }}</span>
-						<ul v-else>
-							<li
-								v-for="service in entry.services"
-								:key="service.id"
-							>
-								{{ service.label }}<template v-if="service.service?.version">
-									({{ service.service.version }})
-								</template>
-								<template v-if="!service.included">
-									— {{ t('scope.excluded') }}
-								</template>
-								<template v-if="canManage">
-									<button
-										type="button"
-										:disabled="busy"
-										:aria-label="t('scope.editObject', { label: service.label })"
-										@click="edit(service)"
-									>
-										<ActionIcon name="edit" />
-									</button>
-									<button
-										type="button"
-										:disabled="busy"
-										:aria-label="t('scope.deleteObject', { label: service.label })"
-										@click="remove(service)"
-									>
-										<ActionIcon name="delete" />
-									</button>
-								</template>
-							</li>
-						</ul>
-					</td>
-					<td>
-						<span
-							class="tag"
-							:class="entry.host.included ? 'tag-green' : 'tag-red'"
-						>{{ entry.host.included ? t('scope.included') : t('scope.excluded') }}</span>
-					</td>
-					<td>{{ entry.host.constraints ?? '' }}</td>
-					<td>{{ entry.host.comment ?? '' }}</td>
-					<td
-						v-if="canManage"
-						class="row-actions"
-					>
-						<button
-							type="button"
-							:disabled="busy"
-							@click="toggle(entry.host)"
-						>
-							<span aria-hidden="true">{{ entry.host.included ? t('scope.excludeShort') : t('scope.includeShort') }}</span>
-							<span class="visually-hidden">{{ entry.host.included ? t('scope.exclude', { label: entry.host.label }) : t('scope.include', { label: entry.host.label }) }}</span>
-						</button>
-						<button
-							type="button"
-							:disabled="busy"
-							@click="edit(entry.host)"
-						>
-							<ActionIcon name="edit" /><span class="visually-hidden">{{ t('scope.editObject', { label: entry.host.label }) }}</span>
-						</button>
-						<button
-							type="button"
-							:disabled="busy"
-							@click="remove(entry.host)"
-						>
-							<ActionIcon name="delete" /><span class="visually-hidden">{{ t('scope.deleteObject', { label: entry.host.label }) }}</span>
-						</button>
-					</td>
-				</tr>
-			</tbody>
-		</table>
-
-		<h3>{{ t('scope.accounts') }}</h3>
-		<p v-if="grouped.accounts.length === 0">
-			{{ t('scope.empty') }}
-		</p>
-		<table v-else>
-			<caption>{{ t('scope.accountsCaption') }}</caption>
-			<thead>
-				<tr>
-					<th scope="col">
-						{{ t('scope.username') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.roleDescription') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.host') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.inclusion') }}
-					</th>
-					<th scope="col">
-						{{ t('scope.comment') }}
-					</th>
-					<th
-						v-if="canManage"
-						scope="col"
-					>
-						{{ t('scope.actions') }}
-					</th>
-				</tr>
-			</thead>
-			<tbody>
-				<tr
-					v-for="entry in grouped.accounts"
-					:key="entry.account.id"
-					:class="{ excluded: !entry.account.included }"
-				>
-					<th scope="row">
-						{{ entry.account.label }}
-					</th>
-					<td>{{ entry.account.account?.role_description ?? '' }}</td>
-					<td>{{ entry.hostLabel ?? t('scope.noHost') }}</td>
-					<td>
-						<span
-							class="tag"
-							:class="entry.account.included ? 'tag-green' : 'tag-red'"
-						>{{ entry.account.included ? t('scope.included') : t('scope.excluded') }}</span>
-					</td>
-					<td>{{ entry.account.comment ?? '' }}</td>
-					<td
-						v-if="canManage"
-						class="row-actions"
-					>
-						<button
-							type="button"
-							:disabled="busy"
-							@click="edit(entry.account)"
-						>
-							<ActionIcon name="edit" /><span class="visually-hidden">{{ t('scope.editObject', { label: entry.account.label }) }}</span>
-						</button>
-						<button
-							type="button"
-							:disabled="busy"
-							@click="remove(entry.account)"
-						>
-							<ActionIcon name="delete" /><span class="visually-hidden">{{ t('scope.deleteObject', { label: entry.account.label }) }}</span>
-						</button>
-					</td>
-				</tr>
-			</tbody>
-		</table>
-
-		<form
-			v-if="editing"
-			@submit.prevent="saveEdit"
+		<div
+			v-if="opened.has('diagram')"
+			v-show="tab === 'diagram'"
+			id="perimetre-panneau-diagram"
+			role="tabpanel"
+			aria-labelledby="perimetre-onglet-diagram"
 		>
-			<fieldset class="panel">
-				<legend>{{ t('scope.editing', { label: editing.label }) }}</legend>
-				<label for="perimetre-modif-libelle">{{ t('scope.label') }}</label>
-				<input
-					id="perimetre-modif-libelle"
-					v-model="editForm.label"
-					maxlength="255"
+			<NetworkDiagram
+				:test-id="id"
+				:objects="objects"
+			/>
+		</div>
+		<div
+			v-show="tab === 'network'"
+			id="perimetre-panneau-network"
+			role="tabpanel"
+			aria-labelledby="perimetre-onglet-network"
+		>
+			<div
+				v-if="canManage"
+				class="toolbar"
+			>
+				<button
+					type="button"
+					:aria-expanded="adding === 'host'"
+					@click="adding = adding === 'host' ? null : 'host'"
 				>
-				<template
-					v-for="field in editedDetailFields"
-					:key="field"
+					<ActionIcon name="create" />{{ t('scope.addHost') }}
+				</button>
+				<button
+					v-if="grouped.hosts.length > 0"
+					type="button"
+					:aria-expanded="adding === 'service'"
+					@click="adding = adding === 'service' ? null : 'service'"
 				>
-					<label :for="`perimetre-modif-${field}`">{{ t(DETAIL_LABELS[field] ?? field) }}</label>
-					<input
-						:id="`perimetre-modif-${field}`"
-						v-model="editForm[field]"
-						:type="field === 'port' ? 'number' : 'text'"
-					>
-				</template>
-				<label for="perimetre-modif-contraintes">{{ t('scope.constraints') }}</label>
-				<textarea
-					id="perimetre-modif-contraintes"
-					v-model="editForm.constraints"
-					maxlength="2000"
-				/>
-				<label for="perimetre-modif-commentaire">{{ t('scope.comment') }}</label>
-				<textarea
-					id="perimetre-modif-commentaire"
-					v-model="editForm.comment"
-					maxlength="2000"
-				/>
-				<label>
-					<input
-						v-model="editIncluded"
-						type="checkbox"
-					> {{ t('scope.includedField') }}
-				</label>
-				<p>
-					<button
-						type="submit"
-						:disabled="busy"
-					>
-						<ActionIcon
-							name="save"
-							:busy="busy"
-						/>{{ t('common.save') }}
-					</button>
-					<button
-						type="button"
-						@click="editing = null"
-					>
-						<ActionIcon name="cancel" />{{ t('common.cancel') }}
-					</button>
-				</p>
-			</fieldset>
-		</form>
+					<ActionIcon name="create" />{{ t('scope.addService') }}
+				</button>
+				<button
+					type="button"
+					:aria-expanded="adding === 'account'"
+					@click="adding = adding === 'account' ? null : 'account'"
+				>
+					<ActionIcon name="create" />{{ t('scope.addAccount') }}
+				</button>
+			</div>
+			<p class="note">
+				{{ t('scope.noSecret') }}
+			</p>
 
-		<template v-if="canManage && !editing">
+			<h3>{{ t('scope.hosts') }}</h3>
+			<p v-if="grouped.hosts.length === 0">
+				{{ t('scope.empty') }}
+			</p>
+			<table v-else>
+				<caption>{{ t('scope.hostsCaption') }}</caption>
+				<thead>
+					<tr>
+						<th scope="col">
+							{{ t('scope.host') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.addressColumn') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.services') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.inclusion') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.constraints') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.comment') }}
+						</th>
+						<th
+							v-if="canManage"
+							scope="col"
+						>
+							{{ t('scope.actions') }}
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr
+						v-for="entry in grouped.hosts"
+						:key="entry.host.id"
+						:class="{ excluded: !entry.host.included }"
+					>
+						<th scope="row">
+							{{ entry.host.label }}
+						</th>
+						<td>
+							{{ entry.host.host?.address }}<template v-if="entry.host.host?.operating_system">
+								<br><small>{{ entry.host.host.operating_system }}</small>
+							</template>
+						</td>
+						<td>
+							<span v-if="entry.services.length === 0">{{ t('scope.noService') }}</span>
+							<ul v-else>
+								<li
+									v-for="service in entry.services"
+									:key="service.id"
+								>
+									{{ service.label }}<template v-if="service.service?.version">
+										({{ service.service.version }})
+									</template>
+									<template v-if="!service.included">
+										— {{ t('scope.excluded') }}
+									</template>
+									<template v-if="canManage">
+										<button
+											type="button"
+											:disabled="busy"
+											:aria-label="t('scope.editObject', { label: service.label })"
+											@click="edit(service)"
+										>
+											<ActionIcon name="edit" />
+										</button>
+										<button
+											type="button"
+											:disabled="busy"
+											:aria-label="t('scope.deleteObject', { label: service.label })"
+											@click="remove(service)"
+										>
+											<ActionIcon name="delete" />
+										</button>
+									</template>
+								</li>
+							</ul>
+						</td>
+						<td>
+							<span
+								class="tag"
+								:class="entry.host.included ? 'tag-green' : 'tag-red'"
+							>{{ entry.host.included ? t('scope.included') : t('scope.excluded') }}</span>
+						</td>
+						<td>{{ entry.host.constraints ?? '' }}</td>
+						<td>{{ entry.host.comment ?? '' }}</td>
+						<td
+							v-if="canManage"
+							class="row-actions"
+						>
+							<button
+								type="button"
+								:disabled="busy"
+								@click="toggle(entry.host)"
+							>
+								<span aria-hidden="true">{{ entry.host.included ? t('scope.excludeShort') : t('scope.includeShort') }}</span>
+								<span class="visually-hidden">{{ entry.host.included ? t('scope.exclude', { label: entry.host.label }) : t('scope.include', { label: entry.host.label }) }}</span>
+							</button>
+							<button
+								type="button"
+								:disabled="busy"
+								@click="edit(entry.host)"
+							>
+								<ActionIcon name="edit" /><span class="visually-hidden">{{ t('scope.editObject', { label: entry.host.label }) }}</span>
+							</button>
+							<button
+								type="button"
+								:disabled="busy"
+								@click="remove(entry.host)"
+							>
+								<ActionIcon name="delete" /><span class="visually-hidden">{{ t('scope.deleteObject', { label: entry.host.label }) }}</span>
+							</button>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+
+			<h3>{{ t('scope.accounts') }}</h3>
+			<p v-if="grouped.accounts.length === 0">
+				{{ t('scope.empty') }}
+			</p>
+			<table v-else>
+				<caption>{{ t('scope.accountsCaption') }}</caption>
+				<thead>
+					<tr>
+						<th scope="col">
+							{{ t('scope.username') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.roleDescription') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.host') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.inclusion') }}
+						</th>
+						<th scope="col">
+							{{ t('scope.comment') }}
+						</th>
+						<th
+							v-if="canManage"
+							scope="col"
+						>
+							{{ t('scope.actions') }}
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr
+						v-for="entry in grouped.accounts"
+						:key="entry.account.id"
+						:class="{ excluded: !entry.account.included }"
+					>
+						<th scope="row">
+							{{ entry.account.label }}
+						</th>
+						<td>{{ entry.account.account?.role_description ?? '' }}</td>
+						<td>{{ entry.hostLabel ?? t('scope.noHost') }}</td>
+						<td>
+							<span
+								class="tag"
+								:class="entry.account.included ? 'tag-green' : 'tag-red'"
+							>{{ entry.account.included ? t('scope.included') : t('scope.excluded') }}</span>
+						</td>
+						<td>{{ entry.account.comment ?? '' }}</td>
+						<td
+							v-if="canManage"
+							class="row-actions"
+						>
+							<button
+								type="button"
+								:disabled="busy"
+								@click="edit(entry.account)"
+							>
+								<ActionIcon name="edit" /><span class="visually-hidden">{{ t('scope.editObject', { label: entry.account.label }) }}</span>
+							</button>
+							<button
+								type="button"
+								:disabled="busy"
+								@click="remove(entry.account)"
+							>
+								<ActionIcon name="delete" /><span class="visually-hidden">{{ t('scope.deleteObject', { label: entry.account.label }) }}</span>
+							</button>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+
 			<form
-				v-if="adding === 'host'"
-				@submit.prevent="addHost"
+				v-if="editing"
+				@submit.prevent="saveEdit"
 			>
 				<fieldset class="panel">
-					<legend>{{ t('scope.addHost') }}</legend>
-					<label for="perimetre-adresse">{{ t('scope.address') }}</label>
+					<legend>{{ t('scope.editing', { label: editing.label }) }}</legend>
+					<label for="perimetre-modif-libelle">{{ t('scope.label') }}</label>
 					<input
-						id="perimetre-adresse"
-						v-model="hostForm.address"
-						required
-						maxlength="64"
-					>
-					<label for="perimetre-nom-machine">{{ t('scope.hostname') }}</label>
-					<input
-						id="perimetre-nom-machine"
-						v-model="hostForm.hostname"
+						id="perimetre-modif-libelle"
+						v-model="editForm.label"
 						maxlength="255"
 					>
-					<label for="perimetre-systeme">{{ t('scope.operatingSystem') }}</label>
-					<input
-						id="perimetre-systeme"
-						v-model="hostForm.operating_system"
-						maxlength="255"
+					<template
+						v-for="field in editedDetailFields"
+						:key="field"
 					>
-					<label for="perimetre-machine-contraintes">{{ t('scope.constraints') }}</label>
+						<label :for="`perimetre-modif-${field}`">{{ t(DETAIL_LABELS[field] ?? field) }}</label>
+						<input
+							:id="`perimetre-modif-${field}`"
+							v-model="editForm[field]"
+							:type="field === 'port' ? 'number' : 'text'"
+						>
+					</template>
+					<label for="perimetre-modif-contraintes">{{ t('scope.constraints') }}</label>
 					<textarea
-						id="perimetre-machine-contraintes"
-						v-model="hostForm.constraints"
+						id="perimetre-modif-contraintes"
+						v-model="editForm.constraints"
 						maxlength="2000"
 					/>
-					<label for="perimetre-machine-commentaire">{{ t('scope.comment') }}</label>
+					<label for="perimetre-modif-commentaire">{{ t('scope.comment') }}</label>
 					<textarea
-						id="perimetre-machine-commentaire"
-						v-model="hostForm.comment"
+						id="perimetre-modif-commentaire"
+						v-model="editForm.comment"
 						maxlength="2000"
 					/>
 					<label>
 						<input
-							v-model="hostForm.included"
+							v-model="editIncluded"
 							type="checkbox"
 						> {{ t('scope.includedField') }}
 					</label>
-					<button
-						type="submit"
-						:disabled="busy"
-					>
-						<ActionIcon
-							name="create"
-							:busy="busy"
-						/>{{ t('scope.create') }}
-					</button>
+					<p>
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="save"
+								:busy="busy"
+							/>{{ t('common.save') }}
+						</button>
+						<button
+							type="button"
+							@click="editing = null"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</p>
 				</fieldset>
 			</form>
 
-			<form
-				v-if="adding === 'service' && grouped.hosts.length > 0"
-				@submit.prevent="addService"
-			>
-				<fieldset class="panel">
-					<legend>{{ t('scope.addService') }}</legend>
-					<label for="perimetre-service-machine">{{ t('scope.host') }}</label>
-					<select
-						id="perimetre-service-machine"
-						v-model="serviceForm.parent_id"
-						required
-					>
-						<option
-							v-for="entry in grouped.hosts"
-							:key="entry.host.id"
-							:value="entry.host.id"
+			<template v-if="canManage && !editing">
+				<form
+					v-if="adding === 'host'"
+					@submit.prevent="addHost"
+				>
+					<fieldset class="panel">
+						<legend>{{ t('scope.addHost') }}</legend>
+						<label for="perimetre-adresse">{{ t('scope.address') }}</label>
+						<input
+							id="perimetre-adresse"
+							v-model="hostForm.address"
+							required
+							maxlength="64"
 						>
-							{{ entry.host.label }}
-						</option>
-					</select>
-					<label for="perimetre-protocole">{{ t('scope.protocol') }}</label>
-					<select
-						id="perimetre-protocole"
-						v-model="serviceForm.protocol"
-					>
-						<option
-							v-for="protocol in SERVICE_PROTOCOLS"
-							:key="protocol"
-							:value="protocol"
+						<label for="perimetre-nom-machine">{{ t('scope.hostname') }}</label>
+						<input
+							id="perimetre-nom-machine"
+							v-model="hostForm.hostname"
+							maxlength="255"
 						>
-							{{ t(`scope.protocols.${protocol}`) }}
-						</option>
-					</select>
-					<label for="perimetre-port">{{ t('scope.port') }}</label>
-					<input
-						id="perimetre-port"
-						v-model="serviceForm.port"
-						type="number"
-						min="1"
-						max="65535"
-						required
-					>
-					<label for="perimetre-nom-service">{{ t('scope.serviceName') }}</label>
-					<input
-						id="perimetre-nom-service"
-						v-model="serviceForm.name"
-						maxlength="64"
-					>
-					<label for="perimetre-version">{{ t('scope.version') }}</label>
-					<input
-						id="perimetre-version"
-						v-model="serviceForm.version"
-						maxlength="255"
-					>
-					<button
-						type="submit"
-						:disabled="busy"
-					>
-						<ActionIcon
-							name="create"
-							:busy="busy"
-						/>{{ t('scope.create') }}
-					</button>
-				</fieldset>
-			</form>
+						<label for="perimetre-systeme">{{ t('scope.operatingSystem') }}</label>
+						<input
+							id="perimetre-systeme"
+							v-model="hostForm.operating_system"
+							maxlength="255"
+						>
+						<label for="perimetre-machine-contraintes">{{ t('scope.constraints') }}</label>
+						<textarea
+							id="perimetre-machine-contraintes"
+							v-model="hostForm.constraints"
+							maxlength="2000"
+						/>
+						<label for="perimetre-machine-commentaire">{{ t('scope.comment') }}</label>
+						<textarea
+							id="perimetre-machine-commentaire"
+							v-model="hostForm.comment"
+							maxlength="2000"
+						/>
+						<label>
+							<input
+								v-model="hostForm.included"
+								type="checkbox"
+							> {{ t('scope.includedField') }}
+						</label>
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="create"
+								:busy="busy"
+							/>{{ t('scope.create') }}
+						</button>
+					</fieldset>
+				</form>
 
-			<form
-				v-if="adding === 'account'"
-				@submit.prevent="addAccount"
-			>
-				<fieldset class="panel">
-					<legend>{{ t('scope.addAccount') }}</legend>
-					<label for="perimetre-identifiant">{{ t('scope.username') }}</label>
-					<input
-						id="perimetre-identifiant"
-						v-model="accountForm.username"
-						required
-						maxlength="255"
-						autocomplete="off"
-					>
-					<label for="perimetre-role">{{ t('scope.roleDescription') }}</label>
-					<input
-						id="perimetre-role"
-						v-model="accountForm.role_description"
-						maxlength="255"
-					>
-					<label for="perimetre-compte-machine">{{ t('scope.host') }}</label>
-					<select
-						id="perimetre-compte-machine"
-						v-model="accountForm.parent_id"
-					>
-						<option value="">
-							{{ t('scope.noHost') }}
-						</option>
-						<option
-							v-for="entry in grouped.hosts"
-							:key="entry.host.id"
-							:value="entry.host.id"
+				<form
+					v-if="adding === 'service' && grouped.hosts.length > 0"
+					@submit.prevent="addService"
+				>
+					<fieldset class="panel">
+						<legend>{{ t('scope.addService') }}</legend>
+						<label for="perimetre-service-machine">{{ t('scope.host') }}</label>
+						<select
+							id="perimetre-service-machine"
+							v-model="serviceForm.parent_id"
+							required
 						>
-							{{ entry.host.label }}
-						</option>
-					</select>
-					<button
-						type="submit"
-						:disabled="busy"
-					>
-						<ActionIcon
-							name="create"
-							:busy="busy"
-						/>{{ t('scope.create') }}
-					</button>
-				</fieldset>
-			</form>
-		</template>
+							<option
+								v-for="entry in grouped.hosts"
+								:key="entry.host.id"
+								:value="entry.host.id"
+							>
+								{{ entry.host.label }}
+							</option>
+						</select>
+						<label for="perimetre-protocole">{{ t('scope.protocol') }}</label>
+						<select
+							id="perimetre-protocole"
+							v-model="serviceForm.protocol"
+						>
+							<option
+								v-for="protocol in SERVICE_PROTOCOLS"
+								:key="protocol"
+								:value="protocol"
+							>
+								{{ t(`scope.protocols.${protocol}`) }}
+							</option>
+						</select>
+						<label for="perimetre-port">{{ t('scope.port') }}</label>
+						<input
+							id="perimetre-port"
+							v-model="serviceForm.port"
+							type="number"
+							min="1"
+							max="65535"
+							required
+						>
+						<label for="perimetre-nom-service">{{ t('scope.serviceName') }}</label>
+						<input
+							id="perimetre-nom-service"
+							v-model="serviceForm.name"
+							maxlength="64"
+						>
+						<label for="perimetre-version">{{ t('scope.version') }}</label>
+						<input
+							id="perimetre-version"
+							v-model="serviceForm.version"
+							maxlength="255"
+						>
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="create"
+								:busy="busy"
+							/>{{ t('scope.create') }}
+						</button>
+					</fieldset>
+				</form>
+
+				<form
+					v-if="adding === 'account'"
+					@submit.prevent="addAccount"
+				>
+					<fieldset class="panel">
+						<legend>{{ t('scope.addAccount') }}</legend>
+						<label for="perimetre-identifiant">{{ t('scope.username') }}</label>
+						<input
+							id="perimetre-identifiant"
+							v-model="accountForm.username"
+							required
+							maxlength="255"
+							autocomplete="off"
+						>
+						<label for="perimetre-role">{{ t('scope.roleDescription') }}</label>
+						<input
+							id="perimetre-role"
+							v-model="accountForm.role_description"
+							maxlength="255"
+						>
+						<label for="perimetre-compte-machine">{{ t('scope.host') }}</label>
+						<select
+							id="perimetre-compte-machine"
+							v-model="accountForm.parent_id"
+						>
+							<option value="">
+								{{ t('scope.noHost') }}
+							</option>
+							<option
+								v-for="entry in grouped.hosts"
+								:key="entry.host.id"
+								:value="entry.host.id"
+							>
+								{{ entry.host.label }}
+							</option>
+						</select>
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="create"
+								:busy="busy"
+							/>{{ t('scope.create') }}
+						</button>
+					</fieldset>
+				</form>
+			</template>
+		</div>
 	</template>
 </template>

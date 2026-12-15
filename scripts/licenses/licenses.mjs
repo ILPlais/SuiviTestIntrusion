@@ -48,6 +48,21 @@ export function check(packages, policy) {
 }
 
 /**
+ * Complète la licence d'un paquet qui n'en déclare aucune, quand elle a été
+ * vérifiée dans son fichier de licence (`undeclared` de la politique, 13.07).
+ * Un paquet qui déclare une licence garde la sienne.
+ *
+ * @param {{name: string, version: string, license: string[], source: string}[]} packages
+ * @param {{undeclared?: Record<string, string>}} policy
+ * @returns {{name: string, version: string, license: string[], source: string}[]}
+ */
+export function withUndeclared(packages, policy) {
+	return packages.map((pkg) => (pkg.license.length === 0 && policy.undeclared?.[pkg.name]
+		? { ...pkg, license: [policy.undeclared[pkg.name]] }
+		: pkg));
+}
+
+/**
  * Extrait les dépendances livrées d'un `composer.lock`.
  *
  * @param {{packages: object[]}} lock Contenu JSON du verrou Composer.
@@ -121,7 +136,7 @@ function main() {
 		...composerPackages(readJson(join(root, 'backend', 'composer.lock'))),
 		...npmPackages(readJson(join(frontend, 'package-lock.json')), readManifest),
 	];
-	const { accepted, refused } = check(packages, policy);
+	const { accepted, refused } = check(withUndeclared(packages, policy), policy);
 
 	for (const pkg of refused) {
 		console.error(`Licence refusée : ${pkg.source} ${pkg.name} ${pkg.version} (${pkg.license.join(', ') || 'aucune'})`);

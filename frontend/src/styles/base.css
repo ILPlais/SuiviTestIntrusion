@@ -625,6 +625,30 @@
 		border-color: var(--peach);
 	}
 
+	/* Diagramme Mermaid (engagement-6) : défilement horizontal plutôt que réduction illisible. */
+	.diagram {
+		margin: 0;
+		overflow-x: auto;
+	}
+
+	.diagram svg {
+		display: block;
+		max-inline-size: none;
+		block-size: auto;
+	}
+
+	/* Source d'un diagramme : longues lignes conservées, sans césure. */
+	textarea.diagram-source {
+		white-space: pre;
+		overflow-wrap: normal;
+	}
+
+	/* Description d'un objectif : retours à la ligne de la saisie conservés. */
+	.objective-description {
+		margin: 0;
+		white-space: pre-line;
+	}
+
 	/* Masqué à l'écran, lu par les lecteurs d'écran. */
 	.visually-hidden {
 		position: absolute;

@@ -172,6 +172,7 @@ watch(() => props.id, (id) => {
 							<RouterLink
 								:to="{ name: 'test-scope', params: { id: test.id } }"
 								:class="{ current: section === 'test-scope' }"
+								:aria-current="section === 'test-scope' ? 'page' : undefined"
 							>
 								<NfIcon name="scope" />{{ t('testMenu.scope') }}
 							</RouterLink>
@@ -181,6 +182,15 @@ watch(() => props.id, (id) => {
 							aria-hidden="true"
 						>
 							{{ t('testMenu.test') }}
+						</li>
+						<li>
+							<RouterLink
+								:to="{ name: 'test-progress', params: { id: test.id } }"
+								:class="{ current: section === 'test-progress' }"
+								:aria-current="section === 'test-progress' ? 'page' : undefined"
+							>
+								<NfIcon name="phases" />{{ t('testMenu.progress') }}
+							</RouterLink>
 						</li>
 						<li>
 							<RouterLink

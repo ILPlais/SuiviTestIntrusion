@@ -127,6 +127,7 @@
 		"test": "Tester",
 		"engagement": "Engagement",
 		"scope": "Périmètre",
+		"progress": "Déroulement",
 		"vulnerabilities": "Vulnérabilités",
 		"documents": "Documents",
 		"risk": "Risque : {severity} {score}",
@@ -325,6 +326,11 @@
 		"back": "Retour à la fiche du test",
 		"notFound": "Ce test est introuvable.",
 		"empty": "Aucun objet déclaré dans le périmètre.",
+		"tabsLabel": "Vues du périmètre",
+		"tabs": {
+			"network": "Réseau ({count})",
+			"diagram": "Diagramme"
+		},
 		"noSecret": "Les secrets des comptes (mots de passe, clés) ne sont pas saisis ici : ils seront chiffrés dans le navigateur avec la GED.",
 		"hosts": "Machines",
 		"hostsCaption": "Machines du périmètre et leurs services",
@@ -370,6 +376,52 @@
 		"addressColumn": "Adresse",
 		"excludeShort": "Exclure",
 		"includeShort": "Inclure"
+	},
+	"diagram": {
+		"heading": "Diagramme du réseau",
+		"source": "Source Mermaid",
+		"sourceLabel": "Source du diagramme (Mermaid)",
+		"help": "Décrivez le réseau en Mermaid (flowchart). « Générer depuis le périmètre » part des machines déclarées ; complétez ensuite les liaisons, les zones et les équipements.",
+		"generate": "Générer depuis le périmètre",
+		"preview": "Aperçu",
+		"noHost": "Déclarez d’abord une machine dans l’onglet Réseau.",
+		"confirmGenerate": "Remplacer la source actuelle par celle générée depuis le périmètre ?",
+		"generated": "Source générée depuis le périmètre : vérifiez l’aperçu, puis enregistrez.",
+		"generatedComment": "Généré depuis le périmètre : complétez les liaisons et les zones.",
+		"internet": "Internet",
+		"excluded": "exclu",
+		"unsaved": "Modifications non enregistrées.",
+		"cleared": "Diagramme effacé.",
+		"empty": "Aucun diagramme n’est enregistré pour ce test.",
+		"emptyManage": "Aucun diagramme : générez-le depuis le périmètre ou saisissez sa source.",
+		"invalid": "Le diagramme ne peut pas être affiché : {error}",
+		"rendering": "Rendu du diagramme…"
+	},
+	"progress": {
+		"tabsLabel": "Vues du déroulement",
+		"tabs": {
+			"objectives": "Objectifs"
+		},
+		"tabWithCount": "{label} ({count})"
+	},
+	"objectives": {
+		"intro": "Les objectifs fixent ce que le test doit démontrer ; les tâches s’y rattachent. Un numéro supprimé n’est jamais réattribué.",
+		"empty": "Aucun objectif déclaré.",
+		"caption": "Objectifs du test",
+		"reference": "N°",
+		"objective": "Objectif",
+		"actions": "Actions",
+		"editNamed": "Modifier l’objectif {reference}",
+		"delete": "Supprimer",
+		"deleteNamed": "Supprimer l’objectif {reference}",
+		"confirmDelete": "Supprimer l’objectif {reference} « {title} » ? Son numéro ne sera pas réattribué.",
+		"deleted": "Objectif supprimé.",
+		"created": "Objectif déclaré.",
+		"add": "Déclarer un objectif",
+		"editing": "Modifier l’objectif {reference}",
+		"title": "Titre",
+		"description": "Description (facultative)",
+		"create": "Déclarer"
 	},
 	"vulnerabilities": {
 		"heading": "Vulnérabilités — {test}",
@@ -815,6 +867,54 @@
 			"radio": "Radio : Wi-Fi, Bluetooth, RFID (V2)",
 			"social": "Ingénierie sociale (V2)"
 		}
+	},
+	"engagement": {
+		"tabsLabel": "Volets de l’engagement",
+		"tabs": {
+			"questionnaire": "Questionnaire",
+			"methodologies": "Méthodologies"
+		}
+	},
+	"methodologies": {
+		"heading": "Méthodologies",
+		"intro": "Aucune méthodologie n’est exigée. Les phases internes restent le fil conducteur du test ; mettez-les en correspondance avec la méthodologie suivie.",
+		"empty": "Aucune méthodologie déclarée.",
+		"caption": "Méthodologies déclarées pour le test",
+		"name": "Méthodologie",
+		"version": "Version",
+		"published": "Publication",
+		"maintenance": "Maintenance",
+		"mapping": "Correspondance des phases",
+		"actions": "Actions",
+		"maintenances": {
+			"active": "maintenue",
+			"not_revised": "plus révisée",
+			"unmaintained": "plus maintenue"
+		},
+		"noMaintenance": "sans objet",
+		"warnings": {
+			"unmaintained": "{name} n’est plus maintenue : vérifiez qu’elle reste adaptée, ou complétez-la par une méthodologie active.",
+			"not_revised": "{name} n’est plus révisée depuis sa publication : vérifiez qu’elle reste adaptée au test."
+		},
+		"mappingLine": "{phase} → {step}",
+		"noMapping": "aucune",
+		"editNamed": "Modifier {name}",
+		"remove": "Retirer",
+		"removeNamed": "Retirer {name}",
+		"confirmRemove": "Retirer la méthodologie « {name} » du test ?",
+		"removed": "Méthodologie retirée.",
+		"editing": "Modifier {name}",
+		"otherName": "Nom de la méthodologie",
+		"mappingCaption": "Correspondance des phases internes avec {name}",
+		"internalPhase": "Phase interne",
+		"step": "Étape de la méthodologie",
+		"declare": "Déclarer une méthodologie",
+		"choose": "Méthodologie du catalogue",
+		"chooseNone": "Choisir…",
+		"other": "Autre (libellé libre)",
+		"catalogEntry": "Version {version}, publiée : {published}.",
+		"declareButton": "Déclarer",
+		"declared": "Méthodologie déclarée."
 	},
 	"catalogue": {
 		"heading": "Questionnaire d’engagement de l’organisation",
