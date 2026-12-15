@@ -12,5 +12,6 @@
 | [[deroulement-2]] | Attribution des tâches et verrou optimiste           | 2      | todo        |
 | [[engagement-6]]  | Diagramme réseau Mermaid, objectifs et méthodologies | 3      | in-progress |
 | [[engagement-7]]  | Périmètre applicatif et ressources                   | 5      | todo        |
+| [[socle-10]]      | Mise à jour des dépendances (avis de sécurité)       | 2      | todo        |
 
-## Total Points: 15
+## Total Points: 17
