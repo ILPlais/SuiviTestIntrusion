@@ -7,6 +7,7 @@ use App\Enums\AuditAction;
 use App\Enums\DocumentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
+use App\Models\DocumentAccess;
 use App\Models\DocumentLink;
 use App\Models\KeyringEntry;
 use App\Models\PenetrationTest;
@@ -14,6 +15,7 @@ use App\Models\Phase;
 use App\Models\TestMember;
 use App\Models\User;
 use App\Models\Vulnerability;
+use App\Policies\DocumentPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -62,6 +64,11 @@ class DocumentController extends Controller
 		$documents = Document::query()
 			->where('test_id', $test->id)
 			->where('status', DocumentStatus::Ready)
+			// Hors de l'équipe et de la direction du test : documents ouverts par une ACL seulement.
+			->when(! DocumentPolicy::seesWholeTest($user, $test), fn ($query) => $query->whereIn(
+				'id',
+				DocumentAccess::query()->where('user_id', $user->id)->select('document_id'),
+			))
 			->with(['links', 'owner'])
 			->withExists(['keyring as has_key' => fn ($query) => $query->where('user_id', $user->id)])
 			->orderByDesc('created_at')

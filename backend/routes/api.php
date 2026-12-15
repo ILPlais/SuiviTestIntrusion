@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CompanyProfileController;
 use App\Http\Controllers\Api\V1\CspReportController;
 use App\Http\Controllers\Api\V1\DocumentController;
+use App\Http\Controllers\Api\V1\DocumentShareController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InstanceController;
 use App\Http\Controllers\Api\V1\InvitationController;
@@ -86,6 +87,11 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		// Lecture (ged-chiffree-4) : fiche et entrée de trousseau, puis blob chiffré.
 		Route::get('documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
 		Route::get('documents/{document}/blob', [DocumentController::class, 'blob'])->middleware('concurrent:export')->name('documents.blob');
+		// Partage de CEK piloté par ACL (ged-chiffree-5).
+		Route::get('documents/{document}/access', [DocumentShareController::class, 'access'])->name('documents.access.index');
+		Route::post('documents/{document}/access', [DocumentShareController::class, 'grant'])->name('documents.access.store');
+		Route::get('tests/{test}/share-requests', [DocumentShareController::class, 'pending'])->name('tests.share-requests.index');
+		Route::post('share-requests/{shareRequest}/complete', [DocumentShareController::class, 'complete'])->name('share-requests.complete');
 		// Périmètre réseau (engagement-4) : liste et création par le test, le reste par l'objet.
 		Route::apiResource('tests.scope-objects', ScopeObjectController::class)->shallow();
 		// Fiches de vulnérabilité (vulnerabilites-3) : même découpage que le périmètre.

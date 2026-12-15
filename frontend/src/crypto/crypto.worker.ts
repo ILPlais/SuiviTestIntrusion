@@ -26,7 +26,7 @@ import noSimdUrl from 'argon2id/dist/no-simd.wasm?url'
 import type { PrivateKey } from 'openpgp'
 import { deriveAuth, type Argon2idFunction } from './authValue'
 import { generateRecoveryKey } from './recoveryKey'
-import { decryptEvidence, encryptEvidence, EvidenceError } from './evidence'
+import { decryptEvidence, encryptEvidence, EvidenceError, shareEvidenceKeys } from './evidence'
 import { createVault, recoverVault, rotatePassword, unlockWithPassword, VaultError } from './vault'
 import type { CryptoErrorReason, CryptoOperations, PartMessage } from './protocol'
 
@@ -147,6 +147,14 @@ const operations: { [Op in keyof CryptoOperations]: (input: CryptoOperations[Op]
 		const chunks = await decryptEvidence(response.body, expected, unlocked)
 
 		return { file: new Blob(chunks as BlobPart[], { type }) }
+	},
+
+	shareKeys: async ({ documents, beneficiary }) => {
+		if (unlocked === null) {
+			throw new Locked()
+		}
+
+		return { entries: await shareEvidenceKeys(documents, beneficiary, unlocked) }
 	},
 }
 
