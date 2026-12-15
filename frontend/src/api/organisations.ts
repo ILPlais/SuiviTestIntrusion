@@ -12,6 +12,8 @@ export interface Organisation {
 	legal_name: string | null
 	/** Présentation en Markdown. */
 	presentation: string | null
+	/** Exécutables et charges acceptés dans la GED (13.08), refusés par défaut. */
+	allow_executables: boolean
 	/** Rôle de l'utilisateur ; null pour un administrateur non rattaché. */
 	role: OrganisationRole | null
 }

@@ -49,13 +49,15 @@ describe('uploadEvidence', () => {
 		const progress: number[] = []
 		const file = new File([new Uint8Array(12)], 'preuve.png', { type: 'image/png' })
 
-		const document = await uploadEvidence('TEST', file, [{ type: 'test', id: 'TEST' }], (sent) => progress.push(sent))
+		const document = await uploadEvidence('TEST', file, [{ type: 'test', id: 'TEST' }], { type: 'image/png', executable: false }, false, (sent) => progress.push(sent))
 
 		expect(document.status).toBe('ready')
 		expect(client.postJson).toHaveBeenNthCalledWith(1, '/tests/TEST/documents', {
 			name: 'preuve.png',
 			mime: 'image/png',
 			plain_size: 12,
+			executable: false,
+			confirm_malicious: false,
 			schema_crypto: 'openpgp-v6/seipd2-aes256-gcm',
 			links: [{ type: 'test', id: 'TEST' }],
 		})
@@ -75,14 +77,14 @@ describe('uploadEvidence', () => {
 			await uploadPart(new Uint8Array(1), 0)
 		})
 
-		await expect(uploadEvidence('TEST', new File(['x'], 'x.txt'), [{ type: 'test', id: 'TEST' }])).rejects.toThrow('réseau')
+		await expect(uploadEvidence('TEST', new File(['x'], 'x.txt'), [{ type: 'test', id: 'TEST' }], { type: 'text/plain', executable: false }, false)).rejects.toThrow('réseau')
 		expect(client.deleteJson).toHaveBeenCalledWith('/documents/DOC/upload')
 	})
 
 	it('refuse sans membre doté d’une clé, avant toute ouverture', async () => {
 		members.fetchMembers.mockResolvedValue([TEAM[1]])
 
-		await expect(uploadEvidence('TEST', new File(['x'], 'x.txt'), [])).rejects.toBeInstanceOf(NoTeamKeyError)
+		await expect(uploadEvidence('TEST', new File(['x'], 'x.txt'), [], { type: 'text/plain', executable: false }, false)).rejects.toBeInstanceOf(NoTeamKeyError)
 		expect(client.postJson).not.toHaveBeenCalled()
 	})
 })
