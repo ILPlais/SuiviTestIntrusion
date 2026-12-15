@@ -52,6 +52,9 @@ class DocumentUploadTest extends TestCase
 
 		$this->sendPart($id, 0, substr($blob, 0, 2000))->assertOk()->assertJsonPath('data.received_size', 2000);
 		$this->sendPart($id, 1, substr($blob, 2000))->assertOk()->assertJsonPath('data.parts_received', 2);
+		// Les parties s'assemblent sur le disque local, pas encore sur « ged » (ged-chiffree-10).
+		$this->assertSame([], Storage::disk('ged')->allFiles());
+		$this->assertCount(1, Storage::disk('ged_staging')->allFiles());
 		$this->postJson("/api/v1/documents/{$id}/complete", $this->completion($blob))->assertOk()->assertJsonPath('data.status', 'ready');
 
 		$document = Document::query()->findOrFail($id);
@@ -61,6 +64,8 @@ class DocumentUploadTest extends TestCase
 		$expected = sprintf('%s/%s/%s/%s.bin', strtolower($this->client->id), strtolower($this->test->id), now()->format('Y/m'), strtolower($id));
 		$this->assertSame($expected, $document->storage_path);
 		$this->assertSame($blob, Storage::disk('ged')->get($document->storage_path));
+		// Vérifié puis écrit sur « ged » : la copie d'assemblage est effacée.
+		$this->assertSame([], Storage::disk('ged_staging')->allFiles());
 
 		$this->getJson("/api/v1/tests/{$this->test->id}/documents")
 			->assertOk()
@@ -94,6 +99,7 @@ class DocumentUploadTest extends TestCase
 
 		$this->assertNull(Document::query()->find($id));
 		$this->assertSame([], Storage::disk('ged')->allFiles());
+		$this->assertSame([], Storage::disk('ged_staging')->allFiles());
 	}
 
 	/**
@@ -221,6 +227,7 @@ class DocumentUploadTest extends TestCase
 		$this->assertNull(Document::query()->find($stale));
 		$this->assertNotNull(Document::query()->find($recent));
 		$this->assertSame([], Storage::disk('ged')->allFiles());
+		$this->assertSame([], Storage::disk('ged_staging')->allFiles());
 	}
 
 	/**

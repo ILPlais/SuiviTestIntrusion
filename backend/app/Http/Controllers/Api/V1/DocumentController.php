@@ -24,7 +24,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Dépôt de preuves chiffrées dans la GED (ged-chiffree-3, 11.11, 13.01, 13.05).
@@ -42,7 +43,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  *
  * Le trousseau doit couvrir exactement l'équipe du test (membres dotés d'une
  * clé) : le client final n'en fait jamais partie (13.05). Le serveur ne lit
- * jamais le clair ; il copie des octets opaques sur le disque « ged ».
+ * jamais le clair ; il assemble des octets opaques sur un disque local, puis,
+ * vérifiés, les écrit en flux sur le disque « ged », local ou S3 (ged-chiffree-10).
  * L'ouverture et la finalisation relèvent de la classe Écriture lourde ; les
  * parties, rattachées à une session ouverte, ne passent qu'une à la fois.
  */
@@ -103,17 +105,40 @@ class DocumentController extends Controller
 	 * pièce jointe, sans le nom d'origine). Le navigateur vérifie son hash avant
 	 * d'en livrer le clair.
 	 *
+	 * Le blob est lu en flux sur le disque « ged », local ou S3 (ged-chiffree-10) :
+	 * le serveur ne le charge jamais en mémoire.
+	 *
 	 * @param Document $document Document résolu à travers le filtre (404 sinon).
-	 * @return BinaryFileResponse
+	 * @return StreamedResponse
 	 */
-	public function blob(Document $document): BinaryFileResponse
+	public function blob(Document $document): StreamedResponse
 	{
 		Gate::authorize('view', $document);
+		abort_if($document->status !== DocumentStatus::Ready, 404);
 
-		return new BinaryFileResponse(Document::disk()->path($document->storage_path), 200, [
+		return new StreamedResponse(function () use ($document): void {
+			$source = Document::disk()->readStream($document->storage_path);
+			if (! is_resource($source)) {
+				return;
+			}
+			$target = fopen('php://output', 'wb');
+			try {
+				if ($target !== false) {
+					stream_copy_to_stream($source, $target);
+				}
+			} finally {
+				fclose($source);
+				if ($target !== false) {
+					fclose($target);
+				}
+			}
+		}, 200, [
 			'Content-Type' => 'application/octet-stream',
+			'Content-Length' => (string) $document->cipher_size,
+			// Nom neutre (13.04) : identifiant seul, jamais le nom d'origine.
+			'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, strtolower($document->id).'.bin'),
 			'Cache-Control' => 'private, no-store',
-		], false, 'attachment');
+		]);
 	}
 
 	/**
@@ -231,15 +256,19 @@ class DocumentController extends Controller
 			$this->checkKeyring($test, $valid['keyring']);
 		}
 
-		$disk = Document::disk();
+		// Vérification sur le disque local d'assemblage, puis écriture en flux du
+		// blob sur le disque « ged », local ou S3 (ged-chiffree-10).
+		$staging = Document::stagingDisk();
 		$intact = $document->received_size === (int) $valid['cipher_size']
-			&& $disk->exists($document->storage_path)
-			&& hash_equals($valid['cipher_hash'], (string) hash_file('sha256', $disk->path($document->storage_path)));
+			&& $staging->exists($document->storage_path)
+			&& $staging->size($document->storage_path) === (int) $valid['cipher_size']
+			&& hash_equals($valid['cipher_hash'], (string) hash_file('sha256', $staging->path($document->storage_path)));
 		if (! $intact) {
 			$document->deleteBlob();
 			$document->delete();
 			throw ValidationException::withMessages(['cipher_hash' => [__('validation.custom.cipher_hash.mismatch')]]);
 		}
+		$this->publish($document->storage_path);
 
 		$user = $this->user($request);
 		if ($original instanceof Document) {
@@ -404,16 +433,44 @@ class DocumentController extends Controller
 	}
 
 	/**
-	 * Ajoute une partie à la fin du blob (la première crée le fichier).
+	 * Écrit en flux le blob vérifié sur le disque « ged », puis efface la copie
+	 * d'assemblage. Le disque « ged » lève une exception en cas d'échec
+	 * (`throw`) : le document reste alors en cours de dépôt, purgé plus tard.
 	 *
-	 * @param string $path Chemin du blob sur le disque « ged ».
+	 * @param string $path Chemin du blob, identique sur les deux disques.
+	 * @return void
+	 */
+	private function publish(string $path): void
+	{
+		$staging = Document::stagingDisk();
+		$source = $staging->readStream($path);
+		if (! is_resource($source)) {
+			abort(500);
+		}
+		try {
+			Document::disk()->writeStream($path, $source);
+		} finally {
+			// Le SDK S3 peut fermer lui-même le flux après l'envoi.
+			// @phpstan-ignore function.alreadyNarrowedType
+			if (is_resource($source)) {
+				fclose($source);
+			}
+		}
+		$staging->delete($path);
+	}
+
+	/**
+	 * Ajoute une partie à la fin du blob en cours d'assemblage, sur le disque
+	 * local (la première crée le fichier).
+	 *
+	 * @param string $path Chemin du blob sur le disque d'assemblage.
 	 * @param UploadedFile $part Partie reçue.
 	 * @param bool $first Vrai pour la première partie.
 	 * @return void
 	 */
 	private function append(string $path, UploadedFile $part, bool $first): void
 	{
-		$disk = Document::disk();
+		$disk = Document::stagingDisk();
 		$disk->makeDirectory(dirname($path));
 		$target = fopen($disk->path($path), $first ? 'wb' : 'ab');
 		$source = fopen((string) $part->getRealPath(), 'rb');

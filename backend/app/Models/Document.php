@@ -71,6 +71,17 @@ class Document extends Model
 	}
 
 	/**
+	 * Disque local où s'assemblent les parties d'un dépôt en cours, avant la
+	 * vérification et l'écriture du blob sur le disque « ged » (ged-chiffree-10).
+	 *
+	 * @return \Illuminate\Contracts\Filesystem\Filesystem
+	 */
+	public static function stagingDisk(): \Illuminate\Contracts\Filesystem\Filesystem
+	{
+		return Storage::disk('ged_staging');
+	}
+
+	/**
 	 * Purge les sessions de téléversement abandonnées depuis plus de
 	 * suivi.ged.pending_hours, blob partiel compris ; toutes organisations.
 	 *
@@ -94,12 +105,14 @@ class Document extends Model
 	}
 
 	/**
-	 * Efface le blob du disque, s'il existe.
+	 * Efface le blob du disque, s'il existe, ainsi que le blob partiel d'un
+	 * dépôt en cours.
 	 *
 	 * @return void
 	 */
 	public function deleteBlob(): void
 	{
+		self::stagingDisk()->delete($this->storage_path);
 		self::disk()->delete($this->storage_path);
 	}
 
