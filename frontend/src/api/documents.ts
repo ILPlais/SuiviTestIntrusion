@@ -18,11 +18,16 @@
  * retirés ; forte (par défaut), le navigateur du révocateur déchiffre le
  * document, le rechiffre avec une nouvelle CEK pour les détenteurs restants et
  * le redépose par une session de remplacement.
+ *
+ * Contrôle des fichiers (ged-chiffree-7, 13.08) : la liste porte la politique de
+ * dépôt ; le navigateur envoie le type réel reconnu et l'indicateur
+ * d'exécutable, et signale ses refus au serveur, qui les audite.
  */
 import { decryptEvidenceFile, encryptEvidenceFile, shareEvidenceKeysWith } from '../crypto'
 import { SCHEMA_CRYPTO } from '../crypto/protocol'
 import { API_BASE, deleteJson, getJson, postForm, postJson } from './client'
 import { fetchMembers } from './testMembers'
+import type { FileCheck, RejectionReason, UploadPolicy } from '../utils/fileCheck'
 
 /** Types d'objets auxquels une preuve se rattache en V1. */
 export type DocumentLinkType = 'test' | 'phase' | 'vulnerability'
@@ -49,6 +54,8 @@ export interface EvidenceDocument {
 	links: DocumentLink[]
 	/** Vrai si l'utilisateur détient une entrée du trousseau (lisible). */
 	has_key: boolean
+	/** Étiquette « Contenu potentiellement malveillant » (13.08). */
+	potentially_malicious: boolean
 	created_at: string
 }
 
@@ -70,7 +77,39 @@ export class NoTeamKeyError extends Error {}
  * @returns Les documents prêts.
  */
 export async function fetchDocuments(testId: string): Promise<EvidenceDocument[]> {
-	return (await getJson<{ data: EvidenceDocument[] }>(`/tests/${encodeURIComponent(testId)}/documents`)).data
+	return (await fetchDocumentList(testId)).documents
+}
+
+/**
+ * Documents visibles d'un test et politique de dépôt (13.08).
+ *
+ * @param testId Identifiant (ULID) du test.
+ * @returns Les documents prêts et la politique de dépôt.
+ */
+export async function fetchDocumentList(testId: string): Promise<{ documents: EvidenceDocument[], policy: UploadPolicy }> {
+	const response = await getJson<{ data: EvidenceDocument[], meta: { upload_policy: UploadPolicy } }>(`/tests/${encodeURIComponent(testId)}/documents`)
+
+	return { documents: response.data, policy: response.meta.upload_policy }
+}
+
+/**
+ * Signale au serveur un fichier refusé par les contrôles du navigateur, pour
+ * l'audit : nom, taille, type reconnu et raison, jamais le contenu.
+ *
+ * @param testId Identifiant du test.
+ * @param file Fichier refusé.
+ * @param file.name Nom du fichier.
+ * @param file.size Taille du clair.
+ * @param type Type reconnu.
+ * @param reason Raison du refus.
+ */
+export async function reportRejection(testId: string, file: { name: string, size: number }, type: string, reason: RejectionReason): Promise<void> {
+	await postJson(`/tests/${encodeURIComponent(testId)}/documents/rejections`, {
+		name: file.name,
+		size: file.size,
+		mime: type,
+		reason,
+	})
 }
 
 /**
@@ -79,6 +118,8 @@ export async function fetchDocuments(testId: string): Promise<EvidenceDocument[]
  * @param testId Identifiant du test.
  * @param file Fichier choisi par l'utilisateur.
  * @param links Objets du test auxquels rattacher la preuve.
+ * @param check Contrôle du fichier (type réel, exécutable), déjà accepté.
+ * @param confirmMalicious Confirmation de l'auteur pour un exécutable ou une charge.
  * @param onProgress Octets chiffrés envoyés, pour la barre de progression.
  * @returns Le document finalisé.
  */
@@ -86,6 +127,8 @@ export async function uploadEvidence(
 	testId: string,
 	file: File,
 	links: DocumentLink[],
+	check: Pick<FileCheck, 'type' | 'executable'>,
+	confirmMalicious: boolean,
 	onProgress: (sent: number) => void = () => {},
 ): Promise<EvidenceDocument> {
 	const recipients = (await fetchMembers(testId))
@@ -97,8 +140,11 @@ export async function uploadEvidence(
 
 	const session = (await postJson<{ data: EvidenceDocument }>(`/tests/${encodeURIComponent(testId)}/documents`, {
 		name: file.name,
-		mime: file.type || 'application/octet-stream',
+		// Type réel reconnu sur les premiers octets, jamais le type annoncé (13.08).
+		mime: check.type,
 		plain_size: file.size,
+		executable: check.executable,
+		confirm_malicious: confirmMalicious,
 		schema_crypto: SCHEMA_CRYPTO,
 		links,
 	})).data

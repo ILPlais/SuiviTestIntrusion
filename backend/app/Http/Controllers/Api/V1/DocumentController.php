@@ -12,10 +12,12 @@ use App\Models\DocumentLink;
 use App\Models\KeyringEntry;
 use App\Models\PenetrationTest;
 use App\Models\Phase;
+use App\Models\Tenant;
 use App\Models\TestMember;
 use App\Models\User;
 use App\Models\Vulnerability;
 use App\Policies\DocumentPolicy;
+use App\Tenancy\TenantScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -50,6 +52,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class DocumentController extends Controller
 {
+	/** Raisons d'un refus de fichier (13.08). */
+	private const REJECTION_REASONS = ['too_large', 'type_not_allowed', 'extension_mismatch', 'executable'];
+
 	/**
 	 * Documents visibles d'un test, avec leurs liens et l'indication d'une clé
 	 * pour l'utilisateur courant.
@@ -77,7 +82,32 @@ class DocumentController extends Controller
 			->orderByDesc('id')
 			->get();
 
-		return new JsonResponse(['data' => $documents->map(fn (Document $document) => $this->present($document, $user))->all()]);
+		return new JsonResponse([
+			'data' => $documents->map(fn (Document $document) => $this->present($document, $user))->all(),
+			'meta' => ['upload_policy' => $this->uploadPolicy($test)],
+		]);
+	}
+
+	/**
+	 * Audite un fichier refusé par les contrôles du navigateur, avant tout envoi
+	 * (ged-chiffree-7, 13.08) : métadonnées et raison, jamais de contenu.
+	 *
+	 * @param Request $request Requête portant le nom, la taille, le type détecté et la raison.
+	 * @param PenetrationTest $test Test résolu à travers le filtre (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function reject(Request $request, PenetrationTest $test): JsonResponse
+	{
+		Gate::authorize('create', [Document::class, $test]);
+		$valid = $request->validate([
+			'name' => ['required', 'string', 'max:255'],
+			'size' => ['required', 'integer', 'min:0'],
+			'mime' => ['nullable', 'string', 'max:255'],
+			'reason' => ['required', Rule::in(self::REJECTION_REASONS)],
+		]);
+		$this->auditRejection($test, $this->user($request), $valid['name'], (int) $valid['size'], $valid['mime'] ?? null, $valid['reason'], 'browser');
+
+		return new JsonResponse(null, 204);
 	}
 
 	/**
@@ -151,22 +181,26 @@ class DocumentController extends Controller
 	public function store(Request $request, PenetrationTest $test): JsonResponse
 	{
 		Gate::authorize('create', [Document::class, $test]);
-		$maxSize = (int) config('suivi.ged.max_file_size');
 
 		$valid = $request->validate([
 			'name' => ['required', 'string', 'max:255'],
 			'mime' => ['required', 'string', 'max:255'],
-			'plain_size' => ['required', 'integer', 'min:0', 'max:'.$maxSize],
+			'plain_size' => ['required', 'integer', 'min:0'],
+			'executable' => ['sometimes', 'boolean'],
+			'confirm_malicious' => ['sometimes', 'boolean'],
 			'schema_crypto' => ['required', Rule::in([Document::SCHEMA_CRYPTO])],
 			'links' => ['required', 'array', 'min:1', 'max:20'],
 			'links.*.type' => ['required', Rule::in(array_keys(DocumentLink::TYPES))],
 			'links.*.id' => ['required', 'string', 'size:26'],
 		]);
+		$user = $this->user($request);
+		$executable = (bool) ($valid['executable'] ?? false);
+		$this->checkFile($test, $user, $valid['name'], (int) $valid['plain_size'], $valid['mime'], $executable, (bool) ($valid['confirm_malicious'] ?? false));
 		$this->checkLinks($test, $valid['links']);
 
-		$user = $this->user($request);
-		$document = DB::transaction(function () use ($valid, $test, $user): Document {
+		$document = DB::transaction(function () use ($valid, $test, $user, $executable): Document {
 			$document = new Document($valid);
+			$document->potentially_malicious = $executable;
 			$document->id = (string) Str::ulid();
 			$document->tenant_id = $test->tenant_id;
 			$document->test_id = $test->id;
@@ -293,6 +327,7 @@ class DocumentController extends Controller
 			'plain_size' => $document->plain_size,
 			'cipher_size' => $document->cipher_size,
 			'cipher_hash' => $document->cipher_hash,
+			'potentially_malicious' => $document->potentially_malicious,
 			'links' => $document->links->map(fn (DocumentLink $link) => $link->linkable_type.':'.$link->linkable_id)->all(),
 			'keyring' => $document->keyring->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
 		], actor: $user);
@@ -315,6 +350,98 @@ class DocumentController extends Controller
 		$document->delete();
 
 		return new JsonResponse(null, 204);
+	}
+
+	/**
+	 * Politique de dépôt communiquée au navigateur, qui contrôle le fichier
+	 * avant chiffrement (13.08) : taille maximale, types réels acceptés et
+	 * acceptation des exécutables par l'organisation du test.
+	 *
+	 * @param PenetrationTest $test Test visé.
+	 * @return array{max_file_size: int, allowed_types: list<string>, allow_executables: bool}
+	 */
+	private function uploadPolicy(PenetrationTest $test): array
+	{
+		/** @var list<string> $types */
+		$types = config('suivi.ged.allowed_types');
+
+		return [
+			'max_file_size' => (int) config('suivi.ged.max_file_size'),
+			'allowed_types' => $types,
+			'allow_executables' => $this->allowsExecutables($test),
+		];
+	}
+
+	/**
+	 * Vrai si l'organisation du test accepte les exécutables et les charges.
+	 *
+	 * @param PenetrationTest $test Test visé.
+	 * @return bool
+	 */
+	private function allowsExecutables(PenetrationTest $test): bool
+	{
+		// Lecture hors filtre : le paramètre vaut pour tout membre de l'équipe.
+		return (bool) Tenant::query()->withoutGlobalScope(TenantScope::class)->whereKey($test->tenant_id)->value('allow_executables');
+	}
+
+	/**
+	 * Revérifie côté serveur la déclaration du navigateur (13.08) : taille du
+	 * clair, type réel dans la liste, exécutable accepté par l'organisation et
+	 * confirmé par l'auteur. Tout refus, sauf la confirmation manquante, est
+	 * audité avant l'erreur de validation.
+	 *
+	 * @param PenetrationTest $test Test visé.
+	 * @param User $user Auteur du dépôt.
+	 * @param string $name Nom du fichier.
+	 * @param int $size Taille du clair.
+	 * @param string $mime Type réel déclaré.
+	 * @param bool $executable Vrai si le navigateur a détecté un exécutable ou une charge.
+	 * @param bool $confirmed Vrai si l'auteur a confirmé le dépôt d'un tel fichier.
+	 * @return void
+	 *
+	 * @throws ValidationException
+	 */
+	private function checkFile(PenetrationTest $test, User $user, string $name, int $size, string $mime, bool $executable, bool $confirmed): void
+	{
+		/** @var list<string> $types */
+		$types = config('suivi.ged.allowed_types');
+		$maxSize = (int) config('suivi.ged.max_file_size');
+		$failure = match (true) {
+			$size > $maxSize => ['too_large', 'plain_size', __('validation.max.numeric', ['attribute' => 'plain_size', 'max' => $maxSize])],
+			! in_array(strtolower($mime), $types, true) => ['type_not_allowed', 'mime', __('validation.custom.mime.not_allowed')],
+			$executable && ! $this->allowsExecutables($test) => ['executable', 'executable', __('validation.custom.executable.refused')],
+			default => null,
+		};
+		if ($failure !== null) {
+			$this->auditRejection($test, $user, $name, $size, $mime, $failure[0], 'server');
+			throw ValidationException::withMessages([$failure[1] => [$failure[2]]]);
+		}
+		if ($executable && ! $confirmed) {
+			throw ValidationException::withMessages(['confirm_malicious' => [__('validation.custom.confirm_malicious.required')]]);
+		}
+	}
+
+	/**
+	 * Inscrit un refus de fichier au journal d'audit (13.08).
+	 *
+	 * @param PenetrationTest $test Test visé.
+	 * @param User $user Auteur du dépôt refusé.
+	 * @param string $name Nom du fichier.
+	 * @param int $size Taille du clair.
+	 * @param string|null $mime Type réel détecté.
+	 * @param string $reason Raison (REJECTION_REASONS).
+	 * @param string $by Contrôle à l'origine du refus : `browser` ou `server`.
+	 * @return void
+	 */
+	private function auditRejection(PenetrationTest $test, User $user, string $name, int $size, ?string $mime, string $reason, string $by): void
+	{
+		app(AuditLog::class)->record(AuditAction::DocumentRejected, $test, after: [
+			'name' => $name,
+			'size' => $size,
+			'mime' => $mime,
+			'reason' => $reason,
+			'checked_by' => $by,
+		], actor: $user);
 	}
 
 	/**
@@ -508,6 +635,8 @@ class DocumentController extends Controller
 			'cipher_hash' => $document->cipher_hash,
 			'schema_crypto' => $document->schema_crypto,
 			'status' => $document->status->value,
+			// Étiquette « Contenu potentiellement malveillant » (13.08).
+			'potentially_malicious' => $document->potentially_malicious,
 			'owner' => $owner?->name,
 			'links' => $document->links->map(fn (DocumentLink $link) => ['type' => $link->linkable_type, 'id' => $link->linkable_id])->all(),
 			// Vrai si l'utilisateur courant a une entrée de trousseau (11.11 : ACL ET trousseau).

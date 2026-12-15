@@ -21,13 +21,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property string $name
  * @property string|null $legal_name
  * @property string|null $presentation
+ * @property bool $allow_executables Exécutables et charges acceptés dans la GED (13.08).
  */
-#[Fillable(['name', 'legal_name', 'presentation'])]
+#[Fillable(['name', 'legal_name', 'presentation', 'allow_executables'])]
 class Tenant extends Model
 {
 	/** @use HasFactory<TenantFactory> */
 	use HasFactory;
 	use HasUlids;
+
+	/**
+	 * Valeurs par défaut, alignées sur celles de la base.
+	 *
+	 * @var array<string, mixed>
+	 */
+	protected $attributes = [
+		'allow_executables' => false,
+	];
 
 	/**
 	 * Restreint les lectures aux organisations accessibles (colonne `id`).
@@ -47,5 +57,17 @@ class Tenant extends Model
 	public function users(): BelongsToMany
 	{
 		return $this->belongsToMany(User::class)->withPivot('role')->withTimestamps();
+	}
+
+	/**
+	 * Conversions des attributs.
+	 *
+	 * @return array<string, string>
+	 */
+	protected function casts(): array
+	{
+		return [
+			'allow_executables' => 'boolean',
+		];
 	}
 }

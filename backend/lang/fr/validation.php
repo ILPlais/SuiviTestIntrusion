@@ -43,6 +43,16 @@ return [
 		'cipher_hash' => [
 			'mismatch' => 'Le fichier reçu ne correspond pas au fichier chiffré : dépôt annulé, recommencez.',
 		],
+		// Contrôle des fichiers (ged-chiffree-7, 13.08).
+		'mime' => [
+			'not_allowed' => 'Ce type de fichier n\'est pas accepté dans la GED.',
+		],
+		'executable' => [
+			'refused' => 'Les exécutables et les scripts ne sont pas acceptés par cette organisation.',
+		],
+		'confirm_malicious' => [
+			'required' => 'Confirmez le dépôt de ce contenu potentiellement malveillant.',
+		],
 		'links' => [
 			'foreign' => 'Un des objets liés n\'appartient pas à ce test.',
 		],

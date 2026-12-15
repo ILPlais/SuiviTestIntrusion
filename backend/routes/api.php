@@ -81,6 +81,8 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		// la classe Standard (64 parties pour 1 Gio) mais restent liées à une session ouverte.
 		Route::get('tests/{test}/documents', [DocumentController::class, 'index'])->name('tests.documents.index');
 		Route::post('tests/{test}/documents', [DocumentController::class, 'store'])->middleware(['throttle:heavy', 'concurrent:heavy'])->name('tests.documents.store');
+		// Refus des contrôles du navigateur, audités (ged-chiffree-7, 13.08).
+		Route::post('tests/{test}/documents/rejections', [DocumentController::class, 'reject'])->name('tests.documents.rejections');
 		Route::post('documents/{document}/parts/{number}', [DocumentController::class, 'part'])->whereNumber('number')
 			->withoutMiddleware('throttle:standard')->middleware('concurrent:heavy')->name('documents.parts');
 		Route::post('documents/{document}/complete', [DocumentController::class, 'complete'])->middleware(['throttle:heavy', 'concurrent:heavy'])->name('documents.complete');

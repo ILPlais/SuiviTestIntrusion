@@ -23,6 +23,13 @@
 	Révocation (ged-chiffree-6) : forte par défaut (nouvelle clé, document
 	rechiffré dans le navigateur du révocateur) ; la révocation douce n'est
 	proposée qu'avec un avertissement explicite.
+
+	Contrôle des fichiers (ged-chiffree-7, 13.08) : au choix du fichier, le
+	navigateur reconnaît son vrai type, repère les exécutables et vérifie la
+	taille, avant tout chiffrement ; un refus est expliqué et signalé au serveur
+	pour l'audit. Si l'organisation accepte les exécutables, l'auteur confirme
+	le dépôt et le document porte l'étiquette « Contenu potentiellement
+	malveillant », sans aperçu.
 -->
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
@@ -30,6 +37,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiError, getJson } from '../api/client'
 import {
 	fetchDocumentAccess,
+	fetchDocumentList,
 	fetchDocuments,
 	fetchShareRequests,
 	grantDocumentAccess,
@@ -38,6 +46,7 @@ import {
 	NoTeamKeyError,
 	openEvidence,
 	RekeyFailedError,
+	reportRejection,
 	revokeAccess,
 	saveEvidence,
 	serveShareRequest,
@@ -54,6 +63,7 @@ import LoadingThrobber from '../components/LoadingThrobber.vue'
 import NfIcon from '../components/NfIcon.vue'
 import { CryptoError } from '../crypto'
 import { previewOf, type EvidencePreview } from '../utils/evidencePreview'
+import { checkFile, type FileCheck, type UploadPolicy } from '../utils/fileCheck'
 import { formatSize } from '../utils/sizes'
 
 const props = defineProps<{
@@ -78,6 +88,11 @@ const selectedLinks = ref<string[]>([])
 /** Octets chiffrés envoyés pendant le dépôt, ou null hors dépôt. */
 const sent = ref<number | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
+/** Politique de dépôt (13.08) et contrôle du fichier choisi. */
+const policy = ref<UploadPolicy | null>(null)
+const fileCheck = ref<FileCheck | null>(null)
+/** Confirmation de l'auteur pour un exécutable ou une charge. */
+const confirmMalicious = ref(false)
 
 /**
  * Clé d'option d'un lien (« type:id »).
@@ -132,7 +147,7 @@ async function load(id: string): Promise<void> {
 	loading.value = true
 	error.value = null
 	try {
-		const received = await fetchDocuments(id)
+		const { documents: received, policy: uploadPolicy } = await fetchDocumentList(id)
 		const requests = await fetchShareRequests(id)
 		const all: Vulnerability[] = []
 		for (let page = 1, last = 1; page <= last; page++) {
@@ -144,6 +159,7 @@ async function load(id: string): Promise<void> {
 		}
 		if (id === props.id) {
 			documents.value = received
+			policy.value = uploadPolicy
 			shares.value = requests
 			vulnerabilities.value = all
 			selectedLinks.value = [linkKey({ type: 'test', id })]
@@ -164,10 +180,37 @@ async function load(id: string): Promise<void> {
  *
  * @param event Changement du champ de fichier.
  */
-function choose(event: Event): void {
-	file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+async function choose(event: Event): Promise<void> {
+	const chosen = (event.target as HTMLInputElement).files?.[0] ?? null
+	file.value = null
+	fileCheck.value = null
+	confirmMalicious.value = false
 	message.value = null
+	error.value = null
+	if (chosen === null || policy.value === null) {
+		return
+	}
+	// Contrôle avant tout chiffrement (13.08) : vrai type, exécutable, taille.
+	const check = await checkFile(chosen, policy.value)
+	if (check.rejection !== null) {
+		error.value = t(`documents.rejections.${check.rejection}`, {
+			name: chosen.name,
+			type: check.type,
+			max: formatSize(policy.value.max_file_size, locale.value),
+		})
+		if (fileInput.value) {
+			fileInput.value.value = ''
+		}
+		// Signalé pour l'audit ; un échec du signalement ne change rien au refus.
+		await reportRejection(props.id, chosen, check.type, check.rejection).catch(() => null)
+		return
+	}
+	file.value = chosen
+	fileCheck.value = check
 }
+
+/** Vrai si le dépôt attend encore la confirmation d'un contenu potentiellement malveillant. */
+const awaitingConfirmation = computed(() => fileCheck.value?.executable === true && !confirmMalicious.value)
 
 /**
  * Message d'erreur d'un dépôt refusé ou interrompu.
@@ -192,7 +235,8 @@ function failureMessage(caught: unknown): string {
 /** Chiffre et dépose le fichier choisi, puis recharge la liste. */
 async function upload(): Promise<void> {
 	const chosen = file.value
-	if (chosen === null || selectedLinks.value.length === 0 || sent.value !== null) {
+	const check = fileCheck.value
+	if (chosen === null || check === null || awaitingConfirmation.value || selectedLinks.value.length === 0 || sent.value !== null) {
 		return
 	}
 	error.value = null
@@ -203,11 +247,13 @@ async function upload(): Promise<void> {
 		return { type, id }
 	})
 	try {
-		const document = await uploadEvidence(props.id, chosen, links, (bytes) => {
+		const document = await uploadEvidence(props.id, chosen, links, check, confirmMalicious.value, (bytes) => {
 			sent.value = bytes
 		})
 		message.value = t('documents.uploaded', { name: document.name })
 		file.value = null
+		fileCheck.value = null
+		confirmMalicious.value = false
 		if (fileInput.value) {
 			fileInput.value.value = ''
 		}
@@ -273,7 +319,8 @@ async function open(document: EvidenceDocument): Promise<void> {
 	opening.value = document.id
 	try {
 		const { plain } = await openEvidence(document.id)
-		const preview = await previewOf(plain, document.mime)
+		// Jamais d'aperçu pour un contenu potentiellement malveillant (13.08).
+		const preview: EvidencePreview = document.potentially_malicious ? { kind: 'none' } : await previewOf(plain, document.mime)
 		// L'image affichée porte le type reconnu à sa signature, jamais le type déclaré.
 		const imageUrl = preview.kind === 'image' ? URL.createObjectURL(new Blob([plain], { type: preview.type })) : null
 		opened.value = { document, plain, preview, imageUrl }
@@ -528,10 +575,28 @@ watch(() => props.id, (id) => {
 					{{ option.label }}
 				</option>
 			</select>
+			<p
+				v-if="fileCheck?.executable"
+				class="documents-malicious"
+			>
+				<span
+					role="alert"
+					class="tag tag-red"
+				><NfIcon name="warning" />{{ t('documents.malicious.label') }}</span>
+				{{ t('documents.malicious.detected') }}
+				<label>
+					<input
+						v-model="confirmMalicious"
+						type="checkbox"
+						:disabled="sent !== null"
+					>
+					{{ t('documents.malicious.confirm') }}
+				</label>
+			</p>
 			<p>
 				<button
 					type="submit"
-					:disabled="file === null || selectedLinks.length === 0 || sent !== null"
+					:disabled="file === null || awaitingConfirmation || selectedLinks.length === 0 || sent !== null"
 				>
 					<NfIcon name="upload" />{{ t('documents.upload') }}
 				</button>
@@ -601,6 +666,10 @@ watch(() => props.id, (id) => {
 						<template v-else>
 							{{ document.name }}
 						</template>
+						<span
+							v-if="document.potentially_malicious"
+							class="tag tag-red"
+						><NfIcon name="warning" />{{ t('documents.malicious.label') }}</span>
 					</td>
 					<td><code>{{ document.mime }}</code></td>
 					<td>{{ formatSize(document.plain_size, locale) }}</td>
@@ -788,6 +857,13 @@ watch(() => props.id, (id) => {
 				<small>{{ t('documents.truncated') }}</small>
 			</p>
 		</template>
+		<p v-else-if="opened.document.potentially_malicious">
+			<span
+				role="alert"
+				class="tag tag-red"
+			><NfIcon name="warning" />{{ t('documents.malicious.label') }}</span>
+			{{ t('documents.malicious.beforeDownload') }}
+		</p>
 		<p v-else>
 			{{ t('documents.noPreview') }}
 		</p>
@@ -828,6 +904,13 @@ watch(() => props.id, (id) => {
 .documents-upload p {
 	grid-column: 1 / -1;
 	margin: 0;
+}
+
+/* Confirmation d'un contenu potentiellement malveillant (13.08). */
+.documents-malicious label {
+	display: flex;
+	gap: 1ch;
+	align-items: baseline;
 }
 
 .link-button {

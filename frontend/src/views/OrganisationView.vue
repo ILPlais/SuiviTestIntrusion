@@ -25,7 +25,7 @@ const router = useRouter()
 
 const organisation = ref<Organisation | null>(null)
 const missing = ref(false)
-const form = ref({ name: '', legal_name: '', presentation: '' })
+const form = ref({ name: '', legal_name: '', presentation: '', allow_executables: false })
 const editing = ref(false)
 const busy = ref(false)
 const message = ref<string | null>(null)
@@ -57,6 +57,7 @@ function edit(): void {
 			name: organisation.value.name,
 			legal_name: organisation.value.legal_name ?? '',
 			presentation: organisation.value.presentation ?? '',
+			allow_executables: organisation.value.allow_executables,
 		}
 		editing.value = true
 		message.value = null
@@ -72,6 +73,8 @@ async function save(): Promise<void> {
 			name: form.value.name,
 			legal_name: form.value.legal_name || null,
 			presentation: form.value.presentation || null,
+			// Paramètre réservé à l'administrateur d'instance (13.08) : absent sinon.
+			...(auth.user?.is_instance_admin === true ? { allow_executables: form.value.allow_executables } : {}),
 		})).data
 		editing.value = false
 		message.value = t('common.saved')
@@ -140,6 +143,16 @@ watch(() => props.id, load, { immediate: true })
 				v-model="form.presentation"
 				:label="t('organisations.presentation')"
 			/>
+			<p v-if="auth.user?.is_instance_admin">
+				<label>
+					<input
+						v-model="form.allow_executables"
+						type="checkbox"
+					>
+					{{ t('organisations.allowExecutables') }}
+				</label>
+				<small>{{ t('organisations.allowExecutablesHelp') }}</small>
+			</p>
 			<button
 				type="submit"
 				:disabled="busy"
@@ -160,6 +173,8 @@ watch(() => props.id, load, { immediate: true })
 			<dl>
 				<dt>{{ t('organisations.legalName') }}</dt>
 				<dd>{{ organisation.legal_name ?? t('common.none') }}</dd>
+				<dt>{{ t('organisations.executables') }}</dt>
+				<dd>{{ organisation.allow_executables ? t('organisations.executablesAllowed') : t('organisations.executablesRefused') }}</dd>
 				<dt>{{ t('organisations.role') }}</dt>
 				<dd>{{ organisation.role ? t(`roles.${organisation.role}`) : t('roles.administrator') }}</dd>
 			</dl>

@@ -41,7 +41,12 @@
 		"create": "Créer une organisation",
 		"delete": "Supprimer l'organisation",
 		"confirmDelete": "Supprimer définitivement l'organisation « {name} » et tout ce qui lui appartient ?",
-		"notFound": "Cette organisation est introuvable."
+		"notFound": "Cette organisation est introuvable.",
+		"executables": "Exécutables dans la GED",
+		"executablesAllowed": "Acceptés, avec confirmation et étiquette",
+		"executablesRefused": "Refusés",
+		"allowExecutables": "Accepter les exécutables et les scripts comme preuves",
+		"allowExecutablesHelp": "Refusés par défaut. Acceptés, ils exigent une confirmation au dépôt et portent l'étiquette « Contenu potentiellement malveillant » (13.08)."
 	},
 	"tests": {
 		"heading": "Tests d'intrusion",
@@ -150,6 +155,18 @@
 		"readable": "Lisible",
 		"shareRequested": "Partage demandé",
 		"previewNote": "Seuls les PNG, JPEG, WebP, GIF et le texte s’affichent ; les autres types se téléchargent (13.04).",
+		"rejections": {
+			"too_large": "« {name} » dépasse la taille maximale de {max} : rien n’a été envoyé.",
+			"type_not_allowed": "« {name} » est de type {type}, qui n’est pas accepté dans la GED : rien n’a été envoyé.",
+			"extension_mismatch": "L’extension de « {name} » ne correspond pas à son contenu ({type}) : rien n’a été envoyé.",
+			"executable": "« {name} » est un exécutable ou un script, que cette organisation n’accepte pas : rien n’a été envoyé."
+		},
+		"malicious": {
+			"label": "Contenu potentiellement malveillant",
+			"detected": "Ce fichier est un exécutable ou un script. Votre organisation accepte ce type de preuve : il portera cette étiquette et ne sera jamais affiché en aperçu.",
+			"confirm": "Je confirme déposer ce contenu potentiellement malveillant.",
+			"beforeDownload": "Pas d’aperçu. Ce fichier est un exécutable ou un script : ne l’ouvrez que dans un environnement isolé."
+		},
 		"decrypting": "Déchiffrement dans votre navigateur…",
 		"noKey": "Votre clé n’est pas encore dans le trousseau de ce document : un détenteur doit la partager.",
 		"openErrors": {

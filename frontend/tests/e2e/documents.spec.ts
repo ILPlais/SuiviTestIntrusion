@@ -11,6 +11,10 @@
  * l'empreinte de sa clé ; le client la lit alors dans son propre navigateur.
  * Révocation forte (ged-chiffree-6) : le document est rechiffré dans le
  * navigateur du chef de projet et disparaît de la liste du client.
+ *
+ * Contrôle des fichiers (ged-chiffree-7, 13.08) : un exécutable déguisé est
+ * refusé avant tout envoi ; accepté par l’organisation, il exige une
+ * confirmation et porte l’étiquette « Contenu potentiellement malveillant ».
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -199,4 +203,36 @@ test('le chef de projet partage une preuve au client final, qui la lit, puis ré
 	await client.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
 	await expect(client.getByText(fr.documents.empty)).toBeVisible()
 	await context.close()
+})
+
+test('un exécutable est refusé avant tout envoi, puis accepté avec confirmation et étiquette si l’organisation l’autorise', async ({ page }) => {
+	await signedInAdmin(page)
+	const { organisation } = await openTestDocuments(page)
+	// En-tête PE (« MZ ») déguisé en image : le vrai type prime sur le nom (13.08).
+	const executable = Buffer.concat([Buffer.from([0x4d, 0x5a, 0x90, 0x00]), Buffer.alloc(512)])
+
+	await page.getByLabel(fr.documents.file).setInputFiles({ name: 'capture.png', mimeType: 'image/png', buffer: executable })
+	await expect(page.getByText(fr.documents.rejections.executable.replace('{name}', 'capture.png'))).toBeVisible()
+	await expect(page.getByRole('button', { name: fr.documents.upload })).toBeDisabled()
+
+	// L'organisation accepte les exécutables (paramètre de l'administrateur d'instance).
+	execFileSync('php', ['artisan', 'tinker', '--execute', `App\\Tenancy\\TenantAccess::withoutRestriction(function () { App\\Models\\Tenant::where("name", "${organisation}")->firstOrFail()->forceFill(["allow_executables" => true])->save(); });`], { cwd: '../backend', encoding: 'utf8' })
+	// Navigation dans la SPA : recharger la page verrouillerait le coffre.
+	await page.getByRole('link', { name: fr.testMenu.synthesis }).click()
+	await page.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
+	await expect(page.getByText(fr.documents.empty)).toBeVisible()
+
+	await page.getByLabel(fr.documents.file).setInputFiles({ name: 'outil.exe', mimeType: 'application/x-msdownload', buffer: executable })
+	await expect(page.getByText(fr.documents.malicious.detected)).toBeVisible()
+	await expect(page.getByRole('button', { name: fr.documents.upload })).toBeDisabled()
+	await expectNoAccessibilityViolations(page)
+	await page.getByLabel(fr.documents.malicious.confirm).check()
+	await page.getByRole('button', { name: fr.documents.upload }).click()
+	await expect(page.getByText(fr.documents.uploaded.replace('{name}', 'outil.exe'))).toBeVisible({ timeout: 30_000 })
+
+	const row = page.getByRole('row', { name: /outil\.exe/ })
+	await expect(row).toContainText(fr.documents.malicious.label)
+	await expect(row).toContainText('application/octet-stream')
+	await row.getByRole('button', { name: 'outil.exe', exact: true }).click()
+	await expect(page.getByText(fr.documents.malicious.beforeDownload)).toBeVisible({ timeout: 30_000 })
 })
