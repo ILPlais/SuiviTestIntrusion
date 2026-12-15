@@ -14,6 +14,8 @@ export interface Organisation {
 	presentation: string | null
 	/** Exécutables et charges acceptés dans la GED (13.08), refusés par défaut. */
 	allow_executables: boolean
+	/** Rétention des preuves après la fin d'un test, en mois (ged-chiffree-8). */
+	retention_months: number
 	/** Rôle de l'utilisateur ; null pour un administrateur non rattaché. */
 	role: OrganisationRole | null
 }

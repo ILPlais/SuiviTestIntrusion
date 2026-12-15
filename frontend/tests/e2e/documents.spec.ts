@@ -288,3 +288,46 @@ test('au retrait d’un testeur, le propriétaire rechiffre les documents qu’i
 	await expect(page.getByLabel(fr.documents.textPreview)).toContainText('Port 22 ouvert', { timeout: 30_000 })
 	await context.close()
 })
+
+test('mots-clés, commentaires, recherche et nouvelle version d’une preuve', async ({ page }) => {
+	await signedInAdmin(page)
+	await openTestDocuments(page)
+	await deposit(page, 'regles-pare-feu.txt', 'permit any any\n')
+	await deposit(page, 'scan-ports.txt', '22/tcp open\n')
+
+	// Métadonnées en clair : l'avertissement est affiché avant toute saisie.
+	const list = page.getByRole('table', { name: fr.documents.caption })
+	const row = list.getByRole('row', { name: /regles-pare-feu\.txt/ })
+	await row.getByRole('button', { name: fr.documents.details.openFor.replace('{name}', 'regles-pare-feu.txt') }).click()
+	await expect(page.getByText(fr.documents.details.clearWarning)).toBeVisible()
+	await page.getByLabel(fr.documents.details.keywords).fill('Pare-feu, règles')
+	await page.getByRole('button', { name: fr.documents.details.saveKeywords }).click()
+	await expect(page.getByLabel(fr.documents.details.keywords)).toHaveValue('pare-feu, règles')
+	await page.getByLabel(fr.documents.details.newComment).fill('Règle « permit any any » en tête de liste')
+	await page.getByRole('button', { name: fr.documents.details.addComment }).click()
+	await expect(page.getByText('Règle « permit any any » en tête de liste')).toBeVisible()
+	await expectNoAccessibilityViolations(page)
+
+	// Recherche sur les métadonnées : mot-clé, puis texte d'un commentaire.
+	await page.getByLabel(fr.documents.search).fill('PARE-FEU')
+	await page.getByRole('button', { name: fr.documents.searchButton }).click()
+	await expect(list.getByRole('row', { name: /regles-pare-feu\.txt/ })).toBeVisible()
+	await expect(list.getByRole('row', { name: /scan-ports\.txt/ })).toHaveCount(0)
+	await page.getByLabel(fr.documents.search).fill('introuvable')
+	await page.getByRole('button', { name: fr.documents.searchButton }).click()
+	await expect(page.getByText(fr.documents.noMatch)).toBeVisible()
+	await page.getByLabel(fr.documents.search).fill('')
+	await page.getByRole('button', { name: fr.documents.searchButton }).click()
+	await expect(list.getByRole('row', { name: /scan-ports\.txt/ })).toBeVisible()
+
+	// Nouvelle version, chiffrée pour les détenteurs : l'ancienne reste lisible.
+	await page.getByLabel(fr.documents.details.newVersion).setInputFiles({ name: 'regles-pare-feu-v2.txt', mimeType: 'text/plain', buffer: Buffer.from('deny any any\n') })
+	await page.getByRole('button', { name: fr.documents.details.uploadVersion }).click()
+	await expect(page.getByText(fr.documents.details.versionUploaded.replace('{version}', '2'))).toBeVisible({ timeout: 30_000 })
+	await expect(list.getByRole('row', { name: /regles-pare-feu-v2\.txt/ }).first()).toContainText('v2')
+	const history = page.getByRole('table', { name: fr.documents.details.versionsCaption.replace('{name}', 'regles-pare-feu-v2.txt') })
+	await expect(history.getByRole('row')).toHaveCount(3)
+	await history.getByRole('button', { name: 'regles-pare-feu.txt', exact: true }).click()
+	await expect(page.getByLabel(fr.documents.textPreview)).toContainText('permit any any', { timeout: 30_000 })
+	await expectNoAccessibilityViolations(page)
+})
