@@ -70,6 +70,13 @@ return [
 		'answers' => [
 			'not_answerable' => 'Une des questions n\'existe pas dans ce questionnaire ou ne vous est pas ouverte.',
 		],
+		// Méthodologies d'un test (engagement-6, 11.13).
+		'code' => [
+			'methodology_taken' => 'Cette méthodologie est déjà déclarée pour ce test.',
+		],
+		'phase_mapping' => [
+			'unknown_phase' => 'La correspondance cite une phase qui n\'appartient pas à ce test.',
+		],
 		'keyring' => [
 			'holders_mismatch' => 'Le nouveau trousseau doit couvrir exactement les détenteurs restants du document.',
 			'team_mismatch' => 'L\'équipe du test a changé pendant le dépôt : rechargez la page et recommencez.',

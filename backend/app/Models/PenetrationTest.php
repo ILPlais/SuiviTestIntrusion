@@ -41,6 +41,8 @@ use Illuminate\Support\Facades\DB;
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $planned_end
  * @property int|null $created_by
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $done_at Premier passage en Terminé (rétention, ged-chiffree-8).
+ * @property string|null $network_diagram Source Mermaid du diagramme du réseau (engagement-6), rendue dans le navigateur seulement.
+ * @property int $last_objective_number Dernier numéro d'objectif attribué (engagement-6), jamais réattribué.
  */
 #[Fillable(['tenant_id', 'reference', 'title', 'type', 'exposure', 'planned_start', 'planned_end'])]
 class PenetrationTest extends Model
@@ -205,6 +207,26 @@ class PenetrationTest extends Model
 	public function members(): HasMany
 	{
 		return $this->hasMany(TestMember::class, 'test_id');
+	}
+
+	/**
+	 * Objectifs du test (engagement-6), dans l'ordre de leur numéro.
+	 *
+	 * @return HasMany<Objective, $this>
+	 */
+	public function objectives(): HasMany
+	{
+		return $this->hasMany(Objective::class, 'test_id')->orderBy('number');
+	}
+
+	/**
+	 * Méthodologies déclarées par le test (engagement-6, 11.13).
+	 *
+	 * @return HasMany<TestMethodology, $this>
+	 */
+	public function methodologies(): HasMany
+	{
+		return $this->hasMany(TestMethodology::class, 'test_id');
 	}
 
 	/**
