@@ -3,7 +3,7 @@
 **ID:** ged-chiffree-6
 **Epic:** ged-chiffree
 **Sprint:** 7
-**Status:** review
+**Status:** done
 **Points:** 5
 
 ## Context
@@ -12,9 +12,9 @@ En tant que propriétaire, je veux retirer l'accès d'un utilisateur.
 
 ## Acceptance Criteria
 
-- [ ] Révocation forte par défaut (nouvelle CEK, rechiffrement, nouveau trousseau)
-- [ ] Révocation douce avec avertissement explicite
-- [ ] Événements audités
+- [x] Révocation forte par défaut (nouvelle CEK, rechiffrement, nouveau trousseau)
+- [x] Révocation douce avec avertissement explicite
+- [x] Événements audités
 
 ## Technical Notes
 
@@ -24,6 +24,6 @@ Au départ d'un utilisateur, le défaut est fixé par [[13.05 Trousseau d'équip
 
 ## Definition of Done
 
-- [ ] Tests written first cover the acceptance criteria
-- [ ] Code review and verification loop passed
-- [ ] Code merged to main
+- [x] Tests written first cover the acceptance criteria
+- [x] Code review and verification loop passed
+- [x] Code merged to main
