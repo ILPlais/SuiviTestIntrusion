@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Audit\AuditLog;
+use App\Enums\AuditAction;
 use App\Enums\DocumentStatus;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -38,6 +42,9 @@ use Illuminate\Support\Str;
  * @property int $parts_received
  * @property string|null $replaces_id Document remplacé par cette session (révocation forte).
  * @property bool $potentially_malicious Exécutable ou charge accepté par l'organisation (13.08).
+ * @property string|null $root_id Première version du document, ou null pour elle-même (ged-chiffree-8).
+ * @property int $version Numéro de version, à partir de 1.
+ * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $superseded_at Remplacée par une version plus récente.
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon $created_at
  */
 #[Fillable(['name', 'mime', 'plain_size', 'schema_crypto'])]
@@ -101,6 +108,41 @@ class Document extends Model
 					$document->delete();
 					$purged++;
 				});
+
+			return $purged;
+		});
+	}
+
+	/**
+	 * Purge quotidienne des preuves arrivées à échéance de rétention
+	 * (ged-chiffree-8, 11.11) : pour chaque test dont la fin (prévue, à défaut
+	 * le passage en Terminé) plus la durée de son organisation est passée,
+	 * chaque document est purgé dans toutes ses versions, et audité.
+	 *
+	 * @return int Nombre de documents purgés.
+	 */
+	public static function purgeExpired(): int
+	{
+		return static::withoutTenantRestriction(function (): int {
+			$purged = 0;
+			$tests = PenetrationTest::query()
+				->where(fn ($query) => $query->whereNotNull('planned_end')->orWhereNotNull('done_at'))
+				->whereIn('id', static::query()->select('test_id'))
+				->get();
+			foreach ($tests as $test) {
+				$until = $test->retentionUntil();
+				if ($until === null || $until->isFuture()) {
+					continue;
+				}
+				// Une ligne par document : la première version porte tout le groupe.
+				static::query()->where('test_id', $test->id)->whereNull('root_id')->whereNull('replaces_id')
+					->each(function (Document $document) use (&$purged, $until): void {
+						$before = ['name' => $document->name, 'cipher_hash' => $document->cipher_hash, 'owner_id' => $document->owner_id, 'reason' => 'retention', 'retention_until' => $until->toIso8601ZuluString()];
+						$versions = $document->purge();
+						app(AuditLog::class)->record(AuditAction::DocumentPurged, $document, before: $before + ['versions' => $versions]);
+						$purged++;
+					});
+			}
 
 			return $purged;
 		});
@@ -210,6 +252,77 @@ class Document extends Model
 	}
 
 	/**
+	 * Identifiant du document dans toutes ses versions : celui de la première.
+	 *
+	 * @return string
+	 */
+	public function groupId(): string
+	{
+		return $this->root_id ?? $this->id;
+	}
+
+	/**
+	 * Versions du document (toutes, prêtes ou non), de la plus récente à la
+	 * plus ancienne.
+	 *
+	 * @return Builder<Document>
+	 */
+	public function versionsQuery(): Builder
+	{
+		$group = $this->groupId();
+
+		return self::query()
+			->where(fn ($query) => $query->where('id', $group)->orWhere('root_id', $group))
+			->orderByDesc('version');
+	}
+
+	/**
+	 * Commentaires (sur la première version).
+	 *
+	 * @return HasMany<DocumentComment, $this>
+	 */
+	public function comments(): HasMany
+	{
+		return $this->hasMany(DocumentComment::class);
+	}
+
+	/**
+	 * Mots-clés (sur la première version).
+	 *
+	 * @return HasMany<DocumentKeyword, $this>
+	 */
+	public function keywords(): HasMany
+	{
+		return $this->hasMany(DocumentKeyword::class);
+	}
+
+	/**
+	 * Purge le document dans toutes ses versions : sessions de dépôt et de
+	 * remplacement, blobs, trousseaux, liens, ACL, commentaires et mots-clés
+	 * (11.11, « Rétention et purge »). Les lignes sont supprimées d'abord : un
+	 * échec d'effacement laisse un blob orphelin, jamais un document sans blob.
+	 *
+	 * @return int Nombre de versions prêtes purgées.
+	 */
+	public function purge(): int
+	{
+		$group = $this->groupId();
+		$versions = $this->versionsQuery()->get();
+		$sessions = static::query()->whereIn('replaces_id', $versions->pluck('id'))->get();
+		DB::transaction(function () use ($versions, $sessions, $group): void {
+			$sessions->each(fn (Document $session) => $session->delete());
+			// La première version en dernier : les suivantes la référencent.
+			$versions->sortBy(fn (Document $version) => $version->id === $group ? 1 : 0)
+				->each(fn (Document $version) => $version->delete());
+		});
+		$sessions->each(fn (Document $session) => $session->deleteBlob());
+		$versions->each(fn (Document $version) => $version->deleteBlob());
+
+		// Versions prêtes : une session de dépôt inachevée part avec elles sans compter.
+		return $versions->where('status', DocumentStatus::Ready)->count();
+	}
+
+	/**
 	 * Trousseau : une entrée par détenteur de la CEK.
 	 *
 	 * @return HasMany<KeyringEntry, $this>
@@ -231,6 +344,8 @@ class Document extends Model
 			'plain_size' => 'integer',
 			'cipher_size' => 'integer',
 			'potentially_malicious' => 'boolean',
+			'version' => 'integer',
+			'superseded_at' => 'datetime',
 			'received_size' => 'integer',
 			'parts_received' => 'integer',
 		];

@@ -22,10 +22,15 @@
  * Contrôle des fichiers (ged-chiffree-7, 13.08) : la liste porte la politique de
  * dépôt ; le navigateur envoie le type réel reconnu et l'indicateur
  * d'exécutable, et signale ses refus au serveur, qui les audite.
+ *
+ * Métadonnées et versions (ged-chiffree-8) : commentaires et mots-clés en
+ * clair, recherche sur les métadonnées seules ; une nouvelle version est un
+ * nouveau dépôt chiffré pour les détenteurs de la version courante, les
+ * anciennes restant lisibles dans l'historique.
  */
 import { decryptEvidenceFile, encryptEvidenceFile, shareEvidenceKeysWith } from '../crypto'
 import { SCHEMA_CRYPTO } from '../crypto/protocol'
-import { API_BASE, deleteJson, getJson, postForm, postJson } from './client'
+import { API_BASE, deleteJson, getJson, postForm, postJson, putJson } from './client'
 import { fetchMembers } from './testMembers'
 import type { FileCheck, RejectionReason, UploadPolicy } from '../utils/fileCheck'
 
@@ -56,6 +61,23 @@ export interface EvidenceDocument {
 	has_key: boolean
 	/** Étiquette « Contenu potentiellement malveillant » (13.08). */
 	potentially_malicious: boolean
+	/** Identifiant commun à toutes les versions (celui de la première). */
+	group_id: string
+	version: number
+	/** Vrai pour une version remplacée par une plus récente. */
+	superseded: boolean
+	/** Mots-clés en clair, en minuscules. */
+	keywords: string[]
+	comments_count: number
+	created_at: string
+}
+
+/** Commentaire d'un document (en clair). */
+export interface DocumentComment {
+	id: string
+	body: string
+	author: string | null
+	can_delete: boolean
 	created_at: string
 }
 
@@ -81,15 +103,108 @@ export async function fetchDocuments(testId: string): Promise<EvidenceDocument[]
 }
 
 /**
- * Documents visibles d'un test et politique de dépôt (13.08).
+ * Documents visibles d'un test (dernière version), politique de dépôt (13.08)
+ * et échéance de rétention (ged-chiffree-8).
  *
  * @param testId Identifiant (ULID) du test.
- * @returns Les documents prêts et la politique de dépôt.
+ * @param search Texte cherché dans les métadonnées (nom, type, mots-clés, commentaires).
+ * @returns Les documents prêts, la politique de dépôt et l'échéance de rétention.
  */
-export async function fetchDocumentList(testId: string): Promise<{ documents: EvidenceDocument[], policy: UploadPolicy }> {
-	const response = await getJson<{ data: EvidenceDocument[], meta: { upload_policy: UploadPolicy } }>(`/tests/${encodeURIComponent(testId)}/documents`)
+export async function fetchDocumentList(testId: string, search = ''): Promise<{ documents: EvidenceDocument[], policy: UploadPolicy, retentionUntil: string | null }> {
+	const query = search.trim() === '' ? '' : `?search=${encodeURIComponent(search.trim())}`
+	const response = await getJson<{ data: EvidenceDocument[], meta: { upload_policy: UploadPolicy, retention_until: string | null } }>(
+		`/tests/${encodeURIComponent(testId)}/documents${query}`,
+	)
 
-	return { documents: response.data, policy: response.meta.upload_policy }
+	return { documents: response.data, policy: response.meta.upload_policy, retentionUntil: response.meta.retention_until }
+}
+
+/**
+ * Historique des versions d'un document, de la plus récente à la plus ancienne.
+ *
+ * @param documentId Une version du document.
+ * @returns Les versions lisibles par l'utilisateur.
+ */
+export async function fetchVersions(documentId: string): Promise<EvidenceDocument[]> {
+	return (await getJson<{ data: EvidenceDocument[] }>(`/documents/${encodeURIComponent(documentId)}/versions`)).data
+}
+
+/**
+ * Chiffre et dépose une nouvelle version, pour les détenteurs de la version
+ * courante ; elle reprend les liens et les accès du document.
+ *
+ * @param documentId Version courante.
+ * @param file Nouveau fichier.
+ * @param check Contrôle du fichier, déjà accepté.
+ * @param confirmMalicious Confirmation pour un exécutable ou une charge.
+ * @param onProgress Octets chiffrés envoyés.
+ * @returns La nouvelle version.
+ */
+export async function uploadVersion(
+	documentId: string,
+	file: File,
+	check: Pick<FileCheck, 'type' | 'executable'>,
+	confirmMalicious: boolean,
+	onProgress: (sent: number) => void = () => {},
+): Promise<EvidenceDocument> {
+	const session = (await postJson<{ data: { id: string, recipients: ReplacementSession['recipients'] } }>(
+		`/documents/${encodeURIComponent(documentId)}/versions`,
+		{
+			name: file.name,
+			mime: check.type,
+			plain_size: file.size,
+			executable: check.executable,
+			confirm_malicious: confirmMalicious,
+			schema_crypto: SCHEMA_CRYPTO,
+		},
+	)).data
+
+	return sendEncrypted(session.id, file, session.recipients.map((recipient) => ({
+		userId: recipient.user_id,
+		publicKey: recipient.public_key,
+		fingerprint: recipient.key_fingerprint,
+	})), onProgress)
+}
+
+/**
+ * Commentaires d'un document.
+ *
+ * @param documentId Une version du document.
+ * @returns Les commentaires, du plus ancien au plus récent.
+ */
+export async function fetchComments(documentId: string): Promise<DocumentComment[]> {
+	return (await getJson<{ data: DocumentComment[] }>(`/documents/${encodeURIComponent(documentId)}/comments`)).data
+}
+
+/**
+ * Ajoute un commentaire (en clair : aucun secret).
+ *
+ * @param documentId Une version du document.
+ * @param body Texte du commentaire.
+ * @returns Le commentaire enregistré.
+ */
+export async function addComment(documentId: string, body: string): Promise<DocumentComment> {
+	return (await postJson<{ data: DocumentComment }>(`/documents/${encodeURIComponent(documentId)}/comments`, { body })).data
+}
+
+/**
+ * Retire un commentaire.
+ *
+ * @param commentId Identifiant du commentaire.
+ */
+export async function deleteComment(commentId: string): Promise<void> {
+	await deleteJson(`/document-comments/${encodeURIComponent(commentId)}`)
+}
+
+/**
+ * Remplace les mots-clés d'un document.
+ *
+ * @param documentId Une version du document.
+ * @param keywords Liste complète des mots-clés.
+ * @returns Les mots-clés enregistrés (minuscules, sans doublon).
+ */
+export async function saveKeywords(documentId: string, keywords: string[]): Promise<string[]> {
+	return (await putJson<{ data: { keywords: string[] } }>(`/documents/${encodeURIComponent(documentId)}/keywords`, { keywords })).data.keywords
 }
 
 /**

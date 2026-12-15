@@ -44,7 +44,6 @@ import { ApiError, getJson } from '../api/client'
 import {
 	fetchDocumentAccess,
 	fetchDocumentList,
-	fetchDocuments,
 	fetchShareRequests,
 	grantDocumentAccess,
 	groupFingerprint,
@@ -68,8 +67,10 @@ import type { Vulnerability } from '../api/vulnerabilities'
 import { purgeDocument, transferOwnership } from '../api/departures'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import ReencryptionPanel from '../components/ReencryptionPanel.vue'
+import DocumentDetails from '../components/DocumentDetails.vue'
 import NfIcon from '../components/NfIcon.vue'
 import { CryptoError } from '../crypto'
+import { formatDateTime } from '../utils/dates'
 import { previewOf, type EvidencePreview } from '../utils/evidencePreview'
 import { checkFile, type FileCheck, type UploadPolicy } from '../utils/fileCheck'
 import { formatSize } from '../utils/sizes'
@@ -155,7 +156,7 @@ async function load(id: string): Promise<void> {
 	loading.value = true
 	error.value = null
 	try {
-		const { documents: received, policy: uploadPolicy } = await fetchDocumentList(id)
+		const { documents: received, policy: uploadPolicy, retentionUntil: until } = await fetchDocumentList(id, search.value)
 		const requests = await fetchShareRequests(id)
 		const all: Vulnerability[] = []
 		for (let page = 1, last = 1; page <= last; page++) {
@@ -168,6 +169,7 @@ async function load(id: string): Promise<void> {
 		if (id === props.id) {
 			documents.value = received
 			policy.value = uploadPolicy
+			retentionUntil.value = until
 			shares.value = requests
 			vulnerabilities.value = all
 			selectedLinks.value = [linkKey({ type: 'test', id })]
@@ -265,7 +267,7 @@ async function upload(): Promise<void> {
 		if (fileInput.value) {
 			fileInput.value.value = ''
 		}
-		documents.value = await fetchDocuments(props.id)
+		await refreshDocuments()
 		// Un nouveau document peut n'avoir qu'un détenteur (équipe sans autre clé).
 		await reencryptions.value?.reload()
 	} catch (caught) {
@@ -456,7 +458,7 @@ async function transfer(): Promise<void> {
 	try {
 		await transferOwnership(current.document.id, target.user_id)
 		message.value = t('documents.ownership.transferred', { document: current.document.name, name: target.name })
-		documents.value = await fetchDocuments(props.id)
+		await refreshDocuments()
 		await showAccess(current.document)
 	} catch (caught) {
 		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
@@ -475,7 +477,7 @@ async function purge(): Promise<void> {
 		await purgeDocument(current.document.id)
 		message.value = t('documents.purge.done', { name: current.document.name })
 		access.value = null
-		documents.value = await fetchDocuments(props.id)
+		await refreshDocuments()
 		await reencryptions.value?.reload()
 	} catch (caught) {
 		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
@@ -484,7 +486,39 @@ async function purge(): Promise<void> {
 
 /** Relit la liste des documents après un rechiffrement ou une purge du panneau. */
 async function refreshDocuments(): Promise<void> {
-	documents.value = await fetchDocuments(props.id)
+	const { documents: received, retentionUntil: until } = await fetchDocumentList(props.id, search.value)
+	documents.value = received
+	retentionUntil.value = until
+}
+
+/** Texte cherché dans les métadonnées (ged-chiffree-8) et échéance de rétention. */
+const search = ref('')
+const retentionUntil = ref<string | null>(null)
+
+/** Lance la recherche sur les métadonnées (nom, type, mots-clés, commentaires). */
+async function runSearch(): Promise<void> {
+	error.value = null
+	try {
+		await refreshDocuments()
+	} catch {
+		error.value = t('auth.unexpected')
+	}
+}
+
+/** Document dont le panneau de détails est ouvert (mots-clés, commentaires, versions). */
+const details = ref<EvidenceDocument | null>(null)
+
+/**
+ * Après une modification dans le panneau de détails : relit la liste et,
+ * après une nouvelle version, ouvre le panneau sur celle-ci.
+ *
+ * @param current Nouvelle version courante, le cas échéant.
+ */
+async function detailsChanged(current?: EvidenceDocument): Promise<void> {
+	if (current !== undefined) {
+		details.value = current
+	}
+	await refreshDocuments().catch(() => null)
 }
 
 /** Compte dont la révocation est en préparation, mode choisi, envoi en cours. */
@@ -528,7 +562,7 @@ async function revoke(): Promise<void> {
 		revocationBusy.value = false
 		revoking.value = null
 		await showAccess(current.document)
-		documents.value = await fetchDocuments(props.id)
+		await refreshDocuments()
 		shares.value = await fetchShareRequests(props.id)
 		await context?.refreshShares()
 		// Un rechiffrement échoué reste à traiter dans « Rechiffrements à traiter ».
@@ -543,6 +577,8 @@ watch(() => props.id, (id) => {
 	documents.value = []
 	shares.value = []
 	access.value = null
+	details.value = null
+	search.value = ''
 	void load(id)
 }, { immediate: true })
 </script>
@@ -685,12 +721,32 @@ watch(() => props.id, (id) => {
 			</p>
 		</form>
 
+		<p v-if="retentionUntil">
+			<small>{{ t('documents.retentionUntil', { date: formatDateTime(retentionUntil, locale) }) }}</small>
+		</p>
+		<form
+			role="search"
+			class="documents-search"
+			@submit.prevent="runSearch"
+		>
+			<label for="document-recherche">{{ t('documents.search') }}</label>
+			<input
+				id="document-recherche"
+				v-model="search"
+				type="search"
+				maxlength="100"
+			>
+			<button type="submit">
+				<NfIcon name="search" />{{ t('documents.searchButton') }}
+			</button>
+		</form>
+
 		<LoadingThrobber
 			v-if="loading"
 			:label="t('common.loading')"
 		/>
 		<p v-else-if="documents.length === 0">
-			{{ t('documents.empty') }}
+			{{ search.trim() === '' ? t('documents.empty') : t('documents.noMatch') }}
 		</p>
 		<table v-else>
 			<caption class="visually-hidden">
@@ -741,6 +797,20 @@ watch(() => props.id, (id) => {
 							v-if="document.potentially_malicious"
 							class="tag tag-red"
 						><NfIcon name="warning" />{{ t('documents.malicious.label') }}</span>
+						<span
+							v-if="document.version > 1"
+							class="tag tag-blue"
+						>{{ t('documents.details.versionNumber', { version: document.version }) }}</span>
+						<br>
+						<small v-if="document.keywords.length > 0">{{ document.keywords.join(', ') }}</small>
+						<button
+							type="button"
+							class="link-button"
+							:aria-label="t('documents.details.openFor', { name: document.name })"
+							@click="details = document"
+						>
+							{{ t('documents.details.open', { count: document.comments_count }) }}
+						</button>
 					</td>
 					<td><code>{{ document.mime }}</code></td>
 					<td>{{ formatSize(document.plain_size, locale) }}</td>
@@ -772,6 +842,16 @@ watch(() => props.id, (id) => {
 			<small>{{ t('documents.previewNote') }}</small>
 		</p>
 	</section>
+
+	<DocumentDetails
+		v-if="details"
+		:test-id="id"
+		:document="details"
+		:policy="policy"
+		@changed="detailsChanged"
+		@open="open"
+		@close="details = null"
+	/>
 
 	<section
 		v-if="access"

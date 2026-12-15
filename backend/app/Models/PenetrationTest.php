@@ -10,6 +10,7 @@ use App\Enums\TestExposure;
 use App\Enums\TestStatus;
 use App\Enums\TestType;
 use App\Tenancy\BelongsToTenant;
+use App\Tenancy\TenantScope;
 use Database\Factories\PenetrationTestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -39,6 +40,7 @@ use Illuminate\Support\Facades\DB;
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $planned_start
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $planned_end
  * @property int|null $created_by
+ * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $done_at Premier passage en Terminé (rétention, ged-chiffree-8).
  */
 #[Fillable(['tenant_id', 'reference', 'title', 'type', 'exposure', 'planned_start', 'planned_end'])]
 class PenetrationTest extends Model
@@ -115,6 +117,10 @@ class PenetrationTest extends Model
 			}
 
 			$this->status = $status;
+			// Le premier passage en Terminé date la fin du test, à défaut de fin prévue (rétention).
+			if ($status === TestStatus::Done && $this->done_at === null) {
+				$this->done_at = now();
+			}
 			$this->save();
 			$this->recordStatusChange($previous, $status, $author, $comment);
 			// Même transaction que l'historique : le journal d'audit (identite-6) ne
@@ -123,6 +129,24 @@ class PenetrationTest extends Model
 
 			return true;
 		});
+	}
+
+	/**
+	 * Échéance de rétention des preuves (ged-chiffree-8, 11.11) : fin prévue du
+	 * test, à défaut son passage en Terminé, plus la durée de l'organisation
+	 * (24 mois par défaut). Null tant que la fin du test n'est pas connue.
+	 *
+	 * @return \Carbon\CarbonInterface|null
+	 */
+	public function retentionUntil(): ?\Carbon\CarbonInterface
+	{
+		$end = $this->planned_end ?? $this->done_at;
+		if ($end === null) {
+			return null;
+		}
+		$months = (int) (Tenant::query()->withoutGlobalScope(TenantScope::class)->whereKey($this->tenant_id)->value('retention_months') ?? 24);
+
+		return $end->copy()->addMonthsNoOverflow($months);
 	}
 
 	/**
@@ -206,6 +230,7 @@ class PenetrationTest extends Model
 			'status' => TestStatus::class,
 			'planned_start' => 'datetime',
 			'planned_end' => 'datetime',
+			'done_at' => 'datetime',
 		];
 	}
 }

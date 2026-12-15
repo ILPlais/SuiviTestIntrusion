@@ -70,7 +70,7 @@ class TenantController extends Controller
 		Gate::authorize('create', Tenant::class);
 
 		$tenant = Tenant::create($request->validate($this->rules(creating: true)));
-		$this->audit->record(AuditAction::TenantCreated, $tenant, after: AuditLog::snapshot($tenant, ['name', 'legal_name', 'allow_executables']));
+		$this->audit->record(AuditAction::TenantCreated, $tenant, after: AuditLog::snapshot($tenant, ['name', 'legal_name', 'allow_executables', 'retention_months']));
 
 		return new JsonResponse(['data' => $this->present($tenant, $this->roles($request))], 201);
 	}
@@ -89,7 +89,8 @@ class TenantController extends Controller
 		Gate::authorize('update', $tenant);
 		/** @var User $user */
 		$user = $request->user();
-		abort_if($request->has('allow_executables') && ! $user->is_instance_admin, 403);
+		// Paramètres de la GED réservés à l'administrateur d'instance (13.08, ged-chiffree-8).
+		abort_if(($request->has('allow_executables') || $request->has('retention_months')) && ! $user->is_instance_admin, 403);
 
 		$tenant->update($request->validate($this->rules(creating: false)));
 		$this->audit->recordChanges(AuditAction::TenantUpdated, $tenant);
@@ -130,6 +131,8 @@ class TenantController extends Controller
 			'presentation' => ['sometimes', 'nullable', 'string', 'max:20000'],
 			// Exécutables et charges acceptés dans la GED (ged-chiffree-7, 13.08).
 			'allow_executables' => ['sometimes', 'boolean'],
+			// Rétention des preuves après la fin d'un test, en mois (ged-chiffree-8).
+			'retention_months' => ['sometimes', 'integer', 'min:1', 'max:240'],
 		];
 	}
 
@@ -152,7 +155,7 @@ class TenantController extends Controller
 	 *
 	 * @param Tenant $tenant Organisation à présenter.
 	 * @param array<string, TenantRole> $roles Rôles de l'utilisateur par organisation.
-	 * @return array{id: string, name: string, legal_name: string|null, presentation: string|null, allow_executables: bool, role: string|null}
+	 * @return array{id: string, name: string, legal_name: string|null, presentation: string|null, allow_executables: bool, retention_months: int, role: string|null}
 	 */
 	private function present(Tenant $tenant, array $roles): array
 	{
@@ -162,6 +165,7 @@ class TenantController extends Controller
 			'legal_name' => $tenant->legal_name,
 			'presentation' => $tenant->presentation,
 			'allow_executables' => $tenant->allow_executables,
+			'retention_months' => $tenant->retention_months,
 			'role' => ($roles[$tenant->id] ?? null)?->value,
 		];
 	}

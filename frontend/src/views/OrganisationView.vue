@@ -25,7 +25,7 @@ const router = useRouter()
 
 const organisation = ref<Organisation | null>(null)
 const missing = ref(false)
-const form = ref({ name: '', legal_name: '', presentation: '', allow_executables: false })
+const form = ref({ name: '', legal_name: '', presentation: '', allow_executables: false, retention_months: 24 })
 const editing = ref(false)
 const busy = ref(false)
 const message = ref<string | null>(null)
@@ -58,6 +58,7 @@ function edit(): void {
 			legal_name: organisation.value.legal_name ?? '',
 			presentation: organisation.value.presentation ?? '',
 			allow_executables: organisation.value.allow_executables,
+			retention_months: organisation.value.retention_months,
 		}
 		editing.value = true
 		message.value = null
@@ -74,7 +75,10 @@ async function save(): Promise<void> {
 			legal_name: form.value.legal_name || null,
 			presentation: form.value.presentation || null,
 			// Paramètre réservé à l'administrateur d'instance (13.08) : absent sinon.
-			...(auth.user?.is_instance_admin === true ? { allow_executables: form.value.allow_executables } : {}),
+			// Paramètres réservés à l'administrateur d'instance (13.08, ged-chiffree-8) : absents sinon.
+			...(auth.user?.is_instance_admin === true
+				? { allow_executables: form.value.allow_executables, retention_months: form.value.retention_months }
+				: {}),
 		})).data
 		editing.value = false
 		message.value = t('common.saved')
@@ -153,6 +157,18 @@ watch(() => props.id, load, { immediate: true })
 				</label>
 				<small>{{ t('organisations.allowExecutablesHelp') }}</small>
 			</p>
+			<p v-if="auth.user?.is_instance_admin">
+				<label for="organisation-retention">{{ t('organisations.retention') }}</label>
+				<input
+					id="organisation-retention"
+					v-model.number="form.retention_months"
+					type="number"
+					min="1"
+					max="240"
+					required
+				>
+				<small>{{ t('organisations.retentionHelp') }}</small>
+			</p>
 			<button
 				type="submit"
 				:disabled="busy"
@@ -175,6 +191,8 @@ watch(() => props.id, load, { immediate: true })
 				<dd>{{ organisation.legal_name ?? t('common.none') }}</dd>
 				<dt>{{ t('organisations.executables') }}</dt>
 				<dd>{{ organisation.allow_executables ? t('organisations.executablesAllowed') : t('organisations.executablesRefused') }}</dd>
+				<dt>{{ t('organisations.retention') }}</dt>
+				<dd>{{ t('organisations.retentionMonths', { count: organisation.retention_months }) }}</dd>
 				<dt>{{ t('organisations.role') }}</dt>
 				<dd>{{ organisation.role ? t(`roles.${organisation.role}`) : t('roles.administrator') }}</dd>
 			</dl>

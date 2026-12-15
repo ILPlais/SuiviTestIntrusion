@@ -46,7 +46,10 @@
 		"executablesAllowed": "Acceptés, avec confirmation et étiquette",
 		"executablesRefused": "Refusés",
 		"allowExecutables": "Accepter les exécutables et les scripts comme preuves",
-		"allowExecutablesHelp": "Refusés par défaut. Acceptés, ils exigent une confirmation au dépôt et portent l'étiquette « Contenu potentiellement malveillant » (13.08)."
+		"allowExecutablesHelp": "Refusés par défaut. Acceptés, ils exigent une confirmation au dépôt et portent l'étiquette « Contenu potentiellement malveillant » (13.08).",
+		"retention": "Rétention des preuves",
+		"retentionHelp": "En mois, comptés depuis la fin prévue du test, à défaut depuis son passage en Terminé. Les preuves sont ensuite purgées (toutes versions), avec une trace dans le journal.",
+		"retentionMonths": "{count} mois"
 	},
 	"tests": {
 		"heading": "Tests d'intrusion",
@@ -261,6 +264,37 @@
 			"button": "Purger le document",
 			"confirm": "Purger définitivement {name} ? Le fichier chiffré et ses clés seront effacés.",
 			"done": "{name} purgé."
+		},
+		"search": "Rechercher dans les métadonnées",
+		"searchButton": "Rechercher",
+		"noMatch": "Aucun document ne correspond à cette recherche (nom, type, mots-clés, commentaires).",
+		"retentionUntil": "Les preuves de ce test seront purgées le {date} (fin du test plus la durée de rétention de l’organisation).",
+		"details": {
+			"heading": "Détails de {name}",
+			"open": "Détails ({count} commentaire) | Détails ({count} commentaire) | Détails ({count} commentaires)",
+			"openFor": "Détails de {name}",
+			"clearWarning": "Les mots-clés et les commentaires sont stockés en clair, comme le nom du fichier : n’y écrivez aucun secret (mot de passe, jeton, donnée personnelle).",
+			"keywords": "Mots-clés",
+			"keywordsHelp": "Séparés par des virgules ; 20 au plus, de 40 caractères chacun.",
+			"saveKeywords": "Enregistrer les mots-clés",
+			"comments": "Commentaires",
+			"noComments": "Aucun commentaire.",
+			"newComment": "Nouveau commentaire",
+			"addComment": "Ajouter le commentaire",
+			"deleteComment": "Retirer",
+			"confirmDeleteComment": "Retirer ce commentaire ?",
+			"versions": "Versions",
+			"versionsCaption": "Versions de {name}, de la plus récente à la plus ancienne",
+			"version": "Version",
+			"versionNumber": "v{version}",
+			"current": "courante",
+			"uploadedAt": "Déposée le",
+			"newVersion": "Nouvelle version (chiffrée pour les détenteurs actuels)",
+			"uploadVersion": "Déposer la version",
+			"versionUploaded": "Version {version} déposée ; les précédentes restent lisibles.",
+			"versionNeedsKey": "Seul un détenteur de la clé peut déposer une nouvelle version.",
+			"versionConflict": "Une version plus récente existe déjà : rechargez la liste.",
+			"close": "Fermer"
 		}
 	},
 	"team": {
