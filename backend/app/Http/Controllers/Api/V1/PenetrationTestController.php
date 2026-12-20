@@ -15,6 +15,7 @@ use App\Models\Phase;
 use App\Models\Tenant;
 use App\Models\TestStatusChange;
 use App\Models\User;
+use App\Policies\DocumentPolicy;
 use App\Policies\PenetrationTestPolicy;
 use App\Policies\ScopeObjectPolicy;
 use App\Results\TestRisk;
@@ -330,7 +331,8 @@ class PenetrationTestController extends Controller
 	/**
 	 * Représentation complète d'un test : résumé, phases, historique des statuts,
 	 * du plus récent au plus ancien, et ressources cloud incluses sans autorisation
-	 * tracée du fournisseur (alerte avant le passage « En cours », engagement-7).
+	 * tracée du fournisseur (alerte avant le passage « En cours », engagement-7),
+	 * enfin droit de l'utilisateur de déposer dans la GED (équipe du test).
 	 *
 	 * @param PenetrationTest $test Test à présenter (relations chargées).
 	 * @param User $user Utilisateur courant.
@@ -358,6 +360,8 @@ class PenetrationTestController extends Controller
 				];
 			})->all(),
 			'missing_authorizations' => $test->missingAuthorizations(),
+			// Dépôt dans la GED réservé à l'équipe du test : secrets des comptes (engagement-7).
+			'can_upload_documents' => DocumentPolicy::isTeamMember($user, $test),
 		];
 	}
 

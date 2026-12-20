@@ -73,7 +73,7 @@ test('le diagramme du réseau se génère depuis le périmètre et s\'enregistre
 	await expect(figure).toContainText('srv-web01')
 	// Libellés en texte SVG : les sauts de ligne deviennent des lignes, pas du texte « <br/> ».
 	await expect(figure).not.toContainText('<br')
-	await page.getByRole('button', { name: fr.common.save }).click()
+	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
 	await expect(page.getByText(fr.common.saved)).toBeVisible()
 	await expectNoAccessibilityViolations(page)
 
@@ -109,7 +109,7 @@ test('les méthodologies signalent une méthodologie non maintenue et rattachent
 	await expect(page.getByLabel(fr.methodologies.choose).locator('option', { hasText: 'PTES' })).toHaveCount(0)
 	await row.getByRole('button', { name: fr.methodologies.editNamed.replace('{name}', 'PTES') }).click()
 	await page.getByRole('textbox', { name: 'Nettoyage' }).fill('Reporting')
-	await page.getByRole('button', { name: fr.common.save }).click()
+	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
 	await expect(row.getByText('Nettoyage → Reporting')).toBeVisible()
 	await expectNoAccessibilityViolations(page)
 })

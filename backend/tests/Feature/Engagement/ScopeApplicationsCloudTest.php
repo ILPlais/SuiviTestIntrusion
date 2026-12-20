@@ -109,7 +109,11 @@ class ScopeApplicationsCloudTest extends TestCase
 	public function test_the_project_manager_activates_the_scope_modules(): void
 	{
 		Sanctum::actingAs($this->manager);
-		$this->getJson("/api/v1/tests/{$this->test->id}")->assertOk()->assertJsonPath('data.scope_modules', []);
+		// Hors de l'équipe du test : pas de dépôt dans la GED, donc pas de secret.
+		$this->getJson("/api/v1/tests/{$this->test->id}")
+			->assertOk()
+			->assertJsonPath('data.scope_modules', [])
+			->assertJsonPath('data.can_upload_documents', false);
 
 		$this->putJson("/api/v1/tests/{$this->test->id}/scope-modules", ['modules' => ['cloud', 'applications']])
 			->assertOk()
@@ -177,6 +181,13 @@ class ScopeApplicationsCloudTest extends TestCase
 			->assertJsonPath('data.application.environment', 'staging')
 			->assertJsonPath('data.application.documentation', ['openapi', 'source_code'])
 			->assertJsonPath('data.application.excluded_functions', 'Virements réels');
+
+		// URL longue (2048 caractères admis) : le libellé déduit s'arrête à 255.
+		$long = 'https://app.example.org/?q='.str_repeat('a', 300);
+		$this->postJson("/api/v1/tests/{$this->test->id}/scope-objects", ['type' => 'application', 'kind' => 'web', 'locator' => $long])
+			->assertCreated()
+			->assertJsonPath('data.label', mb_substr($long, 0, 255))
+			->assertJsonPath('data.application.locator', $long);
 
 		foreach ([
 			['kind' => 'desktop'],

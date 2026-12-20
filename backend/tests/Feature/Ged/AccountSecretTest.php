@@ -59,6 +59,7 @@ class AccountSecretTest extends TestCase
 	public function test_a_secret_is_linked_to_an_account_of_the_test_only(): void
 	{
 		Sanctum::actingAs($this->tester);
+		$this->getJson("/api/v1/tests/{$this->test->id}")->assertOk()->assertJsonPath('data.can_upload_documents', true);
 		$account = $this->scopeObject(['type' => 'account', 'username' => 'admin', 'role_description' => 'Administrateur']);
 		$host = $this->scopeObject(['type' => 'host', 'address' => '203.0.113.10']);
 		$other = $this->openTest('PT-2');

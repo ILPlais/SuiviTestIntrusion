@@ -21,6 +21,7 @@ use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -103,7 +104,18 @@ class ScopeObjectController extends Controller
 		$valid['type'] = $type->value;
 		$this->ensureFreePort($type, $test, null, $valid);
 
-		return $this->detailResponse($request, ScopeObject::declare($test, $valid), 201);
+		// Sous-module relu sous verrou de la ligne du test (même verrou que
+		// ScopeModuleController::update) : pas de déclaration pendant sa désactivation.
+		$object = DB::transaction(function () use ($test, $type, $valid): ScopeObject {
+			$locked = PenetrationTest::query()->whereKey($test->id)->lockForUpdate()->firstOrFail();
+			if (! $locked->hasScopeModule($type->module())) {
+				throw ValidationException::withMessages(['type' => [__('validation.custom.type.module_inactive')]]);
+			}
+
+			return ScopeObject::declare($locked, $valid);
+		}, 3);
+
+		return $this->detailResponse($request, $object, 201);
 	}
 
 	/**

@@ -99,6 +99,10 @@ const accountForm = ref({ parent_id: '', username: '', role_description: '' })
 
 /** Documents du test : les secrets des comptes en font partie (lien « scope_object »). */
 const documents = ref<EvidenceDocument[]>([])
+/** Vrai si la liste des documents n'a pas pu être lue : secrets ni affichés ni déposés. */
+const secretsUnavailable = ref(false)
+/** Numéro de la dernière lecture des documents : une réponse dépassée est ignorée. */
+let secretsRequest = 0
 /** Sous-modules cochés dans le formulaire du chef de projet. */
 const moduleChoice = ref<ActivableScopeModule[]>([])
 
@@ -140,12 +144,15 @@ const hostings = computed(() => [...grouped.value.hosts.map((entry) => entry.hos
 /** Rattachements possibles d'un compte : machines, puis applications. */
 const accountParents = computed(() => [...grouped.value.hosts.map((entry) => entry.host), ...grouped.value.applications.map((entry) => entry.application)])
 
-/** Secret de chaque compte : dernière version du document lié au compte. */
+/**
+ * Secret de chaque compte : dernière version du document lié au compte. La GED
+ * liste du plus récent au plus ancien : le premier document trouvé l'emporte.
+ */
 const secrets = computed(() => {
 	const byAccount = new Map<string, EvidenceDocument>()
 	for (const document of documents.value) {
 		for (const link of document.links) {
-			if (link.type === 'scope_object' && !document.superseded) {
+			if (link.type === 'scope_object' && !document.superseded && !byAccount.has(link.id)) {
 				byAccount.set(link.id, document)
 			}
 		}
@@ -225,19 +232,23 @@ async function load(id: string): Promise<void> {
 
 /**
  * Charge les documents du test pour retrouver les secrets des comptes. Un
- * échec ne bloque pas le périmètre : les comptes s'affichent sans secret.
+ * échec ne bloque pas le périmètre : la colonne Secret le signale, sans
+ * proposer de dépôt qui doublerait un secret existant.
  *
  * @param id Identifiant du test.
  */
 async function loadSecrets(id: string): Promise<void> {
+	const request = ++secretsRequest
 	try {
 		const received = await fetchDocuments(id)
-		if (id === props.id) {
+		if (id === props.id && request === secretsRequest) {
 			documents.value = received
+			secretsUnavailable.value = false
 		}
 	} catch {
-		if (id === props.id) {
+		if (id === props.id && request === secretsRequest) {
 			documents.value = []
+			secretsUnavailable.value = true
 		}
 	}
 }
@@ -257,6 +268,7 @@ async function open(id: string): Promise<void> {
 	test.value = null
 	objects.value = []
 	documents.value = []
+	secretsUnavailable.value = false
 	missing.value = false
 	editing.value = null
 	message.value = null
@@ -745,11 +757,13 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 						<td>{{ entry.account.account?.role_description ?? '' }}</td>
 						<td>{{ entry.parentLabel ?? t('scope.noParent') }}</td>
 						<td>
+							<span v-if="secretsUnavailable">{{ t('secrets.unavailable') }}</span>
 							<AccountSecret
+								v-else
 								:test-id="id"
 								:account="entry.account"
 								:secret="secrets.get(entry.account.id) ?? null"
-								:can-write="canManage"
+								:can-write="test.can_upload_documents"
 								@saved="loadSecrets(id)"
 							/>
 						</td>

@@ -93,7 +93,16 @@ describe('groupScope : applications et ressources cloud (engagement-7)', () => {
 	})
 
 	it('trie les ressources cloud par libellé', () => {
-		const resource = (id: string, label: string) => object({ id, type: 'cloud_resource', label, cloud_resource: { provider: 'saas', kind: 'saas_service', identifier: label, regions: null, services_included: null, services_excluded: null, access: null, authorization_reference: null, authorization_date: null, cost_constraints: null } })
+		/**
+		 * Service SaaS minimal.
+		 *
+		 * @param id Identifiant de l'objet.
+		 * @param label Libellé et identifiant chez l'éditeur.
+		 * @returns La ressource cloud.
+		 */
+		function resource(id: string, label: string): ScopeObject {
+			return object({ id, type: 'cloud_resource', label, cloud_resource: { provider: 'saas', kind: 'saas_service', identifier: label, regions: null, services_included: null, services_excluded: null, access: null, authorization_reference: null, authorization_date: null, cost_constraints: null } })
+		}
 
 		expect(groupScope([resource('C2', 'crm.example.com'), resource('C1', 'abonnement-prod')]).cloudResources.map((entry) => entry.id)).toEqual(['C1', 'C2'])
 	})

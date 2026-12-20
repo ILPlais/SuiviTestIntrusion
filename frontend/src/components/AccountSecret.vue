@@ -3,17 +3,23 @@
 	passe ou clé, chiffré dans le navigateur pour l'équipe du test et rangé dans
 	la GED comme une preuve, lié au compte. Le serveur ne voit jamais le clair.
 
-	- « Enregistrer le secret » chiffre la saisie et la dépose ; « Remplacer »
-	  dépose une nouvelle version du même document (historique de la GED).
+	- « Enregistrer un secret » chiffre la saisie et la dépose ; « Remplacer »
+	  dépose une nouvelle version du même document (historique de la GED). Avant
+	  un premier dépôt, la liste des documents est relue : un secret déposé
+	  entre-temps par un collègue est remplacé, jamais doublé.
+	- Le secret est enveloppé et complété jusqu'à une taille fixe avant le
+	  chiffrement (utils/accountSecret) : la taille visible ne livre pas sa
+	  longueur.
 	- « Afficher » déchiffre la dernière version dans le Worker de session
-	  (coffre déverrouillé) ; le clair n'est affiché que comme du texte et oublié
-	  au masquage.
+	  (coffre déverrouillé) ; le clair n'est affiché que comme du texte, et oublié
+	  au masquage, au verrouillage du coffre et au changement de version.
 -->
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
 import {
+	fetchDocuments,
 	NoDocumentKeyError,
 	NoTeamKeyError,
 	openEvidence,
@@ -23,6 +29,8 @@ import {
 } from '../api/documents'
 import type { ScopeObject } from '../api/scope'
 import { CryptoError } from '../crypto'
+import { useAuthStore } from '../stores/auth'
+import { decodeSecret, encodeSecret } from '../utils/accountSecret'
 import ActionIcon from './ActionIcon.vue'
 
 const props = defineProps<{
@@ -37,11 +45,12 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-	/** Secret déposé : la liste des documents est à relire. */
+	/** Secret déposé, ou remplacé entre-temps : la liste des documents est à relire. */
 	saved: []
 }>()
 
 const { t } = useI18n()
+const auth = useAuthStore()
 
 /** Saisie du secret, vidée après le dépôt. */
 const draft = ref('')
@@ -51,6 +60,27 @@ const busy = ref(false)
 const revealed = ref<string | null>(null)
 const error = ref<string | null>(null)
 const message = ref<string | null>(null)
+
+// Le clair ne survit ni au verrouillage du coffre ni à une nouvelle version.
+watch(() => auth.vaultUnlocked, (unlocked) => {
+	if (!unlocked) {
+		revealed.value = null
+	}
+})
+watch(() => props.secret?.id, () => {
+	revealed.value = null
+})
+
+/**
+ * Dernière version du secret du compte dans la GED, relue à l'instant.
+ *
+ * @returns Le document, ou null s'il n'y en a pas.
+ */
+async function currentSecret(): Promise<EvidenceDocument | null> {
+	const documents = await fetchDocuments(props.testId)
+
+	return documents.find((document) => !document.superseded && document.links.some((link) => link.type === 'scope_object' && link.id === props.account.id)) ?? null
+}
 
 /**
  * Message d'une erreur de dépôt ou de lecture.
@@ -71,6 +101,9 @@ function failure(caught: unknown): string {
 	if (caught instanceof ApiError && caught.status === 403) {
 		return t('secrets.forbidden')
 	}
+	if (caught instanceof ApiError && caught.status === 409) {
+		return t('secrets.conflict')
+	}
 	if (caught instanceof ApiError && caught.status === 422) {
 		return caught.firstMessage()
 	}
@@ -87,13 +120,15 @@ async function save(): Promise<void> {
 	error.value = null
 	message.value = null
 	try {
-		const file = new File([draft.value], `secret-${props.account.label}.txt`, { type: 'text/plain' })
+		const file = new File([encodeSecret(draft.value)], `secret-${props.account.label}.txt`, { type: 'text/plain' })
 		// Texte saisi ici, jamais un fichier choisi : pas d'exécutable possible.
 		const check = { type: 'text/plain', executable: false }
-		if (props.secret === null) {
+		// Premier dépôt : un collègue a pu en faire un depuis l'affichage de la liste.
+		const existing = props.secret ?? await currentSecret()
+		if (existing === null) {
 			await uploadEvidence(props.testId, file, [{ type: 'scope_object', id: props.account.id }], check, false)
 		} else {
-			await uploadVersion(props.secret.id, file, check, false)
+			await uploadVersion(existing.id, file, check, false)
 		}
 		draft.value = ''
 		editing.value = false
@@ -102,6 +137,10 @@ async function save(): Promise<void> {
 		emit('saved')
 	} catch (caught) {
 		error.value = failure(caught)
+		// Version remplacée entre-temps : la liste est relue, la saisie gardée.
+		if (caught instanceof ApiError && caught.status === 409) {
+			emit('saved')
+		}
 	} finally {
 		busy.value = false
 	}
@@ -121,7 +160,7 @@ async function toggleReveal(): Promise<void> {
 	message.value = null
 	try {
 		const { plain } = await openEvidence(props.secret.id)
-		revealed.value = await plain.text()
+		revealed.value = decodeSecret(await plain.text())
 	} catch (caught) {
 		error.value = failure(caught)
 	} finally {

@@ -246,7 +246,7 @@ function hostingOption(hosting: ScopeObject): string {
 			<input
 				id="application-plateformes"
 				v-model="form.platforms"
-				maxlength="2000"
+				maxlength="255"
 				aria-describedby="application-plateformes-aide"
 			>
 			<small id="application-plateformes-aide">{{ t('applications.platformsHelp') }}</small>

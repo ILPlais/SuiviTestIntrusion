@@ -1061,7 +1061,7 @@
 	},
 	"secrets": {
 		"column": "Secret",
-		"none": "aucun secret",
+		"none": "aucun secret accessible",
 		"show": "Afficher",
 		"hide": "Masquer",
 		"set": "Enregistrer un secret",
@@ -1071,6 +1071,8 @@
 		"encrypt": "Chiffrer et enregistrer",
 		"saved": "Secret chiffré et enregistré dans la GED.",
 		"forbidden": "Seuls les membres de l’équipe du test enregistrent un secret.",
-		"failed": "Le secret n’a pas pu être enregistré ou lu. Réessayez."
+		"failed": "Le secret n’a pas pu être enregistré ou lu. Réessayez.",
+		"conflict": "Le secret a été remplacé entre-temps par un membre de l’équipe : affichez-le, puis recommencez si besoin.",
+		"unavailable": "secrets indisponibles"
 	}
 }

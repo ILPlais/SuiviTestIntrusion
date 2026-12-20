@@ -196,7 +196,8 @@ class ScopeObject extends Model
 			ScopeObjectType::Host => self::filled($detail->getAttribute('hostname')) ?? (string) $detail->getAttribute('address'),
 			ScopeObjectType::Service => trim($detail->getAttribute('port').'/'.$detail->getAttribute('protocol')?->value.' '.$detail->getAttribute('name')),
 			ScopeObjectType::Account => (string) $detail->getAttribute('username'),
-			ScopeObjectType::Application => (string) $detail->getAttribute('locator'),
+			// L'URL admet 2048 caractères, le libellé 255 (colonne de scope_objects).
+			ScopeObjectType::Application => mb_substr((string) $detail->getAttribute('locator'), 0, 255),
 			ScopeObjectType::CloudResource => (string) $detail->getAttribute('identifier'),
 		};
 	}

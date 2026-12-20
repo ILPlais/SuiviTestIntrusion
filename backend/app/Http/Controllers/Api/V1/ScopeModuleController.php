@@ -9,6 +9,7 @@ use App\Models\PenetrationTest;
 use App\Models\ScopeObject;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -52,20 +53,28 @@ class ScopeModuleController extends Controller
 		/** @var list<string> $modules */
 		$modules = array_values($valid['modules']);
 
-		foreach (ScopeObjectType::cases() as $type) {
-			$module = $type->module();
-			if (! in_array($module, self::ACTIVABLE, true) || in_array($module->value, $modules, true)) {
-				continue;
+		// Verrou de la ligne du test : une déclaration simultanée d'application ou de
+		// ressource cloud (ScopeObjectController::store, même verrou) ne peut pas
+		// glisser un objet dans un sous-module en cours de désactivation.
+		$saved = DB::transaction(function () use ($test, $values, $modules): array {
+			$locked = PenetrationTest::query()->whereKey($test->id)->lockForUpdate()->firstOrFail();
+			foreach (ScopeObjectType::cases() as $type) {
+				$module = $type->module();
+				if (! in_array($module, self::ACTIVABLE, true) || in_array($module->value, $modules, true)) {
+					continue;
+				}
+				if (ScopeObject::query()->where('test_id', $locked->id)->where('type', $type->value)->exists()) {
+					throw ValidationException::withMessages(['modules' => [__('validation.custom.modules.in_use')]]);
+				}
 			}
-			if (ScopeObject::query()->where('test_id', $test->id)->where('type', $type->value)->exists()) {
-				throw ValidationException::withMessages(['modules' => [__('validation.custom.modules.in_use')]]);
-			}
-		}
 
-		// Ordre fixe (celui de l'énumération) : la réponse ne dépend pas de la saisie.
-		$test->scope_modules = array_values(array_intersect($values, $modules));
-		$test->save();
+			// Ordre fixe (celui de l'énumération) : la réponse ne dépend pas de la saisie.
+			$locked->scope_modules = array_values(array_intersect($values, $modules));
+			$locked->save();
 
-		return new JsonResponse(['data' => ['modules' => $test->scope_modules]]);
+			return $locked->scope_modules;
+		}, 3);
+
+		return new JsonResponse(['data' => ['modules' => $saved]]);
 	}
 }
