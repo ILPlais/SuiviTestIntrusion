@@ -118,7 +118,8 @@
 		"listCount": "Tests affichés : {shown} sur {total}",
 		"period": "Période prévue",
 		"risk": "Risque",
-		"noRisk": "aucun"
+		"noRisk": "aucun",
+		"missingAuthorizations": "Autorisation du fournisseur non tracée (référence et date) pour ces ressources cloud incluses : vérifiez-la avant de passer le test « En cours »."
 	},
 	"testMenu": {
 		"label": "Sections du test",
@@ -297,7 +298,8 @@
 			"versionNeedsKey": "Seul un détenteur de la clé peut déposer une nouvelle version.",
 			"versionConflict": "Une version plus récente existe déjà : rechargez la liste.",
 			"close": "Fermer"
-		}
+		},
+		"accountSecret": "Secret d’un compte"
 	},
 	"team": {
 		"heading": "Équipe du test",
@@ -329,9 +331,11 @@
 		"tabsLabel": "Vues du périmètre",
 		"tabs": {
 			"network": "Réseau ({count})",
+			"applications": "Applications ({count})",
+			"cloud": "Cloud et SaaS ({count})",
 			"diagram": "Diagramme"
 		},
-		"noSecret": "Les secrets des comptes (mots de passe, clés) ne sont pas saisis ici : ils seront chiffrés dans le navigateur avec la GED.",
+		"noSecret": "Le secret d’un compte (mot de passe, clé) est chiffré dans votre navigateur pour l’équipe du test et rangé dans la GED : le serveur ne voit jamais le clair.",
 		"hosts": "Machines",
 		"hostsCaption": "Machines du périmètre et leurs services",
 		"accounts": "Comptes de test",
@@ -375,7 +379,16 @@
 		},
 		"addressColumn": "Adresse",
 		"excludeShort": "Exclure",
-		"includeShort": "Inclure"
+		"includeShort": "Inclure",
+		"accountParent": "Machine ou application",
+		"noParent": "aucun rattachement",
+		"parentHost": "Machine {label}",
+		"parentApplication": "Application {label}",
+		"modules": {
+			"legend": "Sous-modules du périmètre",
+			"save": "Enregistrer les sous-modules",
+			"saved": "Sous-modules du périmètre enregistrés."
+		}
 	},
 	"diagram": {
 		"heading": "Diagramme du réseau",
@@ -967,5 +980,97 @@
 		},
 		"up": "↑",
 		"down": "↓"
+	},
+	"applications": {
+		"add": "Ajouter une application",
+		"caption": "Applications du périmètre",
+		"application": "Application",
+		"kind": "Type d’application",
+		"kinds": {
+			"web": "Application web",
+			"api": "API",
+			"mobile": "Application mobile"
+		},
+		"kindAndEnvironment": "Type et environnement",
+		"url": "URL",
+		"package": "Identifiant du paquet",
+		"environment": "Environnement",
+		"environments": {
+			"production": "Production",
+			"staging": "Préproduction",
+			"testing": "Recette"
+		},
+		"platforms": "Plateformes",
+		"platformsHelp": "Systèmes et versions minimales, par exemple : Android 10+, iOS 16+.",
+		"documentation": "Documentation fournie",
+		"documentations": {
+			"openapi": "OpenAPI",
+			"graphql": "Schéma GraphQL",
+			"postman": "Collection Postman",
+			"source_code": "Code source"
+		},
+		"excludedFunctions": "Fonctions exclues",
+		"hosting": "Hébergement",
+		"noHosting": "aucun hébergement",
+		"hostingHost": "Machine {label}",
+		"hostingCloud": "Ressource cloud {label}",
+		"noAccount": "aucun compte",
+		"versionShort": "version {version}",
+		"confirmDelete": "Supprimer « {label} » du périmètre ? Ses comptes de test restent, détachés."
+	},
+	"cloud": {
+		"add": "Ajouter une ressource cloud ou SaaS",
+		"caption": "Ressources cloud et SaaS du périmètre",
+		"resource": "Ressource",
+		"provider": "Fournisseur",
+		"providers": {
+			"aws": "AWS",
+			"azure": "Microsoft Azure",
+			"gcp": "Google Cloud",
+			"saas": "Éditeur SaaS",
+			"other": "Autre fournisseur"
+		},
+		"kind": "Type de ressource",
+		"kinds": {
+			"account": "Compte, abonnement ou projet",
+			"identity_tenant": "Tenant d’identité",
+			"kubernetes_cluster": "Cluster Kubernetes",
+			"container_registry": "Registre de conteneurs",
+			"ci_cd": "Chaîne CI/CD",
+			"saas_service": "Service SaaS"
+		},
+		"providerAndKind": "Fournisseur et type",
+		"identifier": "Identifiant chez le fournisseur",
+		"regions": "Régions",
+		"services": "Services",
+		"servicesIncluded": "Services inclus",
+		"servicesExcluded": "Services exclus",
+		"includedList": "Inclus : {services}",
+		"excludedList": "Exclus : {services}",
+		"access": "Accès fourni",
+		"accessHelp": "Rôle ou compte d’audit fourni à l’équipe, sans secret.",
+		"accessShort": "Accès : {access}",
+		"authorization": "Autorisation du fournisseur",
+		"authorizationReference": "Référence de l’autorisation du fournisseur ou de l’éditeur",
+		"authorizationDate": "Date de l’autorisation",
+		"authorizedOn": "{reference} du {date}",
+		"authorizationMissing": "Autorisation à tracer",
+		"costConstraints": "Contraintes de coût",
+		"costShort": "Coût : {constraints}",
+		"confirmDelete": "Supprimer « {label} » du périmètre ? Les applications qu’elle héberge restent, détachées."
+	},
+	"secrets": {
+		"column": "Secret",
+		"none": "aucun secret",
+		"show": "Afficher",
+		"hide": "Masquer",
+		"set": "Enregistrer un secret",
+		"replace": "Remplacer",
+		"of": "le secret de {label}",
+		"label": "Secret de {label} (mot de passe ou clé)",
+		"encrypt": "Chiffrer et enregistrer",
+		"saved": "Secret chiffré et enregistré dans la GED.",
+		"forbidden": "Seuls les membres de l’équipe du test enregistrent un secret.",
+		"failed": "Le secret n’a pas pu être enregistré ou lu. Réessayez."
 	}
 }

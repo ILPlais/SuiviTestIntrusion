@@ -7,6 +7,9 @@
 	les membres de l'organisation, avec les phases et l'historique des statuts ;
 	modification et changement de statut par un chef de projet de l'organisation
 	ou un administrateur ; suppression par un administrateur.
+
+	Alerte au passage « En cours » (engagement-7) : ressources cloud incluses
+	dont l'autorisation du fournisseur (référence et date) n'est pas tracée.
 -->
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
@@ -370,6 +373,21 @@ watch(() => props.id, load, { immediate: true })
 					v-model="transition.comment"
 					maxlength="2000"
 				/>
+				<div
+					v-if="transition.status === 'in_progress' && test.missing_authorizations.length > 0"
+					class="warn"
+					role="alert"
+				>
+					<p>{{ t('tests.missingAuthorizations') }}</p>
+					<ul>
+						<li
+							v-for="resource in test.missing_authorizations"
+							:key="resource.id"
+						>
+							{{ resource.label }}
+						</li>
+					</ul>
+				</div>
 				<button
 					type="submit"
 					:disabled="busy"

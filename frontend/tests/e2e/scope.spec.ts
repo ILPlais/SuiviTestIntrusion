@@ -84,7 +84,7 @@ test('un administrateur déclare le périmètre réseau d\'un test', async ({ pa
 	const addAccount = page.getByRole('group', { name: fr.scope.addAccount })
 	await addAccount.getByLabel(fr.scope.username).fill('client.test1')
 	await addAccount.getByLabel(fr.scope.roleDescription).fill('Client particulier')
-	await addAccount.getByLabel(fr.scope.host).selectOption({ label: 'srv-web01' })
+	await addAccount.getByLabel(fr.scope.accountParent).selectOption({ label: fr.scope.parentHost.replace('{label}', 'srv-web01') })
 	await addAccount.getByRole('button', { name: fr.scope.create }).click()
 	const account = page.getByRole('row').filter({ hasText: 'client.test1' })
 	await expect(account.getByRole('cell', { name: 'Client particulier' })).toBeVisible()

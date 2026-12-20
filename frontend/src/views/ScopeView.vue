@@ -8,23 +8,36 @@
 	Mise en page de la maquette 04 (socle-9) : barre d'actions qui ouvre les
 	formulaires d'ajout, inclusion en badge, lignes exclues atténuées.
 
-	Aucun secret n'est saisi ici : celui d'un compte sera chiffré dans le
-	navigateur avec la GED (ged-chiffree, 13.01).
+	Le secret d'un compte (mot de passe, clé) est chiffré dans le navigateur
+	pour l'équipe du test et rangé dans la GED, lié au compte (engagement-7,
+	13.01) : le serveur ne voit jamais le clair.
 
-	Onglets (engagement-6) : « Réseau » (les objets ci-dessus) et
-	« Diagramme » (source Mermaid, générée depuis les machines déclarées).
-	Le diagramme, et Mermaid avec lui, ne se charge qu'à l'ouverture de son
-	onglet.
+	Onglets (engagement-6 et engagement-7) : « Réseau » (les objets ci-dessus),
+	« Applications » et « Cloud et SaaS » quand leur sous-module est activé pour
+	le test par le chef de projet, et « Diagramme » (source Mermaid, générée
+	depuis les machines déclarées). Le diagramme, et Mermaid avec lui, ne se
+	charge qu'à l'ouverture de son onglet.
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ApiError, deleteJson, getJson, patchJson, postJson } from '../api/client'
+import { ApiError, deleteJson, getJson, patchJson, postJson, putJson } from '../api/client'
+import { fetchDocuments, type EvidenceDocument } from '../api/documents'
 import type { PenetrationTest } from '../api/penetrationTests'
-import { groupScope, SERVICE_PROTOCOLS, type ScopeObject, type ServiceProtocol } from '../api/scope'
+import {
+	ACTIVABLE_SCOPE_MODULES,
+	groupScope,
+	SERVICE_PROTOCOLS,
+	type ActivableScopeModule,
+	type ScopeObject,
+	type ServiceProtocol,
+} from '../api/scope'
+import AccountSecret from '../components/AccountSecret.vue'
 import ActionIcon from '../components/ActionIcon.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import NetworkDiagram from '../components/NetworkDiagram.vue'
+import ScopeApplications from '../components/ScopeApplications.vue'
+import ScopeCloudResources from '../components/ScopeCloudResources.vue'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -49,23 +62,26 @@ function emptyCommon(): CommonFields {
 	return { included: true, comment: '', constraints: '' }
 }
 
-/** Onglets de l'écran ; Applications et Cloud viendront avec engagement-7. */
-const TABS = ['network', 'diagram'] as const
+/** Onglets de l'écran, dans l'ordre d'affichage. */
+const TABS = ['network', 'applications', 'cloud', 'diagram'] as const
 
-const tab = ref<typeof TABS[number]>('network')
+/** Onglet de l'écran. */
+type Tab = typeof TABS[number]
+
+const tab = ref<Tab>('network')
 /**
  * Onglets déjà ouverts : leur panneau, monté à la première ouverture (Mermaid
  * et les données ne sont chargés qu'à la demande), reste ensuite monté, si
  * bien qu'une saisie non enregistrée survit au passage par un autre onglet.
  */
-const opened = ref(new Set<typeof TABS[number]>([tab.value]))
+const opened = ref(new Set<Tab>([tab.value]))
 
 /**
  * Affiche un onglet et le retient comme ouvert.
  *
  * @param name Onglet choisi.
  */
-function selectTab(name: typeof TABS[number]): void {
+function selectTab(name: Tab): void {
 	tab.value = name
 	opened.value.add(name)
 }
@@ -80,6 +96,11 @@ const error = ref<string | null>(null)
 const hostForm = ref({ address: '', hostname: '', operating_system: '', ...emptyCommon() })
 const serviceForm = ref({ parent_id: '', protocol: 'tcp' as ServiceProtocol, port: '', name: '', version: '' })
 const accountForm = ref({ parent_id: '', username: '', role_description: '' })
+
+/** Documents du test : les secrets des comptes en font partie (lien « scope_object »). */
+const documents = ref<EvidenceDocument[]>([])
+/** Sous-modules cochés dans le formulaire du chef de projet. */
+const moduleChoice = ref<ActivableScopeModule[]>([])
 
 /** Formulaire d'ajout ouvert depuis la barre d'actions (maquette 04), ou aucun. */
 const adding = ref<'host' | 'service' | 'account' | null>(null)
@@ -101,11 +122,56 @@ const DETAIL_LABELS: Record<string, string> = {
 	role_description: 'scope.roleDescription',
 }
 
-/** Périmètre regroupé : machines et leurs services, comptes. */
+/** Périmètre regroupé : machines et leurs services, comptes, applications, ressources cloud. */
 const grouped = computed(() => groupScope(objects.value))
 
 /** Vrai si l'utilisateur peut tenir le périmètre. */
 const canManage = computed(() => test.value?.can_manage_scope === true)
+
+/** Sous-modules activés pour le test, en plus du réseau. */
+const modules = computed<ActivableScopeModule[]>(() => test.value?.scope_modules ?? [])
+
+/** Onglets affichés : Applications et Cloud seulement si leur sous-module est activé. */
+const visibleTabs = computed(() => TABS.filter((name) => (name !== 'applications' && name !== 'cloud') || modules.value.includes(name)))
+
+/** Hébergements possibles d'une application : machines, puis ressources cloud. */
+const hostings = computed(() => [...grouped.value.hosts.map((entry) => entry.host), ...grouped.value.cloudResources])
+
+/** Rattachements possibles d'un compte : machines, puis applications. */
+const accountParents = computed(() => [...grouped.value.hosts.map((entry) => entry.host), ...grouped.value.applications.map((entry) => entry.application)])
+
+/** Secret de chaque compte : dernière version du document lié au compte. */
+const secrets = computed(() => {
+	const byAccount = new Map<string, EvidenceDocument>()
+	for (const document of documents.value) {
+		for (const link of document.links) {
+			if (link.type === 'scope_object' && !document.superseded) {
+				byAccount.set(link.id, document)
+			}
+		}
+	}
+
+	return byAccount
+})
+
+/**
+ * Libellé d'un onglet, avec le nombre d'objets qu'il montre.
+ *
+ * @param name Onglet.
+ * @returns Le libellé.
+ */
+function tabLabel(name: Tab): string {
+	switch (name) {
+		case 'network':
+			return t('scope.tabs.network', { count: objects.value.filter((object) => ['host', 'service', 'account'].includes(object.type)).length })
+		case 'applications':
+			return t('scope.tabs.applications', { count: grouped.value.applications.length })
+		case 'cloud':
+			return t('scope.tabs.cloud', { count: grouped.value.cloudResources.length })
+		default:
+			return t('scope.tabs.diagram')
+	}
+}
 
 /** Champs du détail de l'objet modifié. */
 const editedDetailFields = computed(() => Object.keys(DETAIL_LABELS).filter((field) => field in editForm.value))
@@ -141,7 +207,9 @@ async function load(id: string): Promise<void> {
 		if (id === props.id) {
 			test.value = received
 			objects.value = all
+			moduleChoice.value = [...received.scope_modules]
 		}
+		await loadSecrets(id)
 	} catch (caught) {
 		if (id === props.id) {
 			missing.value = caught instanceof ApiError && caught.status === 404
@@ -156,6 +224,31 @@ async function load(id: string): Promise<void> {
 }
 
 /**
+ * Charge les documents du test pour retrouver les secrets des comptes. Un
+ * échec ne bloque pas le périmètre : les comptes s'affichent sans secret.
+ *
+ * @param id Identifiant du test.
+ */
+async function loadSecrets(id: string): Promise<void> {
+	try {
+		const received = await fetchDocuments(id)
+		if (id === props.id) {
+			documents.value = received
+		}
+	} catch {
+		if (id === props.id) {
+			documents.value = []
+		}
+	}
+}
+
+/** Enregistre les sous-modules cochés (chef de projet), puis recharge le test. */
+async function saveModules(): Promise<void> {
+	const chosen = ACTIVABLE_SCOPE_MODULES.filter((module) => moduleChoice.value.includes(module))
+	await write(() => putJson(`/tests/${encodeURIComponent(props.id)}/scope-modules`, { modules: chosen }), t('scope.modules.saved'))
+}
+
+/**
  * Ouvre un autre test : rien du précédent ne subsiste.
  *
  * @param id Identifiant du test.
@@ -163,6 +256,7 @@ async function load(id: string): Promise<void> {
 async function open(id: string): Promise<void> {
 	test.value = null
 	objects.value = []
+	documents.value = []
 	missing.value = false
 	editing.value = null
 	message.value = null
@@ -320,6 +414,13 @@ async function remove(object: ScopeObject): Promise<void> {
 
 watch(() => props.id, open, { immediate: true })
 
+// Un sous-module désactivé emporte son onglet : retour à l'onglet Réseau.
+watch(visibleTabs, (tabs) => {
+	if (!tabs.includes(tab.value)) {
+		selectTab('network')
+	}
+})
+
 // Le formulaire de service vise toujours une machine existante : sans valeur
 // présélectionnée, la liste obligatoire resterait vide et bloquerait l'envoi.
 watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
@@ -351,13 +452,41 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 		visible-label
 	/>
 	<template v-if="test">
+		<form
+			v-if="test.can_manage"
+			class="toolbar"
+			@submit.prevent="saveModules"
+		>
+			<fieldset>
+				<legend>{{ t('scope.modules.legend') }}</legend>
+				<label
+					v-for="module in ACTIVABLE_SCOPE_MODULES"
+					:key="module"
+				>
+					<input
+						v-model="moduleChoice"
+						type="checkbox"
+						:value="module"
+					> {{ t(`questionnaire.modules.${module}`) }}
+				</label>
+			</fieldset>
+			<button
+				type="submit"
+				:disabled="busy"
+			>
+				<ActionIcon
+					name="save"
+					:busy="busy"
+				/>{{ t('scope.modules.save') }}
+			</button>
+		</form>
 		<div
 			class="tabs"
 			role="tablist"
 			:aria-label="t('scope.tabsLabel')"
 		>
 			<button
-				v-for="name in TABS"
+				v-for="name in visibleTabs"
 				:id="`perimetre-onglet-${name}`"
 				:key="name"
 				type="button"
@@ -366,8 +495,39 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 				:aria-controls="`perimetre-panneau-${name}`"
 				@click="selectTab(name)"
 			>
-				{{ name === 'network' ? t('scope.tabs.network', { count: objects.length }) : t('scope.tabs.diagram') }}
+				{{ tabLabel(name) }}
 			</button>
+		</div>
+		<div
+			v-if="opened.has('applications') && modules.includes('applications')"
+			v-show="tab === 'applications'"
+			id="perimetre-panneau-applications"
+			role="tabpanel"
+			aria-labelledby="perimetre-onglet-applications"
+		>
+			<ScopeApplications
+				:test-id="id"
+				:entries="grouped.applications"
+				:hostings="hostings"
+				:can-manage="canManage"
+				:busy="busy"
+				:write="write"
+			/>
+		</div>
+		<div
+			v-if="opened.has('cloud') && modules.includes('cloud')"
+			v-show="tab === 'cloud'"
+			id="perimetre-panneau-cloud"
+			role="tabpanel"
+			aria-labelledby="perimetre-onglet-cloud"
+		>
+			<ScopeCloudResources
+				:test-id="id"
+				:resources="grouped.cloudResources"
+				:can-manage="canManage"
+				:busy="busy"
+				:write="write"
+			/>
 		</div>
 		<div
 			v-if="opened.has('diagram')"
@@ -554,7 +714,10 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 							{{ t('scope.roleDescription') }}
 						</th>
 						<th scope="col">
-							{{ t('scope.host') }}
+							{{ t('scope.accountParent') }}
+						</th>
+						<th scope="col">
+							{{ t('secrets.column') }}
 						</th>
 						<th scope="col">
 							{{ t('scope.inclusion') }}
@@ -580,7 +743,16 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 							{{ entry.account.label }}
 						</th>
 						<td>{{ entry.account.account?.role_description ?? '' }}</td>
-						<td>{{ entry.parentLabel ?? t('scope.noHost') }}</td>
+						<td>{{ entry.parentLabel ?? t('scope.noParent') }}</td>
+						<td>
+							<AccountSecret
+								:test-id="id"
+								:account="entry.account"
+								:secret="secrets.get(entry.account.id) ?? null"
+								:can-write="canManage"
+								@saved="loadSecrets(id)"
+							/>
+						</td>
 						<td>
 							<span
 								class="tag"
@@ -814,20 +986,20 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 							v-model="accountForm.role_description"
 							maxlength="255"
 						>
-						<label for="perimetre-compte-machine">{{ t('scope.host') }}</label>
+						<label for="perimetre-compte-machine">{{ t('scope.accountParent') }}</label>
 						<select
 							id="perimetre-compte-machine"
 							v-model="accountForm.parent_id"
 						>
 							<option value="">
-								{{ t('scope.noHost') }}
+								{{ t('scope.noParent') }}
 							</option>
 							<option
-								v-for="entry in grouped.hosts"
-								:key="entry.host.id"
-								:value="entry.host.id"
+								v-for="parent in accountParents"
+								:key="parent.id"
+								:value="parent.id"
 							>
-								{{ entry.host.label }}
+								{{ t(parent.type === 'host' ? 'scope.parentHost' : 'scope.parentApplication', { label: parent.label }) }}
 							</option>
 						</select>
 						<button

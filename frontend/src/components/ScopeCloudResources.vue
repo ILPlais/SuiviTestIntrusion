@@ -291,11 +291,11 @@ function day(date: string): string {
 				v-model="form.cost_constraints"
 				maxlength="2000"
 			/>
-			<label class="checkbox">
+			<label>
 				<input
 					v-model="form.included"
 					type="checkbox"
-				>{{ t('scope.includedField') }}
+				> {{ t('scope.includedField') }}
 			</label>
 			<label for="cloud-commentaire">{{ t('scope.comment') }}</label>
 			<textarea
@@ -309,7 +309,7 @@ function day(date: string): string {
 				v-model="form.constraints"
 				maxlength="2000"
 			/>
-			<div class="actions">
+			<p>
 				<button
 					type="submit"
 					:disabled="busy"
@@ -325,7 +325,7 @@ function day(date: string): string {
 				>
 					<ActionIcon name="cancel" />{{ t('common.cancel') }}
 				</button>
-			</div>
+			</p>
 		</fieldset>
 	</form>
 
