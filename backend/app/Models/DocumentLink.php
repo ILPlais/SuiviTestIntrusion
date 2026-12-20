@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Lien d'un document vers un objet métier du même test (ged-chiffree-3, 14.01) :
- * le test lui-même, une phase ou une vulnérabilité en V1.
+ * le test lui-même, une phase ou une vulnérabilité en V1, et un compte de test
+ * du périmètre (engagement-7) : son secret est un document chiffré dans le
+ * navigateur (13.01), lié au compte.
  *
  * @property string $id
  * @property string $tenant_id
@@ -32,5 +34,32 @@ class DocumentLink extends Model
 		'test' => PenetrationTest::class,
 		'phase' => Phase::class,
 		'vulnerability' => Vulnerability::class,
+		'scope_object' => ScopeObject::class,
 	];
+
+	/**
+	 * Rattache au test les documents liés à un compte de test qui va être
+	 * supprimé : le secret reste dans la GED, visible avec les documents du test,
+	 * sans lien vers un objet disparu. Un document déjà lié au test perd
+	 * seulement son lien vers le compte (le couple document, objet est unique).
+	 *
+	 * @param ScopeObject $account Compte de test supprimé.
+	 * @return void
+	 */
+	public static function relinkToTest(ScopeObject $account): void
+	{
+		$links = self::query()->where('linkable_type', 'scope_object')->where('linkable_id', $account->id)->get();
+		foreach ($links as $link) {
+			$linked = self::query()
+				->where('document_id', $link->document_id)
+				->where('linkable_type', 'test')
+				->where('linkable_id', $account->test_id)
+				->exists();
+			if ($linked) {
+				$link->delete();
+			} else {
+				$link->update(['linkable_type' => 'test', 'linkable_id' => $account->test_id]);
+			}
+		}
+	}
 }

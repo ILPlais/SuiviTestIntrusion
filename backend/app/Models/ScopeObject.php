@@ -13,11 +13,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Objet du périmètre d'un test (engagement-4, 11.07, 14.01), table `scope_objects`.
+ * Objet du périmètre d'un test (engagement-4 et engagement-7, 11.07, 14.01), table `scope_objects`.
  *
  * Champs communs à tous les types (inclusion, commentaire, contraintes
  * horaires) ; les champs propres à chaque type sont dans une table de détail
- * (ScopeHost, ScopeService, ScopeAccount). Un objet se crée par declare(), se
+ * (ScopeHost, ScopeService, ScopeAccount, ScopeApplication, ScopeCloudResource).
+ * Un objet se crée par declare(), se
  * modifie par amend() et se supprime par remove(), qui gèrent ensemble l'objet
  * et son détail. Le type et le test ne changent jamais.
  *
@@ -59,6 +60,8 @@ class ScopeObject extends Model
 		'host' => ['address', 'hostname', 'operating_system'],
 		'service' => ['protocol', 'port', 'name', 'version'],
 		'account' => ['username', 'role_description'],
+		'application' => ['kind', 'locator', 'version', 'environment', 'platforms', 'documentation', 'excluded_functions'],
+		'cloud_resource' => ['provider', 'kind', 'identifier', 'regions', 'services_included', 'services_excluded', 'access', 'authorization_reference', 'authorization_date', 'cost_constraints'],
 	];
 
 	/**
@@ -94,7 +97,7 @@ class ScopeObject extends Model
 
 			$detail->setAttribute('scope_object_id', $object->id);
 			$detail->save();
-			$object->setRelation($type->value, $detail);
+			$object->setRelation($type->relation(), $detail);
 
 			return $object;
 		});
@@ -129,14 +132,21 @@ class ScopeObject extends Model
 
 	/**
 	 * Supprime l'objet : les services d'une machine disparaissent avec elle (clé
-	 * étrangère en cascade), ses comptes restent, détachés.
+	 * étrangère en cascade) ; ses comptes et les applications qu'elle héberge
+	 * restent, détachés, comme les comptes d'une application supprimée. Le secret
+	 * d'un compte supprimé reste dans la GED, rattaché au test.
 	 *
 	 * @return void
 	 */
 	public function remove(): void
 	{
 		DB::transaction(function (): void {
-			$this->children()->where('type', ScopeObjectType::Account->value)->update(['parent_id' => null]);
+			$this->children()
+				->whereIn('type', [ScopeObjectType::Account->value, ScopeObjectType::Application->value])
+				->update(['parent_id' => null]);
+			if ($this->type === ScopeObjectType::Account) {
+				DocumentLink::relinkToTest($this);
+			}
 			$this->delete();
 		});
 	}
@@ -144,12 +154,12 @@ class ScopeObject extends Model
 	/**
 	 * Détail de l'objet selon son type (chargé au besoin).
 	 *
-	 * @return ScopeHost|ScopeService|ScopeAccount
+	 * @return ScopeHost|ScopeService|ScopeAccount|ScopeApplication|ScopeCloudResource
 	 */
-	public function detail(): ScopeHost|ScopeService|ScopeAccount
+	public function detail(): ScopeHost|ScopeService|ScopeAccount|ScopeApplication|ScopeCloudResource
 	{
-		$relation = $this->type->value;
-		/** @var ScopeHost|ScopeService|ScopeAccount|null $detail */
+		$relation = $this->type->relation();
+		/** @var ScopeHost|ScopeService|ScopeAccount|ScopeApplication|ScopeCloudResource|null $detail */
 		$detail = $this->getRelationValue($relation);
 
 		return $detail ?? $this->newDetail();
@@ -158,31 +168,37 @@ class ScopeObject extends Model
 	/**
 	 * Nouveau détail vide, du modèle qui correspond au type.
 	 *
-	 * @return ScopeHost|ScopeService|ScopeAccount
+	 * @return ScopeHost|ScopeService|ScopeAccount|ScopeApplication|ScopeCloudResource
 	 */
-	private function newDetail(): ScopeHost|ScopeService|ScopeAccount
+	private function newDetail(): ScopeHost|ScopeService|ScopeAccount|ScopeApplication|ScopeCloudResource
 	{
 		return match ($this->type) {
 			ScopeObjectType::Host => new ScopeHost(),
 			ScopeObjectType::Service => new ScopeService(),
 			ScopeObjectType::Account => new ScopeAccount(),
+			ScopeObjectType::Application => new ScopeApplication(),
+			ScopeObjectType::CloudResource => new ScopeCloudResource(),
 		};
 	}
 
 	/**
 	 * Libellé déduit du détail : nom ou adresse d'une machine, « port/protocole
-	 * nom » d'un service, identifiant d'un compte.
+	 * nom » d'un service, identifiant d'un compte, URL ou paquet d'une application,
+	 * identifiant d'une ressource cloud.
 	 *
 	 * @param ScopeObjectType $type Type de l'objet.
-	 * @param ScopeHost|ScopeService|ScopeAccount $detail Détail de l'objet.
+	 * @param ScopeHost|ScopeService|ScopeAccount|ScopeApplication|ScopeCloudResource $detail Détail de l'objet.
 	 * @return string
 	 */
-	private static function labelFor(ScopeObjectType $type, ScopeHost|ScopeService|ScopeAccount $detail): string
+	private static function labelFor(ScopeObjectType $type, ScopeHost|ScopeService|ScopeAccount|ScopeApplication|ScopeCloudResource $detail): string
 	{
 		return match ($type) {
 			ScopeObjectType::Host => self::filled($detail->getAttribute('hostname')) ?? (string) $detail->getAttribute('address'),
 			ScopeObjectType::Service => trim($detail->getAttribute('port').'/'.$detail->getAttribute('protocol')?->value.' '.$detail->getAttribute('name')),
 			ScopeObjectType::Account => (string) $detail->getAttribute('username'),
+			// L'URL admet 2048 caractères, le libellé 255 (colonne de scope_objects).
+			ScopeObjectType::Application => mb_substr((string) $detail->getAttribute('locator'), 0, 255),
+			ScopeObjectType::CloudResource => (string) $detail->getAttribute('identifier'),
 		};
 	}
 
@@ -208,7 +224,8 @@ class ScopeObject extends Model
 	}
 
 	/**
-	 * Objet hôte (machine d'un service ou d'un compte).
+	 * Objet hôte : machine d'un service, machine ou application d'un compte,
+	 * machine ou ressource cloud qui héberge une application.
 	 *
 	 * @return BelongsTo<ScopeObject, $this>
 	 */
@@ -218,7 +235,8 @@ class ScopeObject extends Model
 	}
 
 	/**
-	 * Objets hébergés (services et comptes d'une machine).
+	 * Objets hébergés (services, comptes et applications d'une machine, comptes
+	 * d'une application, applications d'une ressource cloud).
 	 *
 	 * @return HasMany<ScopeObject, $this>
 	 */
@@ -255,6 +273,26 @@ class ScopeObject extends Model
 	public function account(): HasOne
 	{
 		return $this->hasOne(ScopeAccount::class, 'scope_object_id');
+	}
+
+	/**
+	 * Détail d'une application.
+	 *
+	 * @return HasOne<ScopeApplication, $this>
+	 */
+	public function application(): HasOne
+	{
+		return $this->hasOne(ScopeApplication::class, 'scope_object_id');
+	}
+
+	/**
+	 * Détail d'une ressource cloud ou SaaS.
+	 *
+	 * @return HasOne<ScopeCloudResource, $this>
+	 */
+	public function cloudResource(): HasOne
+	{
+		return $this->hasOne(ScopeCloudResource::class, 'scope_object_id');
 	}
 
 	/**

@@ -144,7 +144,8 @@ const linkLabels = computed(() => new Map(linkOptions.value.map((option) => [opt
  * @returns Les libellés, séparés par des virgules.
  */
 function linksOf(document: EvidenceDocument): string {
-	return document.links.map((link) => linkLabels.value.get(linkKey(link)) ?? link.type).join(', ')
+	// Le secret d'un compte (engagement-7) se lie au compte, absent des cibles proposées ici.
+	return document.links.map((link) => linkLabels.value.get(linkKey(link)) ?? (link.type === 'scope_object' ? t('documents.accountSecret') : link.type)).join(', ')
 }
 
 /**

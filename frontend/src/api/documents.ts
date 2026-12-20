@@ -34,8 +34,11 @@ import { API_BASE, deleteJson, getJson, postForm, postJson, putJson } from './cl
 import { fetchMembers } from './testMembers'
 import type { FileCheck, RejectionReason, UploadPolicy } from '../utils/fileCheck'
 
-/** Types d'objets auxquels une preuve se rattache en V1. */
-export type DocumentLinkType = 'test' | 'phase' | 'vulnerability'
+/**
+ * Types d'objets auxquels une preuve se rattache en V1 ; « scope_object » est
+ * le compte de test dont le document est le secret (engagement-7).
+ */
+export type DocumentLinkType = 'test' | 'phase' | 'vulnerability' | 'scope_object'
 
 /** Lien d'un document vers un objet du test. */
 export interface DocumentLink {

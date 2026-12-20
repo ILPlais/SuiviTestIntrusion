@@ -122,6 +122,14 @@ return [
 		'parent_id' => [
 			// Même message pour un objet inconnu, d'un autre test ou d'une autre organisation.
 			'host' => 'L\'objet parent doit être une machine du périmètre de ce test.',
+			'account' => 'Le compte se rattache à une machine ou à une application du périmètre de ce test.',
+			'hosting' => 'L\'hébergement doit être une machine ou une ressource cloud du périmètre de ce test.',
+		],
+		'type' => [
+			'module_inactive' => 'Ce sous-module du périmètre n\'est pas activé pour ce test.',
+		],
+		'modules' => [
+			'in_use' => 'Un sous-module qui contient des objets du périmètre ne peut pas être désactivé : supprimez-les d\'abord.',
 		],
 		'port' => [
 			'taken' => 'Ce port est déjà déclaré pour ce protocole sur cette machine.',
@@ -182,5 +190,21 @@ return [
 		'version' => 'version',
 		'username' => 'identifiant',
 		'role_description' => 'rôle',
+		'kind' => 'type',
+		'locator' => 'URL ou identifiant de paquet',
+		'environment' => 'environnement',
+		'platforms' => 'plateformes',
+		'documentation' => 'documentation fournie',
+		'excluded_functions' => 'fonctions exclues',
+		'provider' => 'fournisseur',
+		'identifier' => 'identifiant',
+		'regions' => 'régions',
+		'services_included' => 'services inclus',
+		'services_excluded' => 'services exclus',
+		'access' => 'accès fourni',
+		'authorization_reference' => 'référence de l\'autorisation',
+		'authorization_date' => 'date de l\'autorisation',
+		'cost_constraints' => 'contraintes de coût',
+		'modules' => 'sous-modules',
 	],
 ];

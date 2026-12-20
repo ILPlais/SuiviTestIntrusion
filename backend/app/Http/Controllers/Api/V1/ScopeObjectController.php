@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ApplicationDocumentation;
+use App\Enums\ApplicationEnvironment;
+use App\Enums\ApplicationKind;
+use App\Enums\CloudProvider;
+use App\Enums\CloudResourceKind;
 use App\Enums\ScopeObjectType;
 use App\Enums\ServiceProtocol;
 use App\Enums\TenantRole;
@@ -16,13 +21,16 @@ use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Périmètre réseau d'un test (engagement-4, 11.07) : machines, services et
- * comptes de test ; droits dans ScopeObjectPolicy.
+ * Périmètre d'un test (engagement-4 et engagement-7, 11.07) : machines, services,
+ * comptes de test, applications et ressources cloud ou SaaS ; droits dans
+ * ScopeObjectPolicy. Les applications et le cloud ne se déclarent que dans un
+ * test où leur sous-module est actif.
  *
  * Routes imbriquées « shallow » : la liste et la création passent par le test
  * (`/tests/{test}/scope-objects`), la fiche, la modification et la suppression
@@ -54,7 +62,7 @@ class ScopeObjectController extends Controller
 			filterable: ['type', 'included', 'parent_id'],
 			defaultSort: 'created_at',
 		)->respond(
-			ScopeObject::query()->where('test_id', $test->id)->with(['host', 'service', 'account']),
+			ScopeObject::query()->where('test_id', $test->id)->with(['host', 'service', 'account', 'application', 'cloudResource']),
 			fn (ScopeObject $object) => $this->present($object, $user, $roles),
 		);
 	}
@@ -87,11 +95,27 @@ class ScopeObjectController extends Controller
 			'type' => ['required', Rule::enum(ScopeObjectType::class)],
 		])['type']);
 
+		// Application ou ressource cloud : sous-module actif dans le test (engagement-7).
+		if (! $test->hasScopeModule($type->module())) {
+			throw ValidationException::withMessages(['type' => [__('validation.custom.type.module_inactive')]]);
+		}
+
 		$valid = $request->validate($this->rules($type, $test, null));
 		$valid['type'] = $type->value;
 		$this->ensureFreePort($type, $test, null, $valid);
 
-		return $this->detailResponse($request, ScopeObject::declare($test, $valid), 201);
+		// Sous-module relu sous verrou de la ligne du test (même verrou que
+		// ScopeModuleController::update) : pas de déclaration pendant sa désactivation.
+		$object = DB::transaction(function () use ($test, $type, $valid): ScopeObject {
+			$locked = PenetrationTest::query()->whereKey($test->id)->lockForUpdate()->firstOrFail();
+			if (! $locked->hasScopeModule($type->module())) {
+				throw ValidationException::withMessages(['type' => [__('validation.custom.type.module_inactive')]]);
+			}
+
+			return ScopeObject::declare($locked, $valid);
+		}, 3);
+
+		return $this->detailResponse($request, $object, 201);
 	}
 
 	/**
@@ -106,7 +130,7 @@ class ScopeObjectController extends Controller
 	{
 		Gate::authorize('update', $scopeObject);
 
-		$scopeObject->load(['test', $scopeObject->type->value]);
+		$scopeObject->load(['test', $scopeObject->type->relation()]);
 		/** @var PenetrationTest $test */
 		$test = $scopeObject->test;
 
@@ -161,16 +185,41 @@ class ScopeObjectController extends Controller
 				'operating_system' => ['sometimes', 'nullable', 'string', 'max:255'],
 			],
 			ScopeObjectType::Service => [
-				'parent_id' => [$presence, 'required', 'string', 'max:26', $this->hostOf($test)],
+				'parent_id' => [$presence, 'required', 'string', 'max:26', $this->parentOf($test, [ScopeObjectType::Host], 'validation.custom.parent_id.host')],
 				'protocol' => [$presence, 'required', Rule::enum(ServiceProtocol::class)],
 				'port' => [$presence, 'required', 'integer', 'between:1,65535'],
 				'name' => ['sometimes', 'nullable', 'string', 'max:64'],
 				'version' => ['sometimes', 'nullable', 'string', 'max:255'],
 			],
 			ScopeObjectType::Account => [
-				'parent_id' => ['sometimes', 'nullable', 'string', 'max:26', $this->hostOf($test)],
+				'parent_id' => ['sometimes', 'nullable', 'string', 'max:26', $this->parentOf($test, [ScopeObjectType::Host, ScopeObjectType::Application], 'validation.custom.parent_id.account')],
 				'username' => [$presence, 'required', 'string', 'max:255'],
 				'role_description' => ['sometimes', 'nullable', 'string', 'max:255'],
+			],
+			ScopeObjectType::Application => [
+				// Hébergement : machine ou ressource cloud du même test.
+				'parent_id' => ['sometimes', 'nullable', 'string', 'max:26', $this->parentOf($test, [ScopeObjectType::Host, ScopeObjectType::CloudResource], 'validation.custom.parent_id.hosting')],
+				'kind' => [$presence, 'required', Rule::enum(ApplicationKind::class)],
+				'locator' => [$presence, 'required', 'string', 'max:2048'],
+				'version' => ['sometimes', 'nullable', 'string', 'max:255'],
+				'environment' => ['sometimes', 'nullable', Rule::enum(ApplicationEnvironment::class)],
+				'platforms' => ['sometimes', 'nullable', 'string', 'max:255'],
+				'documentation' => ['sometimes', 'nullable', 'array', 'max:'.count(ApplicationDocumentation::cases())],
+				'documentation.*' => ['distinct', Rule::enum(ApplicationDocumentation::class)],
+				'excluded_functions' => ['sometimes', 'nullable', 'string', 'max:2000'],
+			],
+			ScopeObjectType::CloudResource => [
+				'parent_id' => ['prohibited'],
+				'provider' => [$presence, 'required', Rule::enum(CloudProvider::class)],
+				'kind' => [$presence, 'required', Rule::enum(CloudResourceKind::class)],
+				'identifier' => [$presence, 'required', 'string', 'max:255'],
+				'regions' => ['sometimes', 'nullable', 'string', 'max:2000'],
+				'services_included' => ['sometimes', 'nullable', 'string', 'max:2000'],
+				'services_excluded' => ['sometimes', 'nullable', 'string', 'max:2000'],
+				'access' => ['sometimes', 'nullable', 'string', 'max:2000'],
+				'authorization_reference' => ['sometimes', 'nullable', 'string', 'max:255'],
+				'authorization_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+				'cost_constraints' => ['sometimes', 'nullable', 'string', 'max:2000'],
 			],
 		};
 	}
@@ -199,16 +248,19 @@ class ScopeObjectController extends Controller
 	}
 
 	/**
-	 * Règle : l'objet parent est une machine du même test. La lecture passe par le
-	 * filtre d'organisation : un objet étranger est introuvable, avec le même
-	 * message qu'un objet inconnu.
+	 * Règle : l'objet parent est, dans le même test, d'un des types admis (machine
+	 * d'un service ; machine ou application d'un compte ; machine ou ressource
+	 * cloud d'une application). La lecture passe par le filtre d'organisation : un
+	 * objet étranger est introuvable, avec le même message qu'un objet inconnu.
 	 *
 	 * @param PenetrationTest $test Test de l'objet.
+	 * @param list<ScopeObjectType> $types Types de parent admis.
+	 * @param string $message Clé du message d'erreur.
 	 * @return Closure(string, mixed, Closure): void
 	 */
-	private function hostOf(PenetrationTest $test): Closure
+	private function parentOf(PenetrationTest $test, array $types, string $message): Closure
 	{
-		return function (string $attribute, mixed $value, Closure $fail) use ($test): void {
+		return function (string $attribute, mixed $value, Closure $fail) use ($test, $types, $message): void {
 			if ($value === null) {
 				return;
 			}
@@ -216,11 +268,11 @@ class ScopeObjectController extends Controller
 			$exists = is_string($value) && ScopeObject::query()
 				->whereKey($value)
 				->where('test_id', $test->id)
-				->where('type', ScopeObjectType::Host->value)
+				->whereIn('type', array_map(fn (ScopeObjectType $type) => $type->value, $types))
 				->exists();
 
 			if (! $exists) {
-				$fail(__('validation.custom.parent_id.host'));
+				$fail(__($message));
 			}
 		};
 	}
@@ -279,7 +331,7 @@ class ScopeObjectController extends Controller
 	 */
 	private function detailResponse(Request $request, ScopeObject $object, int $status = 200): JsonResponse
 	{
-		$object->load($object->type->value);
+		$object->load($object->type->relation());
 		$user = $this->user($request);
 
 		return new JsonResponse(['data' => $this->present($object, $user, $user->tenantRoles())], $status);
@@ -287,7 +339,8 @@ class ScopeObjectController extends Controller
 
 	/**
 	 * Représentation d'un objet : champs communs, détail sous la clé de son type
-	 * (`host`, `service` ou `account`) et droit de modification.
+	 * (`host`, `service`, `account`, `application` ou `cloud_resource`) et droit de
+	 * modification. Une date du détail est rendue au format AAAA-MM-JJ.
 	 *
 	 * @param ScopeObject $object Objet à présenter (détail chargé).
 	 * @param User $user Utilisateur courant.
@@ -300,7 +353,11 @@ class ScopeObjectController extends Controller
 		$fields = [];
 		foreach (ScopeObject::DETAIL_FIELDS[$object->type->value] as $field) {
 			$value = $detail->getAttribute($field);
-			$fields[$field] = $value instanceof BackedEnum ? $value->value : $value;
+			$fields[$field] = match (true) {
+				$value instanceof BackedEnum => $value->value,
+				$value instanceof CarbonInterface => $value->toDateString(),
+				default => $value,
+			};
 		}
 
 		return [

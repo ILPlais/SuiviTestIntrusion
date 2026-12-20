@@ -2,6 +2,8 @@
  * Types des tests d'intrusion renvoyés par l'API (engagement-2, 11.05, 11.08).
  */
 
+import type { ActivableScopeModule } from './scope'
+
 /** Type de test (questionnaire d'engagement de 11.05). */
 export type TestType = 'red_team' | 'black_box' | 'grey_box' | 'white_box'
 
@@ -39,6 +41,8 @@ export interface PenetrationTestSummary {
 	can_manage: boolean
 	/** Vrai si l'utilisateur peut tenir le périmètre (équipe du test, testeurs compris). */
 	can_manage_scope: boolean
+	/** Sous-modules du périmètre activés en plus du réseau (engagement-7). */
+	scope_modules: ActivableScopeModule[]
 	/** Risque résumé : score maximal et niveau des vulnérabilités ouvertes (resultats-1). */
 	risk: { max_score: number | null, max_severity: 'none' | 'minor' | 'important' | 'major' | 'critical' | null }
 }
@@ -64,4 +68,8 @@ export interface PenetrationTest extends PenetrationTestSummary {
 	phases: Phase[]
 	/** Du plus récent au plus ancien. */
 	status_changes: StatusChange[]
+	/** Ressources cloud incluses sans autorisation tracée du fournisseur : alerte avant « En cours » (engagement-7). */
+	missing_authorizations: { id: string, label: string }[]
+	/** Vrai si l'utilisateur peut déposer dans la GED (équipe du test) : secrets des comptes. */
+	can_upload_documents: boolean
 }

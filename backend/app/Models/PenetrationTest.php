@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Audit\AuditLog;
 use App\Enums\AuditAction;
 use App\Enums\PhaseCode;
+use App\Enums\ScopeModule;
+use App\Enums\ScopeObjectType;
 use App\Enums\TenantRole;
 use App\Enums\TestExposure;
 use App\Enums\TestStatus;
@@ -43,6 +45,7 @@ use Illuminate\Support\Facades\DB;
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $done_at Premier passage en Terminé (rétention, ged-chiffree-8).
  * @property string|null $network_diagram Source Mermaid du diagramme du réseau (engagement-6), rendue dans le navigateur seulement.
  * @property int $last_objective_number Dernier numéro d'objectif attribué (engagement-6), jamais réattribué.
+ * @property list<string>|null $scope_modules Sous-modules du périmètre activés en plus du réseau (engagement-7).
  */
 #[Fillable(['tenant_id', 'reference', 'title', 'type', 'exposure', 'planned_start', 'planned_end'])]
 class PenetrationTest extends Model
@@ -240,6 +243,46 @@ class PenetrationTest extends Model
 	}
 
 	/**
+	 * Vrai si le sous-module du périmètre est actif pour le test : le réseau
+	 * l'est toujours, les applications et le cloud une fois activés (engagement-7).
+	 *
+	 * @param ScopeModule $module Sous-module.
+	 * @return bool
+	 */
+	public function hasScopeModule(ScopeModule $module): bool
+	{
+		return $module === ScopeModule::Network || in_array($module->value, $this->scope_modules ?? [], true);
+	}
+
+	/**
+	 * Ressources cloud et SaaS incluses dont l'autorisation du fournisseur ou de
+	 * l'éditeur n'est pas tracée (référence et date) : alerte au passage du test
+	 * « En cours » (engagement-7). Triées par libellé.
+	 *
+	 * @return list<array{id: string, label: string}>
+	 */
+	public function missingAuthorizations(): array
+	{
+		$missing = [];
+		$resources = ScopeObject::query()
+			->where('test_id', $this->id)
+			->where('type', ScopeObjectType::CloudResource->value)
+			->where('included', true)
+			->with('cloudResource')
+			->orderBy('label')
+			->get();
+		foreach ($resources as $resource) {
+			/** @var ScopeCloudResource|null $detail */
+			$detail = $resource->cloudResource;
+			if ($detail === null || ! $detail->isAuthorized()) {
+				$missing[] = ['id' => $resource->id, 'label' => $resource->label];
+			}
+		}
+
+		return $missing;
+	}
+
+	/**
 	 * Conversions des colonnes.
 	 *
 	 * @return array<string, string>
@@ -253,6 +296,7 @@ class PenetrationTest extends Model
 			'planned_start' => 'datetime',
 			'planned_end' => 'datetime',
 			'done_at' => 'datetime',
+			'scope_modules' => 'array',
 		];
 	}
 }
