@@ -1,0 +1,652 @@
+<!--
+	Fiche d'une tâche (deroulement-1, 11.08, maquette 06 de 15.01) : statut et
+	ses changements, détails (phase, assignés, dates, temps passé, résultat),
+	description, liens vers les objectifs, les cibles du périmètre et les
+	vulnérabilités, historique des statuts.
+
+	Le changement de statut ne propose que les statuts permis par l'API
+	(`transitions`, selon les droits) : le résultat est demandé pour terminer,
+	un motif pour bloquer ou abandonner, un commentaire pour rouvrir une tâche
+	vérifiée. La fiche se modifie par l'équipe du test ; une tâche vérifiée est
+	figée, sauf pour le chef de projet, qui seul supprime une tâche.
+	Commentaires d'équipe et historique des champs viennent avec deroulement-4
+	et deroulement-5 ; l'attribution avec deroulement-2.
+-->
+<script setup lang="ts">
+import { computed, inject, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { ApiError } from '../api/client'
+import {
+	changeTaskStatus,
+	deleteTask,
+	fetchLinkCandidates,
+	fetchTask,
+	formatDuration,
+	phaseLabel,
+	TASK_RESULTS,
+	updateTask,
+	type LinkCandidates,
+	type TaskDetail,
+	type TaskResult,
+	type TaskStatus,
+} from '../api/tasks'
+import { TEST_CONTEXT } from '../api/testContext'
+import ActionIcon from '../components/ActionIcon.vue'
+import LoadingThrobber from '../components/LoadingThrobber.vue'
+import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
+
+const props = defineProps<{
+	/** Identifiant (ULID) du test. */
+	id: string
+	/** Identifiant (ULID) de la tâche. */
+	taskId: string
+}>()
+
+const { t, locale } = useI18n()
+const router = useRouter()
+const context = inject(TEST_CONTEXT, null)
+const test = computed(() => context?.test.value ?? null)
+
+const task = ref<TaskDetail | null>(null)
+const loading = ref(true)
+const missing = ref(false)
+const busy = ref(false)
+const error = ref<string | null>(null)
+const message = ref<string | null>(null)
+
+/** Changement de statut en préparation. */
+const statusForm = ref<{ to: TaskStatus | '', result: TaskResult | '', reason: string }>({ to: '', result: '', reason: '' })
+
+/** Modification de la fiche : ouverte par « Modifier ». */
+const editing = ref(false)
+const candidates = ref<LinkCandidates | null>(null)
+const form = ref({
+	title: '',
+	description: '',
+	phaseId: '',
+	plannedStart: '',
+	plannedEnd: '',
+	/** Minutes : v-model d'un champ « number » rend un nombre, ou '' quand le champ est vide. */
+	timeSpent: '' as number | '',
+	result: '' as TaskResult | '',
+	objectiveIds: [] as string[],
+	scopeObjectIds: [] as string[],
+	vulnerabilityIds: [] as string[],
+})
+
+/** Phase de la tâche, parmi celles du test. */
+const phase = computed(() => test.value?.phases.find((candidate) => candidate.id === task.value?.phase_id) ?? null)
+/** Phases proposées à la modification : les phases actives, et la phase actuelle. */
+const selectablePhases = computed(() => test.value?.phases.filter((candidate) => candidate.active || candidate.id === task.value?.phase_id) ?? [])
+/** Vrai si le changement préparé exige un motif ou un commentaire. */
+const needsReason = computed(() => statusForm.value.to === 'blocked' || statusForm.value.to === 'abandoned' || (statusForm.value.to !== '' && task.value?.status === 'verified'))
+
+/**
+ * Classe de badge d'un statut de tâche.
+ *
+ * @param status Statut de la tâche.
+ * @returns Classe CSS du badge.
+ */
+function statusTag(status: TaskStatus): string {
+	switch (status) {
+		case 'in_progress':
+			return 'tag-blue'
+		case 'blocked':
+			return 'tag-peach'
+		case 'done':
+		case 'verified':
+			return 'tag-green'
+		default:
+			return 'tag-grey'
+	}
+}
+
+/**
+ * Date et heure lisibles, ou un tiret.
+ *
+ * @param iso Date ISO 8601, ou null.
+ * @returns La date formatée.
+ */
+function when(iso: string | null): string {
+	return iso === null ? '—' : formatDateTime(iso, locale.value) ?? iso
+}
+
+/**
+ * Prépare la saisie du changement de statut et de la fiche.
+ *
+ * @param received Fiche renvoyée par l'API.
+ */
+function fill(received: TaskDetail): void {
+	statusForm.value = { to: received.transitions[0] ?? '', result: received.result ?? '', reason: '' }
+	form.value = {
+		title: received.title,
+		description: received.description ?? '',
+		phaseId: received.phase_id,
+		plannedStart: toLocalInput(received.planned_start),
+		plannedEnd: toLocalInput(received.planned_end),
+		timeSpent: received.time_spent ?? '',
+		result: received.result ?? '',
+		objectiveIds: received.objectives.map((objective) => objective.id),
+		scopeObjectIds: received.scope_objects.map((object) => object.id),
+		vulnerabilityIds: received.vulnerabilities.map((vulnerability) => vulnerability.id),
+	}
+}
+
+/**
+ * Charge la tâche.
+ *
+ * @param taskId Identifiant de la tâche.
+ */
+async function load(taskId: string): Promise<void> {
+	try {
+		const received = await fetchTask(taskId)
+		// Réponse d'une tâche quittée entre-temps : ignorée.
+		if (taskId === props.taskId) {
+			task.value = received
+			fill(received)
+		}
+	} catch (caught) {
+		if (taskId === props.taskId) {
+			missing.value = caught instanceof ApiError && caught.status === 404
+			error.value = missing.value ? null : t('auth.unexpected')
+		}
+	} finally {
+		loading.value = false
+	}
+}
+
+/**
+ * Exécute une écriture et annonce son résultat ; la fiche renvoyée remplace
+ * l'affichée.
+ *
+ * @param change Appel à l'API, qui renvoie la fiche à jour.
+ * @param done Message annoncé en cas de succès.
+ * @returns Vrai si l'écriture a réussi.
+ */
+async function write(change: () => Promise<TaskDetail>, done: (received: TaskDetail) => string): Promise<boolean> {
+	busy.value = true
+	error.value = null
+	message.value = null
+	try {
+		const received = await change()
+		task.value = received
+		fill(received)
+		message.value = done(received)
+
+		return true
+	} catch (caught) {
+		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+
+		return false
+	} finally {
+		busy.value = false
+	}
+}
+
+/** Applique le changement de statut préparé. */
+async function submitStatus(): Promise<void> {
+	const current = task.value
+	const to = statusForm.value.to
+	if (current === null || to === '') {
+		return
+	}
+	await write(
+		() => changeTaskStatus(current.id, to, needsReason.value ? statusForm.value.reason.trim() : null, to === 'done' && statusForm.value.result !== '' ? statusForm.value.result : null),
+		(received) => t('tasks.statusChanged', { status: t(`tasks.statuses.${received.status}`) }),
+	)
+}
+
+/** Ouvre la modification de la fiche et charge les entités à lier. */
+async function startEditing(): Promise<void> {
+	editing.value = true
+	if (candidates.value === null) {
+		try {
+			candidates.value = await fetchLinkCandidates(props.id)
+		} catch {
+			error.value = t('auth.unexpected')
+		}
+	}
+}
+
+/** Enregistre la fiche modifiée. */
+async function submitEdit(): Promise<void> {
+	const current = task.value
+	if (current === null) {
+		return
+	}
+	const minutes = form.value.timeSpent
+	const done = await write(() => updateTask(current.id, {
+		title: form.value.title.trim(),
+		description: form.value.description.trim() || null,
+		phase_id: form.value.phaseId,
+		planned_start: fromLocalInput(form.value.plannedStart),
+		planned_end: fromLocalInput(form.value.plannedEnd),
+		time_spent: minutes === '' ? null : minutes,
+		...(current.status === 'abandoned' ? {} : { result: form.value.result === '' ? null : form.value.result }),
+		objective_ids: form.value.objectiveIds,
+		scope_object_ids: form.value.scopeObjectIds,
+		vulnerability_ids: form.value.vulnerabilityIds,
+	}), () => t('tasks.saved'))
+	if (done) {
+		editing.value = false
+		await context?.refresh()
+	}
+}
+
+/** Supprime la tâche, après confirmation, et revient au déroulement. */
+async function remove(): Promise<void> {
+	const current = task.value
+	if (current === null || !globalThis.confirm(t('tasks.confirmDelete', { reference: current.reference, title: current.title }))) {
+		return
+	}
+	busy.value = true
+	error.value = null
+	try {
+		await deleteTask(current.id)
+		await router.push({ name: 'test-progress', params: { id: props.id } })
+	} catch (caught) {
+		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+	} finally {
+		busy.value = false
+	}
+}
+
+watch(() => props.taskId, (taskId) => {
+	task.value = null
+	loading.value = true
+	missing.value = false
+	error.value = null
+	message.value = null
+	editing.value = false
+	candidates.value = null
+	void load(taskId)
+}, { immediate: true })
+</script>
+
+<template>
+	<p>
+		<RouterLink :to="{ name: 'test-progress', params: { id } }">
+			{{ t('tasks.back') }}
+		</RouterLink>
+	</p>
+	<p v-if="missing">
+		{{ t('tasks.notFound') }}
+	</p>
+	<p
+		v-if="error"
+		role="alert"
+	>
+		{{ error }}
+	</p>
+	<p
+		v-if="message"
+		role="status"
+	>
+		{{ message }}
+	</p>
+	<LoadingThrobber
+		v-if="loading && !task"
+		:label="t('common.loading')"
+		visible-label
+	/>
+	<template v-if="task && test">
+		<div class="test-banner">
+			<h3>{{ task.reference }} — {{ task.title }}</h3>
+			<span :class="['tag', statusTag(task.status)]">{{ t(`tasks.statuses.${task.status}`) }}</span>
+			<span class="spacer" />
+			<button
+				v-if="task.can_manage && !editing"
+				type="button"
+				@click="startEditing"
+			>
+				<ActionIcon name="edit" />{{ t('tasks.edit') }}
+			</button>
+			<button
+				v-if="task.can_delete"
+				type="button"
+				:disabled="busy"
+				@click="remove"
+			>
+				<ActionIcon name="delete" />{{ t('tasks.delete') }}
+			</button>
+		</div>
+		<p v-if="task.status === 'verified' && !task.can_manage">
+			{{ t('tasks.verifiedLocked') }}
+		</p>
+
+		<div class="grid-wide-left">
+			<div class="grid-column">
+				<form
+					v-if="task.transitions.length > 0"
+					@submit.prevent="submitStatus"
+				>
+					<fieldset class="panel">
+						<legend>{{ t('tasks.statusLegend') }}</legend>
+						<label for="tache-statut">{{ t('tasks.targetStatus') }}</label>
+						<select
+							id="tache-statut"
+							v-model="statusForm.to"
+							required
+						>
+							<option
+								v-for="status in task.transitions"
+								:key="status"
+								:value="status"
+							>
+								{{ t(`tasks.statuses.${status}`) }}
+							</option>
+						</select>
+						<template v-if="statusForm.to === 'done'">
+							<label for="tache-resultat-fin">{{ t('tasks.resultRequired') }}</label>
+							<select
+								id="tache-resultat-fin"
+								v-model="statusForm.result"
+								required
+							>
+								<option
+									v-for="result in TASK_RESULTS"
+									:key="result"
+									:value="result"
+								>
+									{{ t(`tasks.resultHints.${result}`) }}
+								</option>
+							</select>
+						</template>
+						<template v-if="needsReason">
+							<label for="tache-motif">{{ task.status === 'verified' ? t('tasks.reopenComment') : t('tasks.reason') }}</label>
+							<textarea
+								id="tache-motif"
+								v-model="statusForm.reason"
+								rows="2"
+								required
+								maxlength="1000"
+							/>
+						</template>
+						<div class="toolbar">
+							<button
+								type="submit"
+								:disabled="busy"
+							>
+								<ActionIcon
+									name="status"
+									:busy="busy"
+								/>{{ t('tasks.changeStatus') }}
+							</button>
+						</div>
+					</fieldset>
+				</form>
+
+				<form
+					v-if="editing"
+					@submit.prevent="submitEdit"
+				>
+					<fieldset class="panel">
+						<legend>{{ t('tasks.editLegend', { reference: task.reference }) }}</legend>
+						<label for="tache-titre">{{ t('tasks.title') }}</label>
+						<input
+							id="tache-titre"
+							v-model="form.title"
+							required
+							maxlength="255"
+						>
+						<label for="tache-description">{{ t('tasks.description') }}</label>
+						<textarea
+							id="tache-description"
+							v-model="form.description"
+							rows="4"
+							maxlength="10000"
+							aria-describedby="tache-description-aide"
+						/>
+						<p id="tache-description-aide">
+							{{ t('tasks.descriptionHint') }}
+						</p>
+						<label for="tache-phase">{{ t('tasks.phase') }}</label>
+						<select
+							id="tache-phase"
+							v-model="form.phaseId"
+						>
+							<option
+								v-for="candidate in selectablePhases"
+								:key="candidate.id"
+								:value="candidate.id"
+							>
+								{{ candidate.position }}. {{ phaseLabel(candidate, t) }}
+							</option>
+						</select>
+						<div class="grid-2">
+							<div>
+								<label for="tache-debut">{{ t('tasks.plannedStart') }}</label>
+								<input
+									id="tache-debut"
+									v-model="form.plannedStart"
+									type="datetime-local"
+								>
+							</div>
+							<div>
+								<label for="tache-fin">{{ t('tasks.plannedEnd') }}</label>
+								<input
+									id="tache-fin"
+									v-model="form.plannedEnd"
+									type="datetime-local"
+								>
+							</div>
+						</div>
+						<label for="tache-temps">{{ t('tasks.timeSpentMinutes') }}</label>
+						<input
+							id="tache-temps"
+							v-model="form.timeSpent"
+							type="number"
+							min="0"
+							max="1000000"
+							step="1"
+						>
+						<template v-if="task.status !== 'abandoned'">
+							<label for="tache-resultat">{{ t('tasks.result') }}</label>
+							<select
+								id="tache-resultat"
+								v-model="form.result"
+							>
+								<option value="">
+									{{ t('tasks.noResult') }}
+								</option>
+								<option
+									v-for="result in TASK_RESULTS"
+									:key="result"
+									:value="result"
+								>
+									{{ t(`tasks.resultHints.${result}`) }}
+								</option>
+							</select>
+						</template>
+						<LoadingThrobber
+							v-if="candidates === null"
+							:label="t('tasks.linksLoading')"
+							visible-label
+						/>
+						<template v-else>
+							<fieldset class="checks-column">
+								<legend>{{ t('tasks.objectives') }}</legend>
+								<p v-if="candidates.objectives.length === 0">
+									{{ t('tasks.noCandidates') }}
+								</p>
+								<label
+									v-for="objective in candidates.objectives"
+									:key="objective.id"
+								>
+									<input
+										v-model="form.objectiveIds"
+										type="checkbox"
+										:value="objective.id"
+									> {{ objective.reference }} {{ objective.title }}
+								</label>
+							</fieldset>
+							<fieldset class="checks-column">
+								<legend>{{ t('tasks.targets') }}</legend>
+								<p v-if="candidates.scopeObjects.length === 0">
+									{{ t('tasks.noCandidates') }}
+								</p>
+								<label
+									v-for="object in candidates.scopeObjects"
+									:key="object.id"
+								>
+									<input
+										v-model="form.scopeObjectIds"
+										type="checkbox"
+										:value="object.id"
+									> {{ object.label }}
+								</label>
+							</fieldset>
+							<fieldset class="checks-column">
+								<legend>{{ t('tasks.vulnerabilities') }}</legend>
+								<p v-if="candidates.vulnerabilities.length === 0">
+									{{ t('tasks.noCandidates') }}
+								</p>
+								<label
+									v-for="vulnerability in candidates.vulnerabilities"
+									:key="vulnerability.id"
+								>
+									<input
+										v-model="form.vulnerabilityIds"
+										type="checkbox"
+										:value="vulnerability.id"
+									> {{ vulnerability.reference }} {{ vulnerability.title }}
+								</label>
+							</fieldset>
+						</template>
+						<div class="toolbar">
+							<button
+								type="submit"
+								:disabled="busy"
+							>
+								<ActionIcon
+									name="save"
+									:busy="busy"
+								/>{{ t('common.save') }}
+							</button>
+							<button
+								type="button"
+								@click="editing = false; fill(task)"
+							>
+								<ActionIcon name="cancel" />{{ t('common.cancel') }}
+							</button>
+						</div>
+					</fieldset>
+				</form>
+
+				<section
+					class="panel"
+					aria-labelledby="tache-description-titre"
+				>
+					<h4
+						id="tache-description-titre"
+						class="panel-title"
+					>
+						{{ t('tasks.description') }}
+					</h4>
+					<p class="task-description">
+						{{ task.description ?? t('common.none') }}
+					</p>
+				</section>
+			</div>
+
+			<div class="grid-column">
+				<section
+					class="panel"
+					aria-labelledby="tache-details"
+				>
+					<h4
+						id="tache-details"
+						class="panel-title"
+					>
+						{{ t('tasks.details') }}
+					</h4>
+					<dl>
+						<dt>{{ t('tasks.phase') }}</dt>
+						<dd>{{ phase ? `${phase.position}. ${phaseLabel(phase, t)}` : '—' }}</dd>
+						<dt>{{ t('tasks.assignees') }}</dt>
+						<dd>{{ task.assignees.length > 0 ? task.assignees.map((assignee) => assignee.name).join(', ') : t('tasks.free') }}</dd>
+						<dt>{{ t('tasks.plannedStart') }}</dt>
+						<dd>{{ when(task.planned_start) }}</dd>
+						<dt>{{ t('tasks.plannedEnd') }}</dt>
+						<dd>{{ when(task.planned_end) }}</dd>
+						<dt>{{ t('tasks.actualStart') }}</dt>
+						<dd>{{ when(task.actual_start) }}</dd>
+						<dt>{{ t('tasks.actualEnd') }}</dt>
+						<dd>{{ when(task.actual_end) }}</dd>
+						<dt>{{ t('tasks.timeSpent') }}</dt>
+						<dd>{{ task.time_spent === null ? '—' : formatDuration(task.time_spent) }}</dd>
+						<dt>{{ t('tasks.result') }}</dt>
+						<dd>{{ task.result ? t(`tasks.results.${task.result}`) : t('tasks.noResult') }}</dd>
+						<template v-if="task.status_reason">
+							<dt>{{ t('tasks.reason') }}</dt>
+							<dd>{{ task.status_reason }}</dd>
+						</template>
+					</dl>
+				</section>
+
+				<section
+					class="panel"
+					aria-labelledby="tache-liens"
+				>
+					<h4
+						id="tache-liens"
+						class="panel-title"
+					>
+						{{ t('tasks.links') }}
+					</h4>
+					<dl>
+						<dt>{{ t('tasks.objectives') }}</dt>
+						<dd>{{ task.objectives.map((objective) => `${objective.reference} ${objective.title}`).join(', ') || t('tasks.noLink') }}</dd>
+						<dt>{{ t('tasks.targets') }}</dt>
+						<dd>{{ task.scope_objects.map((object) => object.label).join(', ') || t('tasks.noLink') }}</dd>
+						<dt>{{ t('tasks.vulnerabilities') }}</dt>
+						<dd>
+							<template v-if="task.vulnerabilities.length > 0">
+								<template
+									v-for="(vulnerability, index) in task.vulnerabilities"
+									:key="vulnerability.id"
+								>
+									{{ index > 0 ? ', ' : '' }}<RouterLink :to="{ name: 'vulnerability', params: { id, vulnerabilityId: vulnerability.id } }">
+										{{ vulnerability.reference }}
+									</RouterLink>
+								</template>
+							</template>
+							<template v-else>
+								{{ t('tasks.noLink') }}
+							</template>
+						</dd>
+					</dl>
+				</section>
+
+				<section
+					class="panel"
+					aria-labelledby="tache-historique"
+				>
+					<h4
+						id="tache-historique"
+						class="panel-title"
+					>
+						{{ t('tasks.history') }}
+					</h4>
+					<ul>
+						<li
+							v-for="(change, index) in task.status_changes"
+							:key="index"
+						>
+							<template v-if="change.from === null">
+								{{ t('tasks.historyCreated', { date: when(change.changed_at), author: change.author ?? t('tasks.unknownAuthor'), to: t(`tasks.statuses.${change.to}`) }) }}
+							</template>
+							<template v-else>
+								{{ t('tasks.historyLine', { date: when(change.changed_at), author: change.author ?? t('tasks.unknownAuthor'), from: t(`tasks.statuses.${change.from}`), to: t(`tasks.statuses.${change.to}`) }) }}
+							</template>
+							<template v-if="change.comment">
+								{{ t('tasks.historyComment', { comment: change.comment }) }}
+							</template>
+						</li>
+					</ul>
+				</section>
+			</div>
+		</div>
+	</template>
+</template>

@@ -649,6 +649,87 @@
 		white-space: pre-line;
 	}
 
+	/*
+	 * Listes de cases à cocher : chaque libellé fait au moins 24 px de haut et
+	 * les lignes sont espacées, pour que deux cases voisines restent à 24 px
+	 * l'une de l'autre (WCAG 2.2, critère 2.5.8, taille des cibles).
+	 * « checks » les range en ligne, « checks-column » les empile.
+	 */
+	.checks,
+	.checks-column {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4lh 2.5ch;
+	}
+
+	.checks-column {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.checks label,
+	.checks-column label {
+		display: inline-flex;
+		align-items: center;
+		gap: 1ch;
+		min-height: 24px;
+		font-weight: normal;
+	}
+
+	/* Colonne d'une grille de cadres : cadres empilés. */
+	.grid-column {
+		display: flex;
+		flex-direction: column;
+		gap: 1.5lh;
+		min-width: 0;
+	}
+
+	.test-banner .spacer {
+		flex: 1;
+	}
+
+	/* Tableau des tâches d'une phase (deroulement-1) : une colonne par statut. */
+	.board {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(22ch, 1fr));
+		gap: 1lh 2ch;
+		align-items: start;
+	}
+
+	.board h3 {
+		margin: 0 0 0.5lh;
+		font-size: 1em;
+	}
+
+	.board ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5lh;
+	}
+
+	.task-card {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.2lh;
+		padding: 0.3lh 1ch;
+		border: 1px solid var(--surface1);
+		background: var(--background1);
+	}
+
+	.task-card .task-meta {
+		color: var(--subtext1);
+	}
+
+	/* Description d'une tâche : retours à la ligne de la saisie conservés. */
+	.task-description {
+		margin: 0;
+		white-space: pre-line;
+	}
+
 	/* Masqué à l'écran, lu par les lecteurs d'écran. */
 	.visually-hidden {
 		position: absolute;

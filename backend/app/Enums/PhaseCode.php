@@ -3,9 +3,10 @@
 namespace App\Enums;
 
 /**
- * Phases fixes d'un test d'intrusion (11.08, 14.01), créées avec chaque test dans
- * l'ordre de déclaration ; la table `phases` permettra de les rendre configurables
- * plus tard sans reprendre les liens.
+ * Phases d'un test d'intrusion (11.08, 14.01) : les cinq phases par défaut,
+ * créées avec chaque test dans l'ordre de déclaration (defaults()), et le code
+ * commun des phases ajoutées par le chef de projet (Custom, deroulement-1), qui
+ * portent leur propre nom.
  */
 enum PhaseCode: string
 {
@@ -23,4 +24,17 @@ enum PhaseCode: string
 
 	/** Nettoyage : retrait des traces et des outils déposés. */
 	case Cleanup = 'cleanup';
+
+	/** Phase ajoutée par le chef de projet ; son nom est dans `phases.name`. */
+	case Custom = 'custom';
+
+	/**
+	 * Les cinq phases créées avec chaque test, dans l'ordre des onglets.
+	 *
+	 * @return list<self>
+	 */
+	public static function defaults(): array
+	{
+		return [self::Reconnaissance, self::Enumeration, self::Exploitation, self::PostExploitation, self::Cleanup];
+	}
 }

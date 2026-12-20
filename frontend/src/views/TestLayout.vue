@@ -33,10 +33,14 @@ const test = ref<PenetrationTest | null>(null)
 const missing = ref(false)
 const error = ref<string | null>(null)
 
-/** Section du menu à marquer : une fiche de vulnérabilité relève de « Vulnérabilités ». */
+/** Section du menu à marquer : une fiche de vulnérabilité relève de « Vulnérabilités », une fiche de tâche du « Déroulement ». */
 const section = computed(() => {
 	const name = String(route.name ?? '')
-	return name === 'vulnerability' ? 'test-vulnerabilities' : name
+	if (name === 'vulnerability') {
+		return 'test-vulnerabilities'
+	}
+
+	return name === 'task' ? 'test-progress' : name
 })
 
 /**

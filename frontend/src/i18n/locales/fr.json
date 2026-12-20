@@ -102,7 +102,8 @@
 			"enumeration": "Énumération",
 			"exploitation": "Exploitation",
 			"post_exploitation": "Post-exploitation",
-			"cleanup": "Nettoyage"
+			"cleanup": "Nettoyage",
+			"custom": "Phases ajoutées"
 		},
 		"scopeLink": "Périmètre du test",
 		"vulnerabilitiesLink": "Vulnérabilités du test",
@@ -415,7 +416,17 @@
 		"tabs": {
 			"objectives": "Objectifs"
 		},
-		"tabWithCount": "{label} ({count})"
+		"tabWithCount": "{label} ({count})",
+		"phaseTab": "{position}. {name} {closed}/{total}",
+		"phases": {
+			"legend": "Phases du test",
+			"save": "Enregistrer les phases",
+			"saved": "Phases enregistrées.",
+			"newName": "Nouvelle phase",
+			"add": "Ajouter la phase",
+			"added": "Phase ajoutée.",
+			"inactive": "désactivée"
+		}
 	},
 	"objectives": {
 		"intro": "Les objectifs fixent ce que le test doit démontrer ; les tâches s’y rattachent. Un numéro supprimé n’est jamais réattribué.",
@@ -1074,5 +1085,79 @@
 		"failed": "Le secret n’a pas pu être enregistré ou lu. Réessayez.",
 		"conflict": "Le secret a été remplacé entre-temps par un membre de l’équipe : affichez-le, puis recommencez si besoin.",
 		"unavailable": "secrets indisponibles"
+	},
+	"tasks": {
+		"statuses": {
+			"todo": "À faire",
+			"in_progress": "En cours",
+			"blocked": "Bloquée",
+			"done": "Terminée",
+			"verified": "Vérifiée",
+			"abandoned": "Abandonnée"
+		},
+		"results": {
+			"vulnerable": "Vulnérable",
+			"not_vulnerable": "Non vulnérable",
+			"not_applicable": "Non applicable",
+			"inconclusive": "Non concluant"
+		},
+		"resultHints": {
+			"vulnerable": "Vulnérable : au moins une vulnérabilité liée",
+			"not_vulnerable": "Non vulnérable",
+			"not_applicable": "Non applicable : l’élément visé est absent",
+			"inconclusive": "Non concluant : test mené sans pouvoir conclure"
+		},
+		"summary": "Tâches : {total} · achevées : {closed} · temps passé : {time}",
+		"boardLabel": "Tâches de la phase {phase}, par statut",
+		"column": "{status} ({count})",
+		"empty": "Aucune tâche.",
+		"free": "Libre",
+		"reasonLine": "Motif : {reason}",
+		"newTask": "Nouvelle tâche",
+		"newTaskLegend": "Nouvelle tâche dans la phase {phase}",
+		"created": "Tâche {reference} déclarée.",
+		"title": "Titre",
+		"description": "Description (facultative)",
+		"descriptionHint": "Aucun secret ici : les identifiants vont dans les secrets du périmètre ou dans la GED.",
+		"plannedStart": "Début prévu",
+		"plannedEnd": "Fin prévue",
+		"actualStart": "Début réel",
+		"actualEnd": "Fin réelle",
+		"timeSpent": "Temps passé",
+		"timeSpentMinutes": "Temps passé (en minutes, effort de l’équipe)",
+		"create": "Déclarer la tâche",
+		"back": "Retour au déroulement",
+		"notFound": "Cette tâche n’existe pas, ou vous n’y avez pas accès.",
+		"statusLegend": "Changer le statut",
+		"targetStatus": "Nouveau statut",
+		"result": "Résultat",
+		"resultRequired": "Résultat (obligatoire pour terminer)",
+		"noResult": "Non renseigné",
+		"reason": "Motif",
+		"reopenComment": "Commentaire de réouverture",
+		"changeStatus": "Changer le statut",
+		"statusChanged": "Statut changé : {status}.",
+		"details": "Détails",
+		"phase": "Phase",
+		"assignees": "Assignés",
+		"links": "Liens",
+		"objectives": "Objectifs",
+		"targets": "Cibles",
+		"vulnerabilities": "Vulnérabilités",
+		"noLink": "aucun",
+		"history": "Historique des statuts",
+		"historyCreated": "{date} — {author} : création ({to})",
+		"historyLine": "{date} — {author} : {from} → {to}",
+		"unknownAuthor": "compte supprimé",
+		"edit": "Modifier",
+		"editLegend": "Modifier la tâche {reference}",
+		"saved": "Tâche enregistrée.",
+		"delete": "Supprimer la tâche",
+		"confirmDelete": "Supprimer la tâche {reference} « {title} » ? Son numéro ne sera pas réattribué.",
+		"deleted": "Tâche supprimée.",
+		"linksLoading": "Chargement des objectifs, du périmètre et des vulnérabilités…",
+		"noCandidates": "Rien à lier pour l’instant.",
+		"verifiedLocked": "Tâche vérifiée : seul le chef de projet la modifie ou la rouvre.",
+		"historyComment": "— {comment}"
 	}
 }

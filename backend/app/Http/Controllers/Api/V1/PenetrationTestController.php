@@ -345,7 +345,9 @@ class PenetrationTestController extends Controller
 			'phases' => $test->phases->map(fn (Phase $phase) => [
 				'id' => $phase->id,
 				'code' => $phase->code->value,
+				'name' => $phase->name,
 				'position' => $phase->position,
+				'active' => $phase->active,
 			])->all(),
 			'status_changes' => $test->statusChanges->map(function (TestStatusChange $change) {
 				/** @var User|null $author */

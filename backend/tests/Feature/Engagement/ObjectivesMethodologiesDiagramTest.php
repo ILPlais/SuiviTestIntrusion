@@ -83,7 +83,7 @@ class ObjectivesMethodologiesDiagramTest extends TestCase
 	{
 		return PenetrationTest::withoutTenantRestriction(function () use ($tenant): PenetrationTest {
 			$test = PenetrationTest::factory()->create(['tenant_id' => $tenant->id]);
-			foreach (PhaseCode::cases() as $position => $code) {
+			foreach (PhaseCode::defaults() as $position => $code) {
 				$phase = new Phase(['code' => $code, 'position' => $position + 1]);
 				$phase->tenant_id = $tenant->id;
 				$test->phases()->save($phase);

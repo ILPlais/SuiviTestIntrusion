@@ -2,6 +2,7 @@
  * Types des tests d'intrusion renvoyés par l'API (engagement-2, 11.05, 11.08).
  */
 
+import type { PhaseCode } from './tasks'
 import type { ActivableScopeModule } from './scope'
 
 /** Type de test (questionnaire d'engagement de 11.05). */
@@ -47,11 +48,15 @@ export interface PenetrationTestSummary {
 	risk: { max_score: number | null, max_severity: 'none' | 'minor' | 'important' | 'major' | 'critical' | null }
 }
 
-/** Phase fixe d'un test. */
+/** Phase d'un test : une des cinq phases par défaut, ou une phase ajoutée (deroulement-1). */
 export interface Phase {
 	id: string
-	code: 'reconnaissance' | 'enumeration' | 'exploitation' | 'post_exploitation' | 'cleanup'
+	code: PhaseCode
+	/** Nom d'une phase ajoutée ; null pour une phase par défaut, nommée par son code. */
+	name: string | null
 	position: number
+	/** Faux pour une phase désactivée : ni nouvelle tâche ni nouvelle vulnérabilité. */
+	active: boolean
 }
 
 /** Entrée de l'historique des statuts ; `from` est null pour la création. */
