@@ -2,7 +2,8 @@
  * Phases et tâches de bout en bout (deroulement-1) : le chef de projet
  * désactive une phase et en ajoute une ; une tâche déclarée dans une phase
  * passe d'« À faire » à « Vérifiée » par la fiche, avec son résultat, et les
- * compteurs de l'onglet suivent.
+ * compteurs de l'onglet suivent. Une tâche libre se prend depuis sa carte, et
+ * une fiche modifiée entre-temps avertit sans perdre la saisie (deroulement-2).
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -143,4 +144,51 @@ test('une tâche va d\'« À faire » à « Vérifiée » avec son résultat', a
 	await expect(page.getByRole('alert')).toContainText('Phases non modifiées : Exploitation.')
 	await expect(page.getByRole('tab', { name: '5. Nettoyage 0/0' })).toHaveCount(0)
 	await expect(phases.getByLabel('3. Exploitation')).toBeChecked()
+})
+
+test('une tâche libre se prend, et une modification concurrente est signalée', async ({ page, context }) => {
+	await openProgress(page)
+
+	await page.getByRole('tab', { name: '3. Exploitation 0/0' }).click()
+	await page.getByRole('button', { name: fr.tasks.newTask }).click()
+	const newTask = page.getByRole('group', { name: fr.tasks.newTaskLegend.replace('{phase}', 'Exploitation') })
+	await newTask.getByLabel(fr.tasks.title, { exact: true }).fill('Contournement du MFA')
+	await newTask.getByRole('button', { name: fr.tasks.create }).click()
+	await page.getByRole('button', { name: fr.tasks.claimNamed.replace('{reference}', 'T-001') }).click()
+	await expect(page.getByText(fr.tasks.claimed.replace('{reference}', 'T-001'))).toBeVisible()
+	const link = page.getByRole('link', { name: 'T-001 Contournement du MFA' })
+	await expect(page.getByRole('listitem').filter({ has: link })).toContainText('Admin Tâches')
+	await page.getByLabel(fr.tasks.assigneeFilter).selectOption({ label: fr.tasks.freeOnly })
+	await expect(link).toHaveCount(0)
+	await page.getByLabel(fr.tasks.assigneeFilter).selectOption({ label: 'Admin Tâches' })
+	await expectNoAccessibilityViolations(page)
+	await link.click()
+
+	// La fiche est modifiée dans un autre onglet pendant sa modification ici.
+	await page.getByRole('button', { name: fr.tasks.edit, exact: true }).click()
+	await page.getByRole('textbox', { name: fr.tasks.description }).fill('Saisie de cet onglet')
+	const other = await context.newPage()
+	await other.goto(page.url())
+	await other.getByRole('button', { name: fr.tasks.edit, exact: true }).click()
+	await other.getByLabel(fr.tasks.title, { exact: true }).fill('Contournement du MFA par relais')
+	await other.getByRole('button', { name: fr.common.save, exact: true }).click()
+	await expect(other.getByText(fr.tasks.saved)).toBeVisible()
+	await other.close()
+
+	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
+	await expect(page.getByRole('alert')).toContainText('Admin Tâches a modifié cette tâche depuis son ouverture')
+	await expect(page.getByRole('heading', { name: 'T-001 — Contournement du MFA par relais' })).toBeVisible()
+	await expect(page.getByRole('textbox', { name: fr.tasks.description })).toHaveValue('Saisie de cet onglet')
+	await expectNoAccessibilityViolations(page)
+	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
+	await expect(page.getByText(fr.tasks.saved)).toBeVisible()
+	await expect(page.getByRole('alert')).toHaveCount(0)
+	await expect(page.getByText('Saisie de cet onglet')).toBeVisible()
+
+	const assignment = page.getByRole('group', { name: fr.tasks.assignLegend })
+	await assignment.getByLabel('Admin Tâches').uncheck()
+	await assignment.getByRole('button', { name: fr.tasks.assign }).click()
+	await expect(page.getByText(fr.tasks.assigned)).toBeVisible()
+	await expect(page.getByRole('button', { name: fr.tasks.claim, exact: true })).toBeVisible()
+	await expectNoAccessibilityViolations(page)
 })

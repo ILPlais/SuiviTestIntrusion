@@ -7,7 +7,8 @@
 	Le chef de projet découpe le test : il désactive les phases dont le test n'a
 	pas besoin et en ajoute (formulaire « Phases du test ») ; une phase qui
 	contient des tâches ou des vulnérabilités reste active (refus de l'API,
-	affiché). L'équipe du test déclare les tâches.
+	affiché). L'équipe du test déclare les tâches. Les tâches dont plus aucun
+	assigné n'est disponible lui sont signalées en tête (deroulement-2).
 
 	Le test vient du gabarit TestLayout (TEST_CONTEXT), rechargé après un
 	changement des phases pour que les autres écrans (vulnérabilités,
@@ -23,6 +24,7 @@ import ActionIcon from '../components/ActionIcon.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import PhaseTasks from '../components/PhaseTasks.vue'
 import TestObjectives from '../components/TestObjectives.vue'
+import UnattendedTasks from '../components/UnattendedTasks.vue'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -213,6 +215,10 @@ watch(activePhases, (active) => {
 		>
 			{{ message }}
 		</p>
+		<UnattendedTasks
+			v-if="test.can_manage"
+			:test-id="id"
+		/>
 		<div
 			v-if="canManagePhases"
 			class="grid-2"

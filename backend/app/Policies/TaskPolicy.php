@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\TaskStatus;
 use App\Models\PenetrationTest;
 use App\Models\Task;
+use App\Models\TestMember;
 use App\Models\User;
 
 /**
@@ -15,7 +16,8 @@ use App\Models\User;
  * chef de projet de l'organisation, administrateur d'instance :
  * ScopeObjectPolicy::manages()) déclare les tâches, les tient et change leur
  * statut. Le chef de projet (PenetrationTestPolicy::manages()) seul vérifie une
- * tâche, rouvre ou modifie une tâche vérifiée, et supprime une tâche.
+ * tâche, rouvre ou modifie une tâche vérifiée, attribue et supprime une tâche ;
+ * un membre de l'équipe du test s'attribue une tâche libre (deroulement-2).
  */
 class TaskPolicy
 {
@@ -69,6 +71,32 @@ class TaskPolicy
 	public function verify(User $user, Task $task): bool
 	{
 		return PenetrationTestPolicy::manages($user, $user->roleIn($task->tenant_id));
+	}
+
+	/**
+	 * Attribuer une tâche à des membres de l'équipe du test (deroulement-2).
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param Task $task Tâche visée.
+	 * @return bool
+	 */
+	public function assign(User $user, Task $task): bool
+	{
+		return PenetrationTestPolicy::manages($user, $user->roleIn($task->tenant_id));
+	}
+
+	/**
+	 * S'attribuer une tâche libre : membre de l'équipe du test, dont le rôle
+	 * dans l'organisation permet encore de tenir les tâches.
+	 *
+	 * @param User $user Utilisateur courant.
+	 * @param Task $task Tâche visée.
+	 * @return bool
+	 */
+	public function claim(User $user, Task $task): bool
+	{
+		return ScopeObjectPolicy::manages($user, $user->roleIn($task->tenant_id))
+			&& TestMember::query()->where('test_id', $task->test_id)->where('user_id', $user->id)->exists();
 	}
 
 	/**

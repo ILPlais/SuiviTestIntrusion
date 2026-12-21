@@ -710,6 +710,7 @@
 		gap: 0.5lh;
 	}
 
+	/* Texte plein plutôt qu'atténué : sur ce fond, --subtext1 manque de contraste en thème clair. */
 	.task-card {
 		display: flex;
 		flex-direction: column;
@@ -718,10 +719,7 @@
 		padding: 0.3lh 1ch;
 		border: 1px solid var(--surface1);
 		background: var(--background1);
-	}
-
-	.task-card .task-meta {
-		color: var(--subtext1);
+		color: var(--text);
 	}
 
 	/* Description d'une tâche : retours à la ligne de la saisie conservés. */

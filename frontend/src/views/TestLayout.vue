@@ -194,6 +194,11 @@ watch(() => props.id, (id) => {
 								:aria-current="section === 'test-progress' ? 'page' : undefined"
 							>
 								<NfIcon name="phases" />{{ t('testMenu.progress') }}
+								<span
+									v-if="test.unattended_task_count > 0"
+									class="tag tag-yellow"
+									:title="t('tasks.unattended.count', test.unattended_task_count)"
+								>{{ test.unattended_task_count }}<span class="visually-hidden"> {{ t('tasks.unattended.count', test.unattended_task_count) }}</span></span>
 							</RouterLink>
 						</li>
 						<li>

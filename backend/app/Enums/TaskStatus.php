@@ -48,6 +48,27 @@ enum TaskStatus: string
 	}
 
 	/**
+	 * Statuts d'une tâche dont le travail reste à mener (deroulement-2) : seule
+	 * une tâche ouverte se prend ou se signale comme à réattribuer.
+	 *
+	 * @return list<self>
+	 */
+	public static function open(): array
+	{
+		return [self::Todo, self::InProgress, self::Blocked];
+	}
+
+	/**
+	 * Vrai si le travail de la tâche reste à mener.
+	 *
+	 * @return bool
+	 */
+	public function isOpen(): bool
+	{
+		return in_array($this, self::open(), true);
+	}
+
+	/**
 	 * Vrai si la tâche peut passer de ce statut à l'autre.
 	 *
 	 * @param self $to Statut visé.

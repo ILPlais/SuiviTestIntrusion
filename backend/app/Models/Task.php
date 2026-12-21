@@ -42,6 +42,8 @@ use Illuminate\Validation\ValidationException;
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $actual_end
  * @property int|null $time_spent Effort de l'équipe, en minutes.
  * @property int|null $created_by
+ * @property int $version Augmente à chaque écriture (verrou optimiste, deroulement-2).
+ * @property int|null $updated_by Auteur de la dernière écriture.
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $created_at
  * @property \Carbon\CarbonImmutable|\Illuminate\Support\Carbon|null $updated_at
  */
@@ -82,6 +84,8 @@ class Task extends Model
 			$task->number = $number;
 			$task->status = TaskStatus::Todo;
 			$task->created_by = $author->id;
+			$task->version = 1;
+			$task->updated_by = $author->id;
 			$task->save();
 			$task->syncLinks($links);
 			$task->assertResultHolds();
@@ -104,6 +108,108 @@ class Task extends Model
 				$this->{$relation}()->sync($links[$relation]);
 			}
 		}
+	}
+
+	/**
+	 * Refuse une écriture préparée sur une version dépassée de la tâche (409,
+	 * verrou optimiste de 11.08) : quelqu'un l'a modifiée depuis le chargement.
+	 * Sans version, le dernier enregistrement l'emporte. À appeler sur la tâche
+	 * relue verrouillée.
+	 *
+	 * @param int|null $version Version chargée par le client, ou null.
+	 * @return void
+	 */
+	public function assertVersion(?int $version): void
+	{
+		abort_if($version !== null && $version !== $this->version, 409);
+	}
+
+	/**
+	 * Marque une écriture de la tâche : version suivante et auteur. La tâche
+	 * reste à enregistrer.
+	 *
+	 * @param User $user Auteur de l'écriture.
+	 * @return void
+	 */
+	public function markWrittenBy(User $user): void
+	{
+		$this->version++;
+		$this->updated_by = $user->id;
+	}
+
+	/**
+	 * Remplace les assignés de la tâche (chef de projet, deroulement-2). Un
+	 * assigné est un membre disponible de l'équipe du test ; un assigné actuel
+	 * devenu indisponible peut rester dans la liste. Le test est verrouillé, puis
+	 * la tâche, comme pour toute écriture des tâches.
+	 *
+	 * @param list<int> $userIds Comptes assignés ; une liste vide libère la tâche.
+	 * @param User $by Auteur de l'attribution.
+	 * @param int|null $version Version chargée par le client.
+	 * @return self La tâche à jour.
+	 *
+	 * @throws ValidationException Un compte n'est pas un membre disponible.
+	 */
+	public function assign(array $userIds, User $by, ?int $version): self
+	{
+		return DB::transaction(function () use ($userIds, $by, $version): self {
+			[$test, $task] = $this->lockForWriting();
+			$task->assertVersion($version);
+
+			$current = $task->assignees()->pluck('users.id')->all();
+			if (array_diff($userIds, $current, $test->availableMembers()->modelKeys()) !== []) {
+				throw ValidationException::withMessages(['user_ids' => __('validation.custom.user_ids.not_available')]);
+			}
+			$changes = $task->assignees()->sync($userIds);
+			if ($changes['attached'] !== [] || $changes['detached'] !== []) {
+				$task->markWrittenBy($by);
+				$task->save();
+			}
+
+			return $task;
+		}, 3);
+	}
+
+	/**
+	 * Attribue la tâche libre à un membre de l'équipe qui la prend lui-même
+	 * (deroulement-2). Deux testeurs qui la prennent en même temps sont
+	 * départagés par le verrou : le second est refusé (409).
+	 *
+	 * @param User $user Membre disponible de l'équipe (TaskPolicy::claim()).
+	 * @return self La tâche à jour.
+	 *
+	 * @throws ValidationException La tâche n'est plus ouverte.
+	 */
+	public function claim(User $user): self
+	{
+		return DB::transaction(function () use ($user): self {
+			[, $task] = $this->lockForWriting();
+			abort_if($task->assignees()->exists(), 409);
+			if (! $task->status->isOpen()) {
+				throw ValidationException::withMessages(['status' => __('validation.custom.task_status.closed')]);
+			}
+			$task->assignees()->attach($user->id);
+			$task->markWrittenBy($user);
+			$task->save();
+
+			return $task;
+		}, 3);
+	}
+
+	/**
+	 * Relit, verrouillés, le test puis la tâche : l'ordre que suivent toutes les
+	 * écritures des tâches. À appeler dans une transaction.
+	 *
+	 * @return array{0: PenetrationTest, 1: self}
+	 */
+	public function lockForWriting(): array
+	{
+		/** @var PenetrationTest $test */
+		$test = PenetrationTest::query()->whereKey($this->test_id)->lockForUpdate()->firstOrFail();
+		/** @var self $task */
+		$task = self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
+
+		return [$test, $task];
 	}
 
 	/**
@@ -146,17 +252,17 @@ class Task extends Model
 	 * @param TaskResult|null $result Résultat ; à défaut, celui déjà saisi.
 	 * @param User $user Auteur du changement.
 	 * @param bool $canVerify Vrai si l'auteur est chef de projet du test (TaskPolicy::verify()).
+	 * @param int|null $version Version chargée par le client (verrou optimiste).
 	 * @return self La tâche à jour.
 	 *
 	 * @throws ValidationException Transition interdite, motif ou résultat manquant.
 	 * @throws AuthorizationException Transition réservée au chef de projet.
 	 */
-	public function changeStatus(TaskStatus $to, ?string $reason, ?TaskResult $result, User $user, bool $canVerify): self
+	public function changeStatus(TaskStatus $to, ?string $reason, ?TaskResult $result, User $user, bool $canVerify, ?int $version = null): self
 	{
-		return DB::transaction(function () use ($to, $reason, $result, $user, $canVerify): self {
-			PenetrationTest::query()->whereKey($this->test_id)->lockForUpdate()->firstOrFail();
-			/** @var self $task */
-			$task = self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
+		return DB::transaction(function () use ($to, $reason, $result, $user, $canVerify, $version): self {
+			[, $task] = $this->lockForWriting();
+			$task->assertVersion($version);
 			$from = $task->status;
 
 			if (! $from->canBecome($to)) {
@@ -185,6 +291,7 @@ class Task extends Model
 			$task->status = $to;
 			$task->status_reason = $to === TaskStatus::Blocked || $to === TaskStatus::Abandoned ? $reason : null;
 			$task->assertResultHolds();
+			$task->markWrittenBy($user);
 			$task->save();
 			$task->recordStatusChange($from, $to, $user, $reason);
 
@@ -240,7 +347,17 @@ class Task extends Model
 	}
 
 	/**
-	 * Assignés : testeurs ou chefs de projet affectés à la tâche (attribution : deroulement-2).
+	 * Auteur de la dernière écriture (avertissement du verrou optimiste).
+	 *
+	 * @return BelongsTo<User, $this>
+	 */
+	public function editor(): BelongsTo
+	{
+		return $this->belongsTo(User::class, 'updated_by');
+	}
+
+	/**
+	 * Assignés : membres de l'équipe chargés de la tâche ; aucun pour une tâche libre.
 	 *
 	 * @return BelongsToMany<User, $this>
 	 */
