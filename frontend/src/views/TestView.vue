@@ -409,6 +409,7 @@ watch(() => props.id, load, { immediate: true })
 		<TeamComments
 			:subject="{ kind: 'test', id: test.id }"
 			id-prefix="test-commentaires"
+			:level="3"
 		/>
 
 		<section

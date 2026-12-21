@@ -1197,6 +1197,7 @@
 		"chooseMember": "Choisir un membre…",
 		"send": "Commenter",
 		"delete": "Retirer",
+		"deleteOf": "Retirer le commentaire de {author} du {date}",
 		"confirmDelete": "Retirer ce commentaire ?"
 	}
 }

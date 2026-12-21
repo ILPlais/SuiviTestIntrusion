@@ -24,6 +24,8 @@ const props = defineProps<{
 	subject: CommentSubject
 	/** Préfixe des identifiants HTML, unique dans la page. */
 	idPrefix: string
+	/** Niveau du titre du fil, selon la page (4 par défaut). */
+	level?: 3 | 4
 }>()
 
 const { t, locale } = useI18n()
@@ -52,20 +54,25 @@ async function load(): Promise<void> {
 	error.value = null
 	try {
 		const thread = await fetchThread(props.subject)
-		// Réponse d'un sujet quitté entre-temps : ignorée.
+		// Réponse (ou erreur) d'un sujet quitté entre-temps : ignorée.
 		if (requested === path.value) {
 			comments.value = thread.comments
 			mentionable.value = thread.mentionable
 			hidden.value = false
 		}
 	} catch (caught) {
+		if (requested !== path.value) {
+			return
+		}
 		if (caught instanceof ApiError && caught.status === 403) {
 			hidden.value = true
 		} else {
 			error.value = t('auth.unexpected')
 		}
 	} finally {
-		loading.value = false
+		if (requested === path.value) {
+			loading.value = false
+		}
 	}
 }
 
@@ -93,14 +100,21 @@ async function send(): Promise<void> {
 	if (text === '') {
 		return
 	}
+	const requested = path.value
 	busy.value = true
 	error.value = null
 	try {
-		comments.value.push(await postComment(props.subject, text, mentionedIds(text, chosen.value)))
-		body.value = ''
-		chosen.value = []
+		const created = await postComment(props.subject, text, mentionedIds(text, chosen.value))
+		// Sujet quitté pendant l'envoi : le commentaire est enregistré, mais pas dans le fil affiché.
+		if (requested === path.value) {
+			comments.value.push(created)
+			body.value = ''
+			chosen.value = []
+		}
 	} catch (caught) {
-		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+		if (requested === path.value) {
+			error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+		}
 	} finally {
 		busy.value = false
 	}
@@ -140,12 +154,13 @@ watch(path, () => {
 		class="panel"
 		:aria-labelledby="`${idPrefix}-titre`"
 	>
-		<h4
+		<component
+			:is="`h${level ?? 4}`"
 			:id="`${idPrefix}-titre`"
 			class="panel-title"
 		>
 			{{ t('comments.title') }}
-		</h4>
+		</component>
 		<LoadingThrobber
 			v-if="loading"
 			:label="t('common.loading')"
@@ -180,6 +195,7 @@ watch(path, () => {
 						type="button"
 						class="link-button"
 						:disabled="busy"
+						:aria-label="t('comments.deleteOf', { author: comment.author ?? t('comments.unknownAuthor'), date: formatDateTime(comment.created_at, locale) })"
 						@click="remove(comment)"
 					>
 						{{ t('comments.delete') }}
