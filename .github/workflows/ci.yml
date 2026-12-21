@@ -1,5 +1,6 @@
 # Intégration continue (socle-3) : style, analyse statique, tests unitaires
-# et fonctionnels sur les trois SGBD, tests de bout en bout avec axe, licences.
+# et fonctionnels sur les trois SGBD, tests de bout en bout avec axe, licences,
+# avis de sécurité des dépendances (socle-10).
 name: CI
 
 on:
@@ -200,6 +201,34 @@ jobs:
         run: node --test scripts/licenses/*.test.mjs
       - name: Contrôle et fichier de mentions à jour
         run: node scripts/licenses/licenses.mjs --check-notices
+
+  # Avis de sécurité (socle-10), dans un travail à part : un avis publié après
+  # coup fait échouer celui-ci seul, sans masquer le résultat des tests. Les
+  # dépendances livrées n'en tolèrent aucun ; les outils de développement de la
+  # SPA échouent à partir de la gravité « high » (31.01).
+  audit:
+    name: Audit des dépendances
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          coverage: none
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Dépendances PHP, outils de développement compris
+        working-directory: backend
+        run: composer audit --locked --no-interaction
+      - name: Dépendances livrées de la SPA
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm audit --package-lock-only --omit=dev
+      - name: Outils de développement de la SPA
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm audit --package-lock-only --audit-level=high
 
   docker:
     name: Pile Docker Compose
