@@ -65,7 +65,8 @@ export interface Vulnerability {
 	title: string
 	/** Markdown, rendu et assaini par le module de rendu. */
 	description: string | null
-	phase: { id: string, code: string }
+	/** Phase du constat ; `name` est celui d'une phase ajoutée (deroulement-1). */
+	phase: { id: string, code: string, name: string | null }
 	cve_ids: string[]
 	cwe_ids: string[]
 	/** « 3.1 », ou null tant que la fiche n'est pas cotée. */

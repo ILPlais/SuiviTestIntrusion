@@ -34,6 +34,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
 					{ path: 'engagement', name: 'test-engagement', component: () => import('./views/QuestionnaireView.vue'), props: true },
 					{ path: 'perimetre', name: 'test-scope', component: () => import('./views/ScopeView.vue'), props: true },
 					{ path: 'deroulement', name: 'test-progress', component: () => import('./views/ProgressView.vue'), props: true },
+					{ path: 'deroulement/taches/:taskId', name: 'task', component: () => import('./views/TaskView.vue'), props: true },
 					{ path: 'vulnerabilites', name: 'test-vulnerabilities', component: () => import('./views/VulnerabilitiesView.vue'), props: true },
 					{ path: 'vulnerabilites/:vulnerabilityId', name: 'vulnerability', component: () => import('./views/VulnerabilityView.vue'), props: true },
 					{ path: 'documents', name: 'test-documents', component: () => import('./views/DocumentsView.vue'), props: true },

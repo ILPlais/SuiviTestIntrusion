@@ -4,11 +4,12 @@
 	par l'équipe du test, la suite se complète sur la fiche.
 -->
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ApiError, getJson, postJson } from '../api/client'
 import type { PenetrationTest } from '../api/penetrationTests'
+import { phaseLabel } from '../api/tasks'
 import type { Vulnerability } from '../api/vulnerabilities'
 import ActionIcon from '../components/ActionIcon.vue'
 import { severityTag } from '../api/testContext'
@@ -24,6 +25,8 @@ const { t, locale } = useI18n()
 const router = useRouter()
 
 const test = ref<PenetrationTest | null>(null)
+/** Phases qui reçoivent un nouveau constat : les phases désactivées en sont exclues. */
+const activePhases = computed(() => test.value?.phases.filter((phase) => phase.active) ?? [])
 const vulnerabilities = ref<Vulnerability[]>([])
 const loading = ref(false)
 const missing = ref(false)
@@ -56,7 +59,8 @@ async function load(id: string): Promise<void> {
 			test.value = received
 			vulnerabilities.value = all
 			// Phase proposée par défaut : l'exploitation, où naissent la plupart des constats.
-			form.value.phase_id = received.phases.find((phase) => phase.code === 'exploitation')?.id ?? received.phases[0]?.id ?? ''
+			const active = received.phases.filter((phase) => phase.active)
+			form.value.phase_id = active.find((phase) => phase.code === 'exploitation')?.id ?? active[0]?.id ?? ''
 		}
 	} catch (caught) {
 		if (id === props.id) {
@@ -141,7 +145,7 @@ watch(() => props.id, load, { immediate: true })
 						</RouterLink>
 					</th>
 					<td>{{ vulnerability.title }}</td>
-					<td>{{ t(`tests.phaseNames.${vulnerability.phase.code}`) }}</td>
+					<td>{{ phaseLabel(vulnerability.phase, t) }}</td>
 					<td>
 						<span
 							v-if="vulnerability.severity !== null"
@@ -178,11 +182,11 @@ watch(() => props.id, load, { immediate: true })
 					required
 				>
 					<option
-						v-for="phase in test.phases"
+						v-for="phase in activePhases"
 						:key="phase.id"
 						:value="phase.id"
 					>
-						{{ t(`tests.phaseNames.${phase.code}`) }}
+						{{ phaseLabel(phase, t) }}
 					</option>
 				</select>
 				<button

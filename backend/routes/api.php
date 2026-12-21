@@ -18,12 +18,14 @@ use App\Http\Controllers\Api\V1\NetworkDiagramController;
 use App\Http\Controllers\Api\V1\ObjectiveController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PenetrationTestController;
+use App\Http\Controllers\Api\V1\PhaseController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QuestionnaireCatalogController;
 use App\Http\Controllers\Api\V1\ReencryptionController;
 use App\Http\Controllers\Api\V1\RemediationController;
 use App\Http\Controllers\Api\V1\ScopeModuleController;
 use App\Http\Controllers\Api\V1\ScopeObjectController;
+use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TenantController;
 use App\Http\Controllers\Api\V1\TestMemberController;
 use App\Http\Controllers\Api\V1\TestMethodologyController;
@@ -142,6 +144,13 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::put('tests/{test}/network-diagram', [NetworkDiagramController::class, 'update'])->name('tests.network-diagram.update');
 		// Objectifs (engagement-6) : même découpage que le périmètre.
 		Route::apiResource('tests.objectives', ObjectiveController::class)->shallow();
+
+		// Phases et tâches du déroulement (deroulement-1, 11.08).
+		Route::get('tests/{test}/phases', [PhaseController::class, 'index'])->name('tests.phases.index');
+		Route::post('tests/{test}/phases', [PhaseController::class, 'store'])->name('tests.phases.store');
+		Route::patch('phases/{phase}', [PhaseController::class, 'update'])->name('phases.update');
+		Route::apiResource('tests.tasks', TaskController::class)->shallow();
+		Route::post('tasks/{task}/status', [TaskController::class, 'changeStatus'])->name('tasks.status');
 		// Méthodologies (engagement-6, 11.13) : catalogue, puis celles déclarées par le test.
 		Route::get('methodologies', [TestMethodologyController::class, 'catalog'])->name('methodologies.index');
 		Route::get('tests/{test}/methodologies', [TestMethodologyController::class, 'index'])->name('tests.methodologies.index');

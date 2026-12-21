@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $network_diagram Source Mermaid du diagramme du réseau (engagement-6), rendue dans le navigateur seulement.
  * @property int $last_objective_number Dernier numéro d'objectif attribué (engagement-6), jamais réattribué.
  * @property list<string>|null $scope_modules Sous-modules du périmètre activés en plus du réseau (engagement-7).
+ * @property int $last_task_number Dernier numéro de tâche attribué (deroulement-1), jamais réattribué.
  */
 #[Fillable(['tenant_id', 'reference', 'title', 'type', 'exposure', 'planned_start', 'planned_end'])]
 class PenetrationTest extends Model
@@ -63,7 +64,7 @@ class PenetrationTest extends Model
 	protected $table = 'tests';
 
 	/**
-	 * Crée un test « Planifié », ses cinq phases fixes et la première entrée de
+	 * Crée un test « Planifié », ses cinq phases par défaut et la première entrée de
 	 * son historique, en une seule transaction.
 	 *
 	 * @param array<string, mixed> $attributes Champs de la fiche (organisation comprise).
@@ -78,7 +79,7 @@ class PenetrationTest extends Model
 			$test->created_by = $author->id;
 			$test->save();
 
-			foreach (PhaseCode::cases() as $position => $code) {
+			foreach (PhaseCode::defaults() as $position => $code) {
 				$phase = new Phase(['code' => $code, 'position' => $position + 1]);
 				$phase->tenant_id = $test->tenant_id;
 				$test->phases()->save($phase);
@@ -220,6 +221,16 @@ class PenetrationTest extends Model
 	public function objectives(): HasMany
 	{
 		return $this->hasMany(Objective::class, 'test_id')->orderBy('number');
+	}
+
+	/**
+	 * Tâches du test (deroulement-1, 11.08), dans l'ordre de leur numéro.
+	 *
+	 * @return HasMany<Task, $this>
+	 */
+	public function tasks(): HasMany
+	{
+		return $this->hasMany(Task::class, 'test_id')->orderBy('number');
 	}
 
 	/**

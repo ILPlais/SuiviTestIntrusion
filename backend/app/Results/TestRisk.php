@@ -128,11 +128,12 @@ final class TestRisk
 	 */
 	private static function byPhase(Collection $open): array
 	{
-		$counts = array_fill_keys(array_map(fn (PhaseCode $code) => $code->value, PhaseCode::cases()), 0);
+		// Les phases ajoutées par le chef de projet partagent le compteur « custom », présent s'il sert.
+		$counts = array_fill_keys(array_map(fn (PhaseCode $code) => $code->value, PhaseCode::defaults()), 0);
 		foreach ($open as $vulnerability) {
 			$code = $vulnerability->phase?->code->value;
 			if ($code !== null) {
-				$counts[$code]++;
+				$counts[$code] = ($counts[$code] ?? 0) + 1;
 			}
 		}
 

@@ -136,6 +136,31 @@ return [
 		],
 		'phase_id' => [
 			'of_test' => 'La phase doit être une phase de ce test.',
+			'inactive' => 'Cette phase est désactivée pour ce test.',
+		],
+		// Phases et tâches du déroulement (deroulement-1).
+		'phase' => [
+			'default_name' => 'Le nom d\'une phase par défaut ne se modifie pas.',
+			'in_use' => 'Une phase qui contient des tâches ou des vulnérabilités ne peut pas être désactivée.',
+		],
+		'vulnerability' => [
+			'only_proof' => 'Cette vulnérabilité est la seule liée à une tâche au résultat « Vulnérable » (:tasks) : corrigez d\'abord le résultat ou les liens de la tâche.',
+		],
+		'task_links' => [
+			// Même message pour une entité inconnue, d'un autre test ou d'une autre organisation.
+			'objective' => 'Chaque objectif lié doit être un objectif de ce test.',
+			'scope_object' => 'Chaque cible doit être un objet du périmètre de ce test.',
+			'vulnerability' => 'Chaque vulnérabilité liée doit être une vulnérabilité de ce test.',
+		],
+		'task_status' => [
+			'transition' => 'Ce changement de statut n\'est pas possible depuis le statut actuel de la tâche.',
+			'project_manager' => 'Seul le chef de projet vérifie une tâche ou rouvre une tâche vérifiée.',
+			'reason' => 'Un motif est obligatoire pour bloquer ou abandonner une tâche, et un commentaire pour rouvrir une tâche vérifiée.',
+			'result' => 'Le résultat est obligatoire pour terminer une tâche.',
+		],
+		'result' => [
+			'vulnerable' => 'Le résultat « Vulnérable » exige au moins une vulnérabilité liée à la tâche.',
+			'abandoned' => 'Une tâche abandonnée n\'a pas de résultat.',
 		],
 		'scope_object_ids' => [
 			// Même message pour un objet inconnu, d'un autre test ou d'une autre organisation.
@@ -206,5 +231,14 @@ return [
 		'authorization_date' => 'date de l\'autorisation',
 		'cost_constraints' => 'contraintes de coût',
 		'modules' => 'sous-modules',
+		'description' => 'description',
+		'phase_id' => 'phase',
+		'active' => 'activation',
+		'reason' => 'motif',
+		'result' => 'résultat',
+		'time_spent' => 'temps passé',
+		'objective_ids' => 'objectifs',
+		'scope_object_ids' => 'cibles',
+		'vulnerability_ids' => 'vulnérabilités',
 	],
 ];

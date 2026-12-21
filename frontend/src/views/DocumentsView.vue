@@ -62,6 +62,7 @@ import {
 	type RevocationMode,
 	type ShareRequest,
 } from '../api/documents'
+import { phaseLabel } from '../api/tasks'
 import { TEST_CONTEXT } from '../api/testContext'
 import type { Vulnerability } from '../api/vulnerabilities'
 import { purgeDocument, transferOwnership } from '../api/departures'
@@ -123,7 +124,7 @@ const linkOptions = computed(() => {
 	return [
 		{ key: linkKey({ type: 'test', id: current.id }), short: t('documents.wholeTest'), label: t('documents.wholeTest') },
 		...current.phases.map((phase) => {
-			const label = t('documents.phase', { phase: t(`tests.phaseNames.${phase.code}`) })
+			const label = t('documents.phase', { phase: phaseLabel(phase, t) })
 			return { key: linkKey({ type: 'phase', id: phase.id }), short: label, label }
 		}),
 		...vulnerabilities.value.map((vulnerability) => ({

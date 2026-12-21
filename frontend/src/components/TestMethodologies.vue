@@ -28,6 +28,7 @@ import {
 	type TestMethodology,
 } from '../api/methodologies'
 import type { Phase } from '../api/penetrationTests'
+import { phaseLabel } from '../api/tasks'
 import ActionIcon from './ActionIcon.vue'
 import LoadingThrobber from './LoadingThrobber.vue'
 
@@ -326,7 +327,7 @@ watch(() => props.testId, (testId) => {
 									v-for="line in mappingLines(methodology)"
 									:key="line.phase.id"
 								>
-									{{ t('methodologies.mappingLine', { phase: t(`tests.phaseNames.${line.phase.code}`), step: line.step }) }}
+									{{ t('methodologies.mappingLine', { phase: phaseLabel(line.phase, t), step: line.step }) }}
 								</li>
 							</ul>
 							<template v-else>
@@ -402,7 +403,7 @@ watch(() => props.testId, (testId) => {
 								:key="phase.id"
 							>
 								<th scope="row">
-									<label :for="`correspondance-${phase.id}`">{{ t(`tests.phaseNames.${phase.code}`) }}</label>
+									<label :for="`correspondance-${phase.id}`">{{ phaseLabel(phase, t) }}</label>
 								</th>
 								<td>
 									<input
