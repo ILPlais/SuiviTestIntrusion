@@ -7,6 +7,7 @@ use App\Enums\TenantRole;
 use App\Models\ChangeHistoryEntry;
 use App\Models\DocumentLink;
 use App\Models\Tenant;
+use App\Models\TestMember;
 use App\Models\Tool;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -212,6 +213,15 @@ class ToolExecutionsTest extends TestCase
 		$version = ['name' => 'execution.json', 'mime' => 'text/plain', 'plain_size' => 500, 'schema_crypto' => 'openpgp-v6/seipd2-aes256-gcm'];
 		$this->postJson("/api/v1/documents/{$document}/versions", $version)->assertCreated();
 
+		// Un dépôt en cours compte aussi : un double envoi ne crée pas deux contenus.
+		$pending = $this->execution();
+		$this->postJson("/api/v1/tests/{$this->test->id}/documents", $this->payload(random_bytes(600), [
+			'links' => [['type' => 'tool_execution', 'id' => $pending['id']]],
+		]))->assertCreated();
+		$this->postJson("/api/v1/tests/{$this->test->id}/documents", $this->payload(random_bytes(600), [
+			'links' => [['type' => 'tool_execution', 'id' => $pending['id']]],
+		]))->assertConflict();
+
 		$imported = $this->execution(['origin' => 'import', 'import_format' => 'nmap_xml', 'import_name' => 'scan.xml']);
 		$importedDocument = $this->depositContent($imported['id']);
 		$this->postJson("/api/v1/documents/{$importedDocument}/versions", $version)->assertForbidden();
@@ -226,6 +236,20 @@ class ToolExecutionsTest extends TestCase
 		$this->assertNull($history['tasks']['old_value']);
 		$this->assertSame('T-001', $history['tasks']['new_value']);
 		$this->assertSame(0, ChangeHistoryEntry::query()->where('subject_id', $imported['id'])->whereNotIn('field', ['tool_version', 'tasks'])->count());
+
+		// Un autre membre de l'équipe n'écrit pas le contenu d'une exécution qui n'est pas la sienne.
+		$colleague = $this->member(TenantRole::Tester);
+		$member = new TestMember(['user_id' => $colleague->id, 'role' => TenantRole::Tester]);
+		$member->tenant_id = $this->client->id;
+		$this->test->members()->save($member);
+		$foreign = $this->execution();
+		Sanctum::actingAs($colleague);
+		$this->postJson("/api/v1/tests/{$this->test->id}/documents", $this->payload(random_bytes(600), [
+			'links' => [['type' => 'tool_execution', 'id' => $foreign['id']]],
+		]))->assertForbidden();
+		$this->postJson("/api/v1/documents/{$document}/versions", $version)->assertForbidden();
+		Sanctum::actingAs($this->tester);
+
 
 		// Le chef de projet supprime l'exécution d'un testeur.
 		Sanctum::actingAs($this->manager);

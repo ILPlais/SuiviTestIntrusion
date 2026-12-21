@@ -113,8 +113,17 @@ const key = computed(() => `${props.testId}/${JSON.stringify(props.filter)}`)
 watch(() => auth.vaultUnlocked, (unlocked) => {
 	if (!unlocked) {
 		opened.value = {}
+		closeForm()
 	}
 })
+
+/** Ferme le formulaire et oublie le clair qu'il contenait. */
+function closeForm(): void {
+	editing.value = null
+	initialContent.value = null
+	form.value.command = ''
+	form.value.output = ''
+}
 
 /**
  * Nom affiché d'une phase du test.
@@ -209,7 +218,7 @@ async function load(): Promise<void> {
 
 watch(key, () => {
 	opened.value = {}
-	editing.value = null
+	closeForm()
 	void load()
 }, { immediate: true })
 
@@ -352,7 +361,7 @@ async function save(): Promise<void> {
 			}
 			delete opened.value[target.id]
 		}
-		editing.value = null
+		closeForm()
 		message.value = t('executions.saved')
 		await load()
 	} catch (caught) {
@@ -553,7 +562,7 @@ async function remove(execution: ToolExecution): Promise<void> {
 				<template v-if="opened[execution.id] !== undefined">
 					<CodeView
 						v-if="opened[execution.id]?.command"
-						:code="opened[execution.id]?.command ?? ''"
+						:code="shown(opened[execution.id]?.command ?? '').text"
 						:language="execution.command_language"
 						:label="t('executions.commandOf', { reference: execution.reference })"
 					/>
@@ -811,7 +820,7 @@ async function remove(execution: ToolExecution): Promise<void> {
 				<button
 					type="button"
 					:disabled="busy"
-					@click="editing = null"
+					@click="closeForm"
 				>
 					<ActionIcon name="cancel" />{{ t('executions.cancel') }}
 				</button>

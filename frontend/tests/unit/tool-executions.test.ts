@@ -112,8 +112,8 @@ describe('ToolExecutions', () => {
 
 		expect(openExecutionContent).toHaveBeenCalledWith('D1')
 		expect(blocks).toHaveLength(2)
-		expect(blocks[0]?.text()).toBe('nmap -sV 203.0.113.10')
-		// Taille d'affichage de 8 octets : la sortie est tronquée, et le signale.
+		// Taille d'affichage de 8 octets : commande et sortie sont tronquées, et l'écran le signale.
+		expect(blocks[0]?.text()).toBe('nmap -sV')
 		expect(blocks[1]?.text()).toBe('22/tcp o')
 		expect(wrapper.text()).toContain('Sortie tronquée')
 		wrapper.unmount()

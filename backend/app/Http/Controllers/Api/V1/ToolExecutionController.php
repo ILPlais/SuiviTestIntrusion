@@ -140,10 +140,11 @@ class ToolExecutionController extends Controller
 			->when(isset($filter['phase_id']), fn (Builder $query) => $query->where('phase_id', $filter['phase_id']))
 			->when(isset($filter['tool_id']), fn (Builder $query) => $query->where('tool_id', $filter['tool_id']))
 			->when($search !== '', fn (Builder $query) => $query->where(function (Builder $where) use ($search): void {
-				$like = '%'.addcslashes(mb_strtolower($search), '%_\\').'%';
-				$where->whereRaw('LOWER(tool_version) LIKE ?', [$like])
-					->orWhereRaw('LOWER(import_name) LIKE ?', [$like])
-					->orWhereHas('tool', fn (Builder $tool) => $tool->whereRaw('LOWER(name) LIKE ?', [$like]));
+				// Jokers saisis neutralisés : `!` échappe `%`, `_` et lui-même sur tous les SGBD.
+				$like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)).'%';
+				$where->whereRaw("LOWER(tool_version) LIKE ? ESCAPE '!'", [$like])
+					->orWhereRaw("LOWER(import_name) LIKE ? ESCAPE '!'", [$like])
+					->orWhereHas('tool', fn (Builder $tool) => $tool->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$like]));
 			}))
 			->with($this->relations())
 			->orderByDesc('number')
