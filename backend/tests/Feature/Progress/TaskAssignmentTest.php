@@ -242,7 +242,18 @@ class TaskAssignmentTest extends TestCase
 		$this->alice->forceFill(['deactivated_at' => null])->save();
 		$this->getJson("/api/v1/tests/{$this->test->id}/unattended-tasks")->assertJsonCount(0, 'data');
 
-		// Le signalement est réservé au chef de projet.
+		// Le signalement est réservé au chef de projet : l'état d'un compte ne se
+		// devine pas depuis la fiche d'une tâche.
+		$this->bob->forceFill(['deactivated_at' => now()])->save();
+		$this->assign($alone, [$this->bob])->assertJsonValidationErrors('user_ids', 'details');
+		$this->alice->forceFill(['deactivated_at' => now()])->save();
+		$this->getJson("/api/v1/tasks/{$alone}")->assertJsonPath('data.unattended', true);
+		Sanctum::actingAs($this->member(TenantRole::Client, 'Client final'));
+		$this->getJson("/api/v1/tasks/{$alone}")
+			->assertOk()
+			->assertJsonPath('data.unattended', false)
+			->assertJsonPath('data.assignees.0.available', true);
+		$this->alice->forceFill(['deactivated_at' => null])->save();
 		Sanctum::actingAs($this->alice);
 		$this->getJson("/api/v1/tests/{$this->test->id}/unattended-tasks")->assertForbidden();
 		$this->getJson("/api/v1/tests/{$this->test->id}")->assertJsonPath('data.unattended_task_count', 0);
@@ -279,5 +290,39 @@ class TaskAssignmentTest extends TestCase
 		$this->postJson("/api/v1/tasks/{$task}/status", ['status' => 'in_progress', 'version' => 2])->assertOk()->assertJsonPath('data.version', 3);
 		$this->assign($task, [$this->bob], ['version' => 3])->assertOk()->assertJsonPath('data.version', 4);
 		$this->patchJson("/api/v1/tasks/{$task}", ['title' => 'Autre titre'])->assertOk()->assertJsonPath('data.version', 5);
+	}
+
+	/**
+	 * Supprimer une entité liée (objectif, machine et ses services,
+	 * vulnérabilité) retire le lien et fait avancer la version de la tâche : une
+	 * fiche ouverte avant reçoit un conflit (409), et non un refus de validation
+	 * sur un lien qui n'existe plus. Les autres tâches ne bougent pas.
+	 *
+	 * @return void
+	 */
+	public function test_deleting_a_linked_entity_outdates_the_task(): void
+	{
+		$task = $this->task();
+		$other = $this->task('Autre tâche');
+		$base = "/api/v1/tests/{$this->test->id}";
+		$objective = $this->postJson("{$base}/objectives", ['title' => 'Lire les comptes'])->assertCreated()->json('data.id');
+		$host = $this->postJson("{$base}/scope-objects", ['type' => 'host', 'address' => '203.0.113.10'])->assertCreated()->json('data.id');
+		$service = $this->postJson("{$base}/scope-objects", ['type' => 'service', 'parent_id' => $host, 'protocol' => 'tcp', 'port' => 443])->assertCreated()->json('data.id');
+		$phase = $this->getJson("{$base}/phases")->json('data.0.id');
+		$vulnerability = $this->postJson("{$base}/vulnerabilities", ['title' => 'Injection SQL', 'phase_id' => $phase])->assertCreated()->json('data.id');
+		$links = ['objective_ids' => [$objective], 'scope_object_ids' => [$service], 'vulnerability_ids' => [$vulnerability]];
+		$this->patchJson("/api/v1/tasks/{$task}", $links)->assertOk()->assertJsonPath('data.version', 2);
+
+		$this->deleteJson("/api/v1/objectives/{$objective}")->assertNoContent();
+		$this->patchJson("/api/v1/tasks/{$task}", [...$links, 'title' => 'Titre', 'version' => 2])->assertConflict();
+		$this->deleteJson("/api/v1/scope-objects/{$host}")->assertNoContent();
+		$this->deleteJson("/api/v1/vulnerabilities/{$vulnerability}")->assertNoContent();
+
+		$this->getJson("/api/v1/tasks/{$task}")
+			->assertJsonPath('data.version', 5)
+			->assertJsonPath('data.objectives', [])
+			->assertJsonPath('data.scope_objects', [])
+			->assertJsonPath('data.vulnerabilities', []);
+		$this->getJson("/api/v1/tasks/{$other}")->assertJsonPath('data.version', 1);
 	}
 }

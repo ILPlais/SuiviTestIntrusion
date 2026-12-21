@@ -134,13 +134,19 @@ class ScopeObject extends Model
 	 * Supprime l'objet : les services d'une machine disparaissent avec elle (clé
 	 * étrangère en cascade) ; ses comptes et les applications qu'elle héberge
 	 * restent, détachés, comme les comptes d'une application supprimée. Le secret
-	 * d'un compte supprimé reste dans la GED, rattaché au test.
+	 * d'un compte supprimé reste dans la GED, rattaché au test. Les tâches qui
+	 * visent l'objet, ou un service qu'il emporte, perdent ce lien, et leur
+	 * version avance (deroulement-2).
 	 *
+	 * @param User $by Auteur de la suppression.
 	 * @return void
 	 */
-	public function remove(): void
+	public function remove(User $by): void
 	{
-		DB::transaction(function (): void {
+		DB::transaction(function () use ($by): void {
+			/** @var list<string> $services */
+			$services = $this->children()->where('type', ScopeObjectType::Service->value)->pluck('id')->all();
+			Task::markLinksLost('scopeObjects', $this->test_id, [$this->id, ...$services], $by);
 			$this->children()
 				->whereIn('type', [ScopeObjectType::Account->value, ScopeObjectType::Application->value])
 				->update(['parent_id' => null]);
@@ -148,7 +154,7 @@ class ScopeObject extends Model
 				DocumentLink::relinkToTest($this);
 			}
 			$this->delete();
-		});
+		}, 3);
 	}
 
 	/**

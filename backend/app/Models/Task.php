@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -135,6 +136,27 @@ class Task extends Model
 	{
 		$this->version++;
 		$this->updated_by = $user->id;
+	}
+
+	/**
+	 * Fait avancer la version des tâches liées à des entités que l'on supprime
+	 * (objectif, objet du périmètre, vulnérabilité) : la clé étrangère retire le
+	 * lien, et une fiche ouverte avant doit recevoir un conflit (409). À appeler
+	 * dans la transaction de la suppression, avant elle ; le test est verrouillé.
+	 *
+	 * @param string $relation Relation concernée : `objectives`, `scopeObjects` ou `vulnerabilities`.
+	 * @param string $testId Test des entités.
+	 * @param list<string> $ids Identifiants des entités supprimées.
+	 * @param User $by Auteur de la suppression.
+	 * @return void
+	 */
+	public static function markLinksLost(string $relation, string $testId, array $ids, User $by): void
+	{
+		PenetrationTest::query()->whereKey($testId)->lockForUpdate()->firstOrFail();
+		self::query()
+			->where('test_id', $testId)
+			->whereHas($relation, fn (Builder $query) => $query->whereKey($ids))
+			->increment('version', 1, ['updated_by' => $by->id]);
 	}
 
 	/**

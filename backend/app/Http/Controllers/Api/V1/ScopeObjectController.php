@@ -144,14 +144,17 @@ class ScopeObjectController extends Controller
 	/**
 	 * Supprime l'objet ; une machine emporte ses services, ses comptes restent.
 	 *
+	 * @param Request $request Requête courante.
 	 * @param ScopeObject $scopeObject Objet résolu à travers le filtre (404 sinon).
 	 * @return JsonResponse
 	 */
-	public function destroy(ScopeObject $scopeObject): JsonResponse
+	public function destroy(Request $request, ScopeObject $scopeObject): JsonResponse
 	{
 		Gate::authorize('delete', $scopeObject);
 
-		$scopeObject->remove();
+		/** @var User $user */
+		$user = $request->user();
+		$scopeObject->remove($user);
 
 		return new JsonResponse(null, 204);
 	}

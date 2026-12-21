@@ -115,7 +115,9 @@ class TaskController extends Controller
 	 * ici. La ligne du test est verrouillée, comme pour la déclaration : une
 	 * tâche ne passe pas dans une phase qu'on désactive au même moment. La tâche
 	 * est relue verrouillée et le droit revérifié : elle a pu être vérifiée par
-	 * le chef de projet depuis le début de la requête.
+	 * le chef de projet depuis le début de la requête. Une version dépassée est
+	 * signalée (409) avant les règles qui dépendent de l'état du test, dont le
+	 * refus (422) cacherait la modification concurrente ; puis sous le verrou.
 	 *
 	 * @param Request $request Requête portant les champs modifiés.
 	 * @param Task $task Tâche résolue à travers le filtre (404 sinon).
@@ -127,14 +129,16 @@ class TaskController extends Controller
 
 		/** @var PenetrationTest $test */
 		$test = $task->test()->firstOrFail();
-		$valid = $request->validate($this->rules($test, 'sometimes') + ['version' => ['sometimes', 'integer']]);
+		$version = $this->version($request);
+		$task->assertVersion($version);
+		$valid = $request->validate($this->rules($test, 'sometimes'));
 		/** @var User $user */
 		$user = $request->user();
 
-		$task = DB::transaction(function () use ($task, $test, $valid, $user): Task {
+		$task = DB::transaction(function () use ($task, $test, $valid, $user, $version): Task {
 			[, $locked] = $task->lockForWriting();
 			Gate::authorize('update', $locked);
-			$locked->assertVersion(isset($valid['version']) ? (int) $valid['version'] : null);
+			$locked->assertVersion($version);
 			if (isset($valid['phase_id']) && $valid['phase_id'] !== $locked->phase_id && ! $this->activePhase($test, $valid['phase_id'])) {
 				throw ValidationException::withMessages(['phase_id' => __('validation.custom.phase_id.inactive')]);
 			}
@@ -166,7 +170,6 @@ class TaskController extends Controller
 			'status' => ['required', Rule::enum(TaskStatus::class)],
 			'reason' => ['nullable', 'string', 'max:1000'],
 			'result' => ['nullable', Rule::enum(TaskResult::class)],
-			'version' => ['sometimes', 'integer'],
 		]);
 		/** @var User $user */
 		$user = $request->user();
@@ -176,7 +179,7 @@ class TaskController extends Controller
 			isset($valid['result']) ? TaskResult::from($valid['result']) : null,
 			$user,
 			Gate::allows('verify', $task),
-			isset($valid['version']) ? (int) $valid['version'] : null,
+			$this->version($request),
 		);
 
 		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->test()->firstOrFail()))]);
@@ -197,11 +200,10 @@ class TaskController extends Controller
 		$valid = $request->validate([
 			'user_ids' => ['present', 'array', 'max:50'],
 			'user_ids.*' => ['integer', 'distinct'],
-			'version' => ['sometimes', 'integer'],
 		]);
 		/** @var User $user */
 		$user = $request->user();
-		$task = $task->assign(array_values(array_map('intval', $valid['user_ids'])), $user, isset($valid['version']) ? (int) $valid['version'] : null);
+		$task = $task->assign(array_values(array_map('intval', $valid['user_ids'])), $user, $this->version($request));
 
 		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->test()->firstOrFail()))]);
 	}
@@ -368,6 +370,19 @@ class TaskController extends Controller
 	}
 
 	/**
+	 * Version de la tâche que le client a chargée (verrou optimiste).
+	 *
+	 * @param Request $request Requête d'écriture.
+	 * @return int|null Null si le client ne l'envoie pas : la dernière écriture l'emporte.
+	 */
+	private function version(Request $request): ?int
+	{
+		$valid = $request->validate(['version' => ['sometimes', 'integer']]);
+
+		return isset($valid['version']) ? (int) $valid['version'] : null;
+	}
+
+	/**
 	 * Droits de l'utilisateur de la requête sur les tâches d'un test, et membres
 	 * disponibles de l'équipe, lus une fois pour toutes les tâches présentées.
 	 *
@@ -447,13 +462,14 @@ class TaskController extends Controller
 			'actual_start' => $this->date($task->actual_start),
 			'actual_end' => $this->date($task->actual_end),
 			'time_spent' => $task->time_spent,
-			// Un assigné indisponible (compte désactivé, membre retiré) reste nommé, pour le suivi.
+			// Un assigné indisponible (compte désactivé, membre retiré) reste nommé ; seul
+			// le chef de projet, qui réattribue, voit qu'il l'est.
 			'assignees' => $task->assignees->map(fn (User $user) => [
 				'id' => $user->id,
 				'name' => $user->name,
-				'available' => in_array($user->id, $available, true),
+				'available' => ! $rights['manager'] || in_array($user->id, $available, true),
 			])->all(),
-			'unattended' => $open && $assigned !== [] && array_intersect($assigned, $available) === [],
+			'unattended' => $rights['manager'] && $open && $assigned !== [] && array_intersect($assigned, $available) === [],
 			'objectives' => $task->objectives->map(fn (Objective $objective) => ['id' => $objective->id, 'reference' => $objective->reference(), 'title' => $objective->title])->all(),
 			'scope_objects' => $task->scopeObjects->map(fn (ScopeObject $object) => ['id' => $object->id, 'type' => $object->type->value, 'label' => $object->label])->all(),
 			'vulnerabilities' => $task->vulnerabilities->map(fn (Vulnerability $vulnerability) => ['id' => $vulnerability->id, 'reference' => $vulnerability->reference, 'title' => $vulnerability->title])->all(),

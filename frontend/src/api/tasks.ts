@@ -49,7 +49,7 @@ export type TaskResult = typeof TASK_RESULTS[number]
 export interface TaskAssignee {
 	id: number
 	name: string
-	/** Faux si le compte est désactivé ou n'est plus dans l'équipe du test. */
+	/** Faux si le compte est désactivé ou n'est plus dans l'équipe du test ; toujours vrai pour qui n'est pas chef de projet. */
 	available: boolean
 }
 
@@ -75,7 +75,7 @@ export interface Task {
 	time_spent: number | null
 	/** Aucun assigné : tâche libre. */
 	assignees: TaskAssignee[]
-	/** Vrai pour une tâche ouverte dont plus aucun assigné n'est disponible (à réattribuer). */
+	/** Vrai pour une tâche ouverte dont plus aucun assigné n'est disponible (à réattribuer) ; signalé au seul chef de projet. */
 	unattended: boolean
 	objectives: { id: string, reference: string, title: string }[]
 	scope_objects: { id: string, type: ScopeObjectType, label: string }[]

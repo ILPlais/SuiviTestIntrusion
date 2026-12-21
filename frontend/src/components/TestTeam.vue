@@ -9,10 +9,11 @@
 	une confirmation explicite est exigée.
 -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
 import { addMember, fetchCandidates, fetchMembers, groupFingerprint, removeMember, type TestMember, type TestMemberCandidate } from '../api/testMembers'
+import { TEST_CONTEXT } from '../api/testContext'
 import { fetchMemberDepartureImpact, type DepartureImpact as Impact } from '../api/departures'
 import ActionIcon from './ActionIcon.vue'
 import DepartureImpact from './DepartureImpact.vue'
@@ -25,6 +26,8 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+/** Contexte du test : relu après un changement d'équipe (tâches à réattribuer, deroulement-2). */
+const context = inject(TEST_CONTEXT, null)
 
 const members = ref<TestMember[]>([])
 const candidates = ref<TestMemberCandidate[]>([])
@@ -69,6 +72,7 @@ async function modify(change: () => Promise<unknown>, done: string): Promise<voi
 		await change()
 		message.value = done
 		await load(props.testId)
+		void context?.refresh()
 	} catch (caught) {
 		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
 	} finally {

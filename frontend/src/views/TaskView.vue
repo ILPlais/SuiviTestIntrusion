@@ -19,7 +19,7 @@
 	formulaires, à enregistrer de nouveau (elle l'emporte) ou à abandonner.
 -->
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ApiError } from '../api/client'
@@ -89,6 +89,8 @@ const form = ref({
 const assigneeIds = ref<number[]>([])
 /** Avertissement du verrou optimiste : auteur (s'il est connu) et date de la modification concurrente. */
 const conflict = ref<{ author: string | null, at: string } | null>(null)
+/** Cadre de l'avertissement, qui reçoit le focus quand il apparaît. */
+const conflictPanel = useTemplateRef<HTMLElement>('conflict-panel')
 
 /** Comptes proposés à l'attribution : membres disponibles et assignés actuels. */
 const assigneeChoices = computed(() => {
@@ -149,16 +151,21 @@ function fillStatus(received: TaskDetail): void {
 
 /**
  * Accorde le changement de statut en préparation à la fiche relue, sans perdre
- * la saisie : le statut visé n'est repris que s'il n'est plus permis.
+ * la saisie. Un statut visé qui n'est plus permis est retiré, jamais remplacé :
+ * l'utilisateur choisit de nouveau, sinon il appliquerait un changement qu'il
+ * n'a pas demandé. Le résultat suit la fiche tant qu'il n'a pas été modifié.
  *
  * @param received Fiche renvoyée par l'API.
+ * @param previous Fiche affichée jusque-là.
  */
-function adjustStatus(received: TaskDetail): void {
+function adjustStatus(received: TaskDetail, previous: TaskDetail): void {
 	const { to, result } = statusForm.value
-	if (to === '' || !received.transitions.includes(to)) {
-		statusForm.value.to = received.transitions[0] ?? ''
+	if (to !== '' && !received.transitions.includes(to)) {
+		statusForm.value.to = ''
 	}
-	statusForm.value.result = received.result ?? result
+	if (result === (previous.result ?? '')) {
+		statusForm.value.result = received.result ?? ''
+	}
 }
 
 /**
@@ -184,7 +191,8 @@ function fillForm(received: TaskDetail): void {
 /**
  * Affiche une fiche relue ou renvoyée par une écriture. Une version qui a
  * avancé plus que par l'écriture de l'utilisateur trahit la modification d'un
- * collègue : elle est signalée. Le choix des assignés en cours est gardé.
+ * collègue : elle est signalée. Le statut et les assignés en préparation sont
+ * gardés, ces derniers parmi les comptes encore proposés.
  *
  * @param received Fiche renvoyée par l'API.
  * @param own Vrai si la fiche vient d'une écriture de l'utilisateur.
@@ -195,6 +203,12 @@ function display(received: TaskDetail, own: boolean): void {
 	task.value = received
 	if (pristine) {
 		assigneeIds.value = received.assignees.map((assignee) => assignee.id)
+	} else {
+		const offered = new Set(assigneeChoices.value.map((choice) => choice.id))
+		assigneeIds.value = assigneeIds.value.filter((id) => offered.has(id))
+	}
+	if (previous !== null) {
+		adjustStatus(received, previous)
 	}
 	if (previous !== null && received.version - previous.version > (own ? 1 : 0)) {
 		conflict.value = { author: own ? null : received.updated_by, at: received.updated_at }
@@ -264,12 +278,22 @@ async function load(taskId: string): Promise<void> {
  * l'affichée. Après un refus, la tâche est relue : un collègue a pu la
  * modifier. La réponse d'une tâche quittée entre-temps est ignorée.
  *
+ * Un appel qui ne remplace aucune saisie (prise d'une tâche) donne son propre
+ * message de conflit ; l'avertissement ne s'affiche alors que si une saisie est
+ * en cours.
+ *
  * @param change Appel à l'API, qui renvoie la fiche à jour.
  * @param done Message annoncé en cas de succès.
  * @param apply Reprise de la fiche reçue dans les formulaires.
+ * @param refused Message d'un conflit (409) qui ne porte sur aucune saisie.
  * @returns Vrai si l'écriture a réussi et concerne toujours la tâche affichée.
  */
-async function write(change: () => Promise<TaskDetail>, done: (received: TaskDetail) => string, apply: (received: TaskDetail) => void): Promise<boolean> {
+async function write(
+	change: () => Promise<TaskDetail>,
+	done: (received: TaskDetail) => string,
+	apply: (received: TaskDetail) => void,
+	refused?: string,
+): Promise<boolean> {
 	const taskId = props.taskId
 	busy.value = true
 	error.value = null
@@ -287,9 +311,16 @@ async function write(change: () => Promise<TaskDetail>, done: (received: TaskDet
 		return true
 	} catch (caught) {
 		if (taskId === props.taskId) {
+			const outdated = caught instanceof ApiError && caught.status === 409
 			error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+			if (outdated && refused !== undefined) {
+				error.value = refused
+			}
 			if (caught instanceof ApiError) {
-				await reloadAfterRefusal(taskId, caught.status === 409)
+				await reloadAfterRefusal(taskId, outdated && refused === undefined)
+			}
+			if (refused !== undefined && taskId === props.taskId) {
+				settleConflict()
 			}
 		}
 
@@ -304,7 +335,8 @@ async function write(change: () => Promise<TaskDetail>, done: (received: TaskDet
 /**
  * Relit la tâche après un refus : un collègue a pu en changer le statut ou la
  * fiche. Les saisies en cours restent affichées, comme le message du refus,
- * sauf pour un conflit de version, que l'avertissement explique mieux.
+ * sauf pour un conflit de version, que l'avertissement explique mieux. Les
+ * entités à lier sont relues avec la fiche : l'une d'elles a pu être supprimée.
  *
  * @param taskId Identifiant de la tâche.
  * @param outdated Vrai si l'API a refusé une version dépassée (409).
@@ -317,8 +349,9 @@ async function reloadAfterRefusal(taskId: string, outdated: boolean): Promise<vo
 			if (outdated && conflict.value !== null) {
 				error.value = null
 			}
-			adjustStatus(received)
-			if (!editing.value) {
+			if (editing.value) {
+				await loadCandidates()
+			} else {
 				fillForm(received)
 			}
 		}
@@ -326,6 +359,7 @@ async function reloadAfterRefusal(taskId: string, outdated: boolean): Promise<vo
 		if (taskId === props.taskId && caught instanceof ApiError && caught.status === 404) {
 			task.value = null
 			error.value = null
+			conflict.value = null
 			missing.value = true
 		}
 	}
@@ -372,7 +406,6 @@ async function submitStatus(): Promise<void> {
  * @param received Fiche renvoyée par l'API.
  */
 function applyAssignment(received: TaskDetail): void {
-	adjustStatus(received)
 	assigneeIds.value = received.assignees.map((assignee) => assignee.id)
 	if (!editing.value) {
 		fillForm(received)
@@ -391,11 +424,16 @@ async function submitAssignees(): Promise<void> {
 async function claim(): Promise<void> {
 	const current = task.value
 	if (current !== null) {
-		await write(() => claimTask(current.id), (received) => t('tasks.claimed', { reference: received.reference }), applyAssignment)
+		await write(() => claimTask(current.id), (received) => t('tasks.claimed', { reference: received.reference }), applyAssignment, t('tasks.claimConflict', { reference: current.reference }))
 	}
 }
 
-/** Charge les entités à lier ; un échec laisse les liens actuels inchangés et propose de réessayer. */
+/**
+ * Charge les entités à lier ; un échec laisse les liens actuels inchangés et
+ * propose de réessayer. Une entité supprimée depuis l'ouverture de la fiche
+ * sort de la saisie : sans case à décocher, elle ferait refuser chaque
+ * enregistrement.
+ */
 async function loadCandidates(): Promise<void> {
 	const testId = props.id
 	candidatesFailed.value = false
@@ -403,10 +441,24 @@ async function loadCandidates(): Promise<void> {
 		const received = await fetchLinkCandidates(testId)
 		if (testId === props.id) {
 			candidates.value = received
+			form.value.objectiveIds = existing(form.value.objectiveIds, received.objectives)
+			form.value.scopeObjectIds = existing(form.value.scopeObjectIds, received.scopeObjects)
+			form.value.vulnerabilityIds = existing(form.value.vulnerabilityIds, received.vulnerabilities)
 		}
 	} catch {
 		candidatesFailed.value = testId === props.id
 	}
+}
+
+/**
+ * Identifiants d'entités qui existent encore.
+ *
+ * @param ids Identifiants cochés.
+ * @param entities Entités du test.
+ * @returns Les identifiants présents parmi les entités.
+ */
+function existing(ids: readonly string[], entities: readonly { id: string }[]): string[] {
+	return ids.filter((id) => entities.some((entity) => entity.id === id))
 }
 
 /** Ouvre la modification de la fiche et charge les entités à lier. */
@@ -444,10 +496,7 @@ async function submitEdit(): Promise<void> {
 		objective_ids: form.value.objectiveIds,
 		scope_object_ids: form.value.scopeObjectIds,
 		vulnerability_ids: form.value.vulnerabilityIds,
-	}, current.version), () => t('tasks.saved'), (received) => {
-		adjustStatus(received)
-		fillForm(received)
-	})
+	}, current.version), () => t('tasks.saved'), fillForm)
 	if (done) {
 		editing.value = false
 		settleConflict()
@@ -466,12 +515,24 @@ async function remove(): Promise<void> {
 	try {
 		await deleteTask(current.id)
 		await router.push({ name: 'test-progress', params: { id: props.id } })
+		// La tâche était peut-être à réattribuer (compteur du menu).
+		await context?.refresh()
 	} catch (caught) {
 		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
 	} finally {
 		busy.value = false
 	}
 }
+
+// L'avertissement est en tête de page, loin du bouton d'enregistrement : il
+// prend le focus, sinon un second clic remplacerait le travail du collègue
+// sans que l'utilisateur ait vu l'avertissement.
+watch(conflict, async (current) => {
+	if (current !== null) {
+		await nextTick()
+		conflictPanel.value?.focus()
+	}
+})
 
 watch(() => props.taskId, (taskId) => {
 	task.value = null
@@ -512,12 +573,15 @@ watch(() => props.taskId, (taskId) => {
 	</p>
 	<div
 		v-if="conflict"
+		ref="conflict-panel"
 		class="warn"
 		role="alert"
+		tabindex="-1"
 	>
 		<p>
 			{{ conflict.author ? t('tasks.conflict', { author: conflict.author, date: when(conflict.at) }) : t('tasks.conflictUnknown') }}
 			{{ t('tasks.conflictHint') }}
+			{{ task && task.transitions.length > 0 && statusForm.to === '' ? t('tasks.conflictStatus') : '' }}
 		</p>
 		<button
 			type="button"
@@ -582,6 +646,13 @@ watch(() => props.taskId, (taskId) => {
 							v-model="statusForm.to"
 							required
 						>
+							<option
+								v-if="statusForm.to === ''"
+								value=""
+								disabled
+							>
+								{{ t('tasks.chooseStatus') }}
+							</option>
 							<option
 								v-for="status in task.transitions"
 								:key="status"

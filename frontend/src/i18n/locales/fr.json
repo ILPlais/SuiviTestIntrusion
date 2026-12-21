@@ -1183,6 +1183,8 @@
 			"tag": "À réattribuer",
 			"count": "1 tâche à réattribuer | {count} tâches à réattribuer",
 			"failed": "Les tâches à réattribuer n’ont pas pu être chargées."
-		}
+		},
+		"chooseStatus": "Choisir un statut",
+		"conflictStatus": "Le statut que vous aviez choisi n’est plus possible : choisissez-en un autre."
 	}
 }

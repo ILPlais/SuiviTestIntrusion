@@ -177,6 +177,7 @@ test('une tâche libre se prend, et une modification concurrente est signalée',
 
 	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
 	await expect(page.getByRole('alert')).toContainText('Admin Tâches a modifié cette tâche depuis son ouverture')
+	await expect(page.getByRole('alert')).toBeFocused()
 	await expect(page.getByRole('heading', { name: 'T-001 — Contournement du MFA par relais' })).toBeVisible()
 	await expect(page.getByRole('textbox', { name: fr.tasks.description })).toHaveValue('Saisie de cet onglet')
 	await expectNoAccessibilityViolations(page)
