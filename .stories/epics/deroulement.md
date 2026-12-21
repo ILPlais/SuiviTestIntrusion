@@ -32,7 +32,7 @@ Suivre l'exécution : phases, tâches, planning, collaboration et traces des out
 | [[deroulement-2]]  | Attribution des tâches et verrou optimiste | done        |
 | [[deroulement-3]]  | Planning et jalons                         | todo        |
 | [[deroulement-4]]  | Commentaires d'équipe et mentions          | in-progress |
-| [[deroulement-5]]  | Historique des modifications               | todo        |
+| [[deroulement-5]]  | Historique des modifications               | in-progress |
 | [[deroulement-6]]  | Catalogue d'outils et exécutions           | todo        |
 | [[deroulement-7]]  | Import Nmap XML                            | todo        |
 | [[deroulement-8]]  | Import d'enregistrements asciinema         | todo        |
