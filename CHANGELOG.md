@@ -25,3 +25,5 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 - Session conservée au rechargement de la SPA compilée : les requêtes de l'API envoient un Referer de même origine malgré `Referrer-Policy: no-referrer`, sans lequel Sanctum ignorait la session des GET (401) (ged-chiffree-1).
 
 ### Sécurité
+
+- Dépendances PHP et de la SPA mises à jour dans leurs contraintes (dont laravel/framework 13.48, guzzle 8.8, composants symfony 7.4.27, dompurify 3.5) : plus aucun avis de sécurité connu sur les dépendances livrées ; la CI échoue désormais sur un avis (31.01) (socle-10).
