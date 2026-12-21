@@ -16,7 +16,9 @@
 	  pré-remplie par la dernière version saisie pour l'outil dans le test, la
 	  phase par celle de la tâche, les langages par ceux de l'outil.
 	- Le contenu d'une exécution importée (deroulement-7) n'est pas modifiable :
-	  seuls ses métadonnées et ses liens le sont.
+	  seuls ses métadonnées et ses liens le sont. « Importer un fichier Nmap XML »
+	  ouvre l'import (NmapImport) ; à l'affichage d'un import Nmap, la commande
+	  est relue dans le fichier (`nmaprun@args`).
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
@@ -45,8 +47,10 @@ import CodeView from '../render/CodeView.vue'
 import { useAuthStore } from '../stores/auth'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
 import { truncateUtf8, type ExecutionContent } from '../utils/executionContent'
+import { parseNmapXml } from '../utils/nmapXml'
 import ActionIcon from './ActionIcon.vue'
 import LoadingThrobber from './LoadingThrobber.vue'
+import NmapImport from './NmapImport.vue'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -72,6 +76,9 @@ const executions = ref<ToolExecution[]>([])
 const tools = ref<Tool[]>([])
 const languages = ref<string[]>([])
 const displayLimit = ref(1024 * 1024)
+const importMaxSize = ref(20 * 1024 * 1024)
+/** Vrai pendant l'import d'un fichier Nmap XML. */
+const importing = ref(false)
 const loading = ref(true)
 const hidden = ref(false)
 const busy = ref(false)
@@ -197,6 +204,7 @@ async function load(): Promise<void> {
 		}
 		tools.value = catalogue.tools
 		languages.value = catalogue.languages
+		importMaxSize.value = catalogue.importMaxSize
 		displayLimit.value = list.displayLimit
 		executions.value = list.executions
 		hidden.value = false
@@ -414,12 +422,43 @@ async function toggleContent(execution: ToolExecution): Promise<void> {
 	error.value = null
 	try {
 		const content = await openExecutionContent(execution.content.document_id)
-		opened.value[execution.id] = { command: content.command, output: content.output }
+		opened.value[execution.id] = { command: content.command ?? importedCommand(execution, content.output), output: content.output }
 	} catch (caught) {
 		error.value = failure(caught)
 	} finally {
 		busy.value = false
 	}
+}
+
+/**
+ * Commande d'une exécution importée de Nmap, relue dans le fichier ; null si
+ * le fichier ne se relit pas ou pour un autre format.
+ *
+ * @param execution Exécution affichée.
+ * @param output Fichier déchiffré.
+ * @returns La commande, ou null.
+ */
+function importedCommand(execution: ToolExecution, output: string): string | null {
+	if (execution.origin !== 'import' || execution.import_format !== 'nmap_xml') {
+		return null
+	}
+	try {
+		return parseNmapXml(output).command
+	} catch {
+		return null
+	}
+}
+
+/**
+ * Exécution importée : la liste est relue.
+ *
+ * @param reference Référence de l'exécution créée.
+ * @param warning Échecs partiels (signalement, services), ou chaîne vide.
+ */
+async function onImported(reference: string, warning: string): Promise<void> {
+	importing.value = false
+	await load()
+	message.value = `${t('nmap.imported', { reference })} ${warning}`.trim()
 }
 
 /**
@@ -584,14 +623,37 @@ async function remove(execution: ToolExecution): Promise<void> {
 				</template>
 			</article>
 
-			<button
-				v-if="canCreate && editing === null"
-				type="button"
-				:disabled="busy"
-				@click="startCreate"
+			<div
+				v-if="canCreate && editing === null && !importing"
+				class="execution-actions"
 			>
-				<ActionIcon name="create" />{{ t('executions.new') }}
-			</button>
+				<button
+					type="button"
+					:disabled="busy"
+					@click="startCreate"
+				>
+					<ActionIcon name="create" />{{ t('executions.new') }}
+				</button>
+				<button
+					type="button"
+					:disabled="busy"
+					@click="importing = true"
+				>
+					<ActionIcon name="upload" />{{ t('nmap.open') }}
+				</button>
+			</div>
+			<NmapImport
+				v-if="importing"
+				:test-id="testId"
+				:tools="tools"
+				:phases="phases"
+				:filter="filter"
+				:default-phase-id="defaultPhaseId"
+				:max-size="importMaxSize"
+				:id-prefix="`${idPrefix}-nmap`"
+				@imported="onImported"
+				@cancel="importing = false"
+			/>
 
 			<form
 				v-if="editing !== null"

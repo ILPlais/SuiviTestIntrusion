@@ -175,6 +175,9 @@ enum AuditAction: string
 	/** Compte retiré d'une organisation (ged-chiffree-9). */
 	case TenantMemberRemoved = 'tenant.member_removed';
 
+	/** Balayage importé qui a touché une cible exclue du périmètre (deroulement-7), signalé au chef de projet. */
+	case ExcludedTargetScanned = 'execution.excluded_target_scanned';
+
 	/** Export produit (rapport, CSV, JSON). */
 	case ExportGenerated = 'export.generated';
 

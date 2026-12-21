@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Audit\AuditLog;
+use App\Enums\AuditAction;
 use App\Enums\DocumentStatus;
+use App\Enums\ScopeObjectType;
 use App\Http\Controllers\Controller;
+use App\Models\AuditEvent;
 use App\Models\Document;
 use App\Models\DocumentLink;
 use App\Models\PenetrationTest;
 use App\Models\Phase;
 use App\Models\ScopeObject;
 use App\Models\Task;
+use App\Models\TeamComment;
 use App\Models\Tool;
 use App\Models\ToolExecution;
 use App\Models\User;
@@ -77,6 +82,7 @@ class ToolExecutionController extends Controller
 			'meta' => [
 				'languages' => Tool::LANGUAGES,
 				'display_limit' => (int) config('suivi.executions.display_limit'),
+				'import_max_size' => (int) config('suivi.executions.import_max_size'),
 			],
 		]);
 	}
@@ -256,6 +262,64 @@ class ToolExecutionController extends Controller
 		});
 
 		return new JsonResponse(null, 204);
+	}
+
+	/**
+	 * Signale au chef de projet qu'un balayage importé a touché des machines
+	 * exclues du périmètre (deroulement-7, 11.08 « Nmap XML ») : le navigateur,
+	 * qui seul lit le fichier, envoie les machines exclues rapprochées. Le
+	 * signal est un commentaire du fil du test qui mentionne les chefs de
+	 * projet disponibles de l'équipe (les notifications viendront avec
+	 * exploitation-1), et une entrée du journal d'audit. Seules des métadonnées
+	 * déjà en clair (adresses du périmètre) y figurent, jamais le contenu.
+	 *
+	 * @param Request $request Requête portant les machines exclues touchées.
+	 * @param ToolExecution $execution Exécution importée (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function reportExcluded(Request $request, ToolExecution $execution): JsonResponse
+	{
+		$user = $this->user($request);
+		$test = $this->testOf($execution);
+		$this->authorizeTeam($user, $test);
+		abort_unless($this->canEdit($execution, $user), 403);
+		abort_if($execution->origin !== 'import', 409);
+		// Un seul signalement par import : un nouvel appel ne relance pas les chefs de projet.
+		abort_if(AuditEvent::query()->where('action', AuditAction::ExcludedTargetScanned->value)->where('subject_id', $execution->id)->exists(), 409);
+		$valid = $request->validate([
+			'scope_object_ids' => ['required', 'array', 'min:1', 'max:500'],
+			'scope_object_ids.*' => ['string', 'distinct', 'size:26'],
+		]);
+		$hosts = ScopeObject::query()
+			->whereKey($valid['scope_object_ids'])
+			->where('test_id', $test->id)
+			->where('type', ScopeObjectType::Host->value)
+			->where('included', false)
+			// Seules les cibles de l'exécution peuvent être signalées en son nom.
+			->whereIn('id', $execution->scopeObjects()->select('scope_objects.id'))
+			->orderBy('label')
+			->get();
+		if ($hosts->count() !== count($valid['scope_object_ids'])) {
+			throw ValidationException::withMessages(['scope_object_ids' => [__('validation.custom.excluded_targets.not_excluded')]]);
+		}
+		$labels = $hosts->pluck('label')->implode(', ');
+		$managers = $test->availableMembers()->filter(fn (User $member) => PenetrationTestPolicy::manages($member, $member->roleIn($test->tenant_id)))->modelKeys();
+
+		DB::transaction(function () use ($execution, $test, $user, $labels, $managers, $hosts): void {
+			// Borné à la longueur d'un commentaire : la liste des machines peut être longue.
+			$comment = new TeamComment(['body' => mb_substr(__('executions.excluded_targets', ['reference' => $execution->reference(), 'tool' => $execution->tool?->name, 'targets' => $labels]), 0, 4000)]);
+			$comment->tenant_id = $test->tenant_id;
+			$comment->test_id = $test->id;
+			$comment->user_id = $user->id;
+			$comment->save();
+			$comment->mentions()->attach($managers);
+			app(AuditLog::class)->record(AuditAction::ExcludedTargetScanned, $execution, after: [
+				'reference' => $execution->reference(),
+				'scope_object_ids' => $hosts->modelKeys(),
+			]);
+		});
+
+		return new JsonResponse(['data' => ['targets' => $hosts->count(), 'notified' => count($managers)]], 201);
 	}
 
 	/**

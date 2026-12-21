@@ -34,7 +34,7 @@ vi.mock('../../src/api/comments', async (importOriginal) => ({
 vi.mock('../../src/api/history', () => ({ fetchHistory: vi.fn().mockResolvedValue([]) }))
 // Exécutions d'outils de la tâche (deroulement-6) : aucune.
 vi.mock('../../src/api/executions', () => ({
-	fetchTools: vi.fn().mockResolvedValue({ tools: [], languages: [], displayLimit: 1024 }),
+	fetchTools: vi.fn().mockResolvedValue({ tools: [], languages: [], displayLimit: 1024, importMaxSize: 1024 }),
 	fetchExecutions: vi.fn().mockResolvedValue({ executions: [], displayLimit: 1024 }),
 }))
 

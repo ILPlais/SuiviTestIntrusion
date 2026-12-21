@@ -93,7 +93,7 @@ describe('ToolExecutions', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		vi.clearAllMocks()
-		vi.mocked(fetchTools).mockResolvedValue({ tools: [NMAP], languages: ['bash', 'http'], displayLimit: 8 })
+		vi.mocked(fetchTools).mockResolvedValue({ tools: [NMAP], languages: ['bash', 'http'], displayLimit: 8, importMaxSize: 1024 })
 	})
 
 	it('liste les métadonnées et affiche le contenu déchiffré, tronqué', async () => {
