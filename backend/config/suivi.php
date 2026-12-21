@@ -63,4 +63,13 @@ return [
 		))))),
 	],
 
+	/*
+	| Exécutions d'outils (deroulement-6, 11.08 « Affichage ») : au-delà de cette
+	| taille en octets (1 Mio par défaut), la sortie déchiffrée s'affiche tronquée
+	| dans le navigateur ; le texte complet reste téléchargeable.
+	*/
+	'executions' => [
+		'display_limit' => (int) env('EXECUTIONS_DISPLAY_LIMIT', 1024 * 1024),
+	],
+
 ];

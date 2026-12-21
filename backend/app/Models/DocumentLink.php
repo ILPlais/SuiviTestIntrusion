@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Model;
  * Lien d'un document vers un objet métier du même test (ged-chiffree-3, 14.01) :
  * le test lui-même, une phase ou une vulnérabilité en V1, et un compte de test
  * du périmètre (engagement-7) : son secret est un document chiffré dans le
- * navigateur (13.01), lié au compte.
+ * navigateur (13.01), lié au compte. Une exécution d'outil (deroulement-6) :
+ * sa commande et sa sortie forment un document chiffré, lié à l'exécution.
  *
  * @property string $id
  * @property string $tenant_id
@@ -35,6 +36,7 @@ class DocumentLink extends Model
 		'phase' => Phase::class,
 		'vulnerability' => Vulnerability::class,
 		'scope_object' => ScopeObject::class,
+		'tool_execution' => ToolExecution::class,
 	];
 
 	/**

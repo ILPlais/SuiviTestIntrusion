@@ -6,6 +6,7 @@
  * l'attribution en préparation.
  */
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -31,6 +32,11 @@ vi.mock('../../src/api/comments', async (importOriginal) => ({
 }))
 // Historique des modifications de la fiche (deroulement-5) : vide.
 vi.mock('../../src/api/history', () => ({ fetchHistory: vi.fn().mockResolvedValue([]) }))
+// Exécutions d'outils de la tâche (deroulement-6) : aucune.
+vi.mock('../../src/api/executions', () => ({
+	fetchTools: vi.fn().mockResolvedValue({ tools: [], languages: [], displayLimit: 1024 }),
+	fetchExecutions: vi.fn().mockResolvedValue({ executions: [], displayLimit: 1024 }),
+}))
 
 /** Tâche en cours, libre, vue par un testeur ; version 1. */
 const TASK: TaskDetail = {
@@ -90,7 +96,7 @@ async function openTask(task: TaskDetail): Promise<VueWrapper> {
 		attachTo: document.body,
 		props: { id: 'T', taskId: 'T1' },
 		global: {
-			plugins: [i18n, router],
+			plugins: [i18n, router, createPinia()],
 			provide: { [TEST_CONTEXT as symbol]: { test, refresh: vi.fn(), pendingShares: ref(0), refreshShares: vi.fn() } },
 		},
 	})

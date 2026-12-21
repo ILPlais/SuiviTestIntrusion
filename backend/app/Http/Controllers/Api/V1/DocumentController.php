@@ -19,6 +19,7 @@ use App\Models\Phase;
 use App\Models\ScopeObject;
 use App\Models\Tenant;
 use App\Models\TestMember;
+use App\Models\ToolExecution;
 use App\Models\User;
 use App\Models\Vulnerability;
 use App\Policies\DocumentPolicy;
@@ -218,6 +219,7 @@ class DocumentController extends Controller
 		$executable = (bool) ($valid['executable'] ?? false);
 		$this->checkFile($test, $user, $valid['name'], (int) $valid['plain_size'], $valid['mime'], $executable, (bool) ($valid['confirm_malicious'] ?? false));
 		$this->checkLinks($test, $valid['links']);
+		$this->checkExecutionContent($valid['links']);
 
 		$document = DB::transaction(function () use ($valid, $test, $user, $executable): Document {
 			$document = new Document($valid);
@@ -286,6 +288,8 @@ class DocumentController extends Controller
 		$test = $document->test;
 		Gate::authorize('create', [Document::class, $test]);
 		abort_if($document->status !== DocumentStatus::Ready || $document->superseded_at !== null, 409);
+		// Le contenu d'une exécution importée n'est pas modifiable (11.08, deroulement-6).
+		abort_if($document->links()->where('linkable_type', 'tool_execution')->whereIn('linkable_id', ToolExecution::query()->where('origin', 'import')->select('id'))->exists(), 403);
 		$valid = $request->validate([
 			'name' => ['required', 'string', 'max:255'],
 			'mime' => ['required', 'string', 'max:255'],
@@ -578,11 +582,35 @@ class DocumentController extends Controller
 				'vulnerability' => Vulnerability::query()->whereKey($link['id'])->where('test_id', $test->id)->exists(),
 				// Seuls les comptes de test portent un secret (engagement-7).
 				'scope_object' => ScopeObject::query()->whereKey($link['id'])->where('test_id', $test->id)->where('type', ScopeObjectType::Account->value)->exists(),
+				// Contenu d'une exécution d'outil (deroulement-6) : une seule par document.
+				'tool_execution' => ToolExecution::query()->whereKey($link['id'])->where('test_id', $test->id)->exists(),
 				default => false,
 			};
 			if (! $belongs) {
 				throw ValidationException::withMessages(['links' => [__('validation.custom.links.foreign')]]);
 			}
+		}
+	}
+
+	/**
+	 * Une exécution d'outil n'a qu'un document de contenu (deroulement-6) : il
+	 * se remplace par une nouvelle version, jamais par un second document (409).
+	 * Un dépôt abandonné ne compte pas : il sera purgé.
+	 *
+	 * @param array<int, array{type: string, id: string}> $links Liens demandés.
+	 * @return void
+	 */
+	private function checkExecutionContent(array $links): void
+	{
+		foreach ($links as $link) {
+			if ($link['type'] !== 'tool_execution') {
+				continue;
+			}
+			$exists = Document::query()
+				->where('status', DocumentStatus::Ready)
+				->whereHas('links', fn ($query) => $query->where('linkable_type', 'tool_execution')->where('linkable_id', $link['id']))
+				->exists();
+			abort_if($exists, 409);
 		}
 	}
 

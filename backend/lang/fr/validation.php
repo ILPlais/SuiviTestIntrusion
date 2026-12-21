@@ -152,6 +152,19 @@ return [
 			'scope_object' => 'Chaque cible doit être un objet du périmètre de ce test.',
 			'vulnerability' => 'Chaque vulnérabilité liée doit être une vulnérabilité de ce test.',
 		],
+		'execution_links' => [
+			// Exécutions d'outils (deroulement-6) : même message pour une entité inconnue ou étrangère.
+			'phase' => 'La phase doit être une phase de ce test.',
+			'task' => 'Chaque tâche liée doit être une tâche de ce test.',
+			'scope_object' => 'Chaque cible doit être un objet du périmètre de ce test.',
+			'vulnerability' => 'Chaque vulnérabilité liée doit être une vulnérabilité de ce test.',
+		],
+		'tool_id' => [
+			'of_tenant' => 'L\'outil doit figurer au catalogue de l\'organisation du test.',
+		],
+		'ended_at' => [
+			'before_start' => 'La fin ne peut pas précéder le début.',
+		],
 		'mentions' => [
 			// Commentaires d'équipe (deroulement-4) : même message pour un compte inconnu ou étranger.
 			'not_member' => 'Chaque personne mentionnée doit être un membre de l\'équipe du test au compte actif.',
@@ -252,5 +265,15 @@ return [
 		'user_ids' => 'assignés',
 		'body' => 'texte',
 		'mentions' => 'mentions',
+		'tool_id' => 'outil',
+		'tool_version' => 'version',
+		'started_at' => 'début',
+		'ended_at' => 'fin',
+		'command_language' => 'langage de la commande',
+		'output_language' => 'langage de la sortie',
+		'task_ids' => 'tâches',
+		'import_format' => 'format d\'import',
+		'import_name' => 'nom du fichier importé',
+		'url' => 'lien',
 	],
 ];

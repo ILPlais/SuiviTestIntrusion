@@ -51,6 +51,7 @@ use Illuminate\Support\Facades\DB;
  * @property int $last_objective_number Dernier numéro d'objectif attribué (engagement-6), jamais réattribué.
  * @property list<string>|null $scope_modules Sous-modules du périmètre activés en plus du réseau (engagement-7).
  * @property int $last_task_number Dernier numéro de tâche attribué (deroulement-1), jamais réattribué.
+ * @property int $last_execution_number Dernier numéro d'exécution d'outil attribué (deroulement-6), jamais réattribué.
  */
 #[Fillable(['tenant_id', 'reference', 'title', 'type', 'exposure', 'planned_start', 'planned_end'])]
 class PenetrationTest extends Model
@@ -377,6 +378,6 @@ class PenetrationTest extends Model
 	 */
 	protected function historyIgnored(): array
 	{
-		return ['last_objective_number', 'last_task_number', 'done_at'];
+		return ['last_objective_number', 'last_task_number', 'last_execution_number', 'done_at'];
 	}
 }

@@ -303,6 +303,7 @@ Dépendances livrées avec SuiviTestIntrusion et leurs licences. Fichier génér
 | npm | points-on-curve | 0.2.0 | MIT |
 | npm | points-on-path | 0.2.1 | MIT |
 | npm | postcss | 8.5.35 | MIT |
+| npm | prismjs | 1.30.0 | MIT |
 | npm | qrcode | 1.5.4 | MIT |
 | npm | quansync | 0.2.11 | MIT |
 | npm | quansync | 1.0.0 | MIT |

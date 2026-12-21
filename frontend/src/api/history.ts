@@ -8,7 +8,7 @@
 import { getJson } from './client'
 
 /** Type d'entité tracée. */
-export type HistorySubjectType = 'test' | 'task' | 'vulnerability' | 'remediation'
+export type HistorySubjectType = 'test' | 'task' | 'vulnerability' | 'remediation' | 'execution'
 
 /** Ligne de l'historique. */
 export interface HistoryEntry {

@@ -32,7 +32,7 @@ class ChangeHistoryEntry extends Model
 	use HasUlids;
 
 	/** Types d'entités tracés. */
-	public const SUBJECT_TYPES = ['test', 'task', 'vulnerability', 'remediation'];
+	public const SUBJECT_TYPES = ['test', 'task', 'vulnerability', 'remediation', 'execution'];
 
 	/** Colonnes de service jamais tracées. */
 	public const SERVICE_FIELDS = ['id', 'tenant_id', 'test_id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'version'];
