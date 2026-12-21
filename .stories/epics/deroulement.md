@@ -29,7 +29,7 @@ Suivre l'exécution : phases, tâches, planning, collaboration et traces des out
 | ID                 | Title                                      | Status |
 | ------------------ | ------------------------------------------ | ------ |
 | [[deroulement-1]]  | Phases et modèle de tâche                  | done   |
-| [[deroulement-2]]  | Attribution des tâches et verrou optimiste | review |
+| [[deroulement-2]]  | Attribution des tâches et verrou optimiste | done   |
 | [[deroulement-3]]  | Planning et jalons                         | todo   |
 | [[deroulement-4]]  | Commentaires d'équipe et mentions          | todo   |
 | [[deroulement-5]]  | Historique des modifications               | todo   |
