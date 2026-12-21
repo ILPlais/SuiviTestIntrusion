@@ -1,0 +1,43 @@
+# Session: 2026-12-21
+
+**Started:** 2026-12-21 ~22:21
+**Last Updated:** 2026-12-21 ~23:55
+**Project:** SuiviTestIntrusion (worktree `.claude/worktrees/xenodochial-chaum-d59aea` : branches `feature/deroulement-4` à `7` et branche locale `claude/xenodochial-chaum-d59aea`, qui tient lieu de `main` en attendant la publication)
+**Topic:** Sprint 10 (« Lance le sprint 10. »), piloté à distance depuis le projet Claude. Suite de la note [[2026-12-21-sprint9-session.tmp]].
+
+---
+
+## What We Are Building
+
+Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA Vue 3 dans `frontend/`). Le sprint 10 (14 points) termine le déroulement du test de la V1.
+
+---
+
+## What WORKED (with evidence)
+
+- **Les 4 stories sont développées, revues, corrigées et fusionnées par `--no-ff` dans la branche locale** (rien n'est poussé, faute d'accord de Lionel pour ce sprint) :
+  - deroulement-4 : commentaires d'équipe en fil (test, tâche, vulnérabilité, mesure), réponses, mentions ;
+  - deroulement-5 : trait `RecordsChangeHistory` (champ, avant, après, secrets masqués), lecture par l'équipe ;
+  - deroulement-6 : catalogue `tools` par organisation (9 par défaut), exécutions X-001, commande et sortie chiffrées dans la GED (enveloppe JSON bourrée à 1 Kio), PrismJS sous Trusted Types, sortie tronquée à l'affichage ;
+  - deroulement-7 : `nmap -oX` analysé dans le navigateur (`utils/nmapXml.ts`, entités refusées), rapprochement par IP (IPv6 normalisée par `URL`), services cochés, signalement unique des machines exclues (`POST executions/{id}/excluded-targets`).
+- **Tests en local après deroulement-7** : API 365 tests (2799 assertions), Vitest 225 tests, vue-tsc, ESLint, PHPStan et PHP-CS-Fixer propres. E2E non relancés en local : la CI les jouera.
+- **Revues ecc:code-reviewer** : 4, 3, 6 et 5 constats corrigés.
+- **Docs** : CHANGELOG (4 entrées), 22.01 (temps, Gantt, sprints, jalons, chemin critique, rapport), 14.01 (tables du sprint), CLAUDE.md.
+
+---
+
+## What Did NOT Work (and why)
+
+- **`python3` sous Git Bash bloque** (stub du Microsoft Store) : éditer par des scripts Node.
+- **`erasableSyntaxOnly`** interdit les propriétés de paramètre (`constructor(public readonly x)`) : déclarer le champ puis l'affecter.
+- **Ajouter un membre à l'équipe change le trousseau attendu** : un dépôt de contenu échoue ensuite en 422 dans le même test ; placer ce cas en fin de test.
+- **`ledger-batch.js` n'écrit que le JSON** : lancer ensuite `ledger.js apply`, puis le script de mise en forme.
+
+---
+
+## Notes for Next Session
+
+- **En attente de l'accord de Lionel** : pousser `feature/deroulement-4` à `7`, attendre la CI verte de chacune, avancer `main` (`git merge --ff-only claude/xenodochial-chaum-d59aea` dans le dépôt principal, sans toucher à `.obsidian/app.json` ni à `.claude/Administrateur.txt`), pousser `main`, supprimer les branches, puis passer les 4 stories à `done` dans le ledger.
+- Non vérifié : les composants PrismJS dans le bundle de production, dans un vrai navigateur.
+- Reportés : mentions d'homonymes et membre rétrogradé (deroulement-4, LOW) ; notifications (exploitation-1).
+- Sprint 11 à planifier : resultats-2, resultats-3, exports-1, exports-2 (16 points).

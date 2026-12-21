@@ -25,12 +25,12 @@ Application Web de suivi de tests d'intrusion. Le projet est en **début de dév
 
 ## Planification (ECC)
 
-Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 79 stories (59 en V1 dont 46 terminées, 20 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 9 terminés, sprint 10 planifié ; planification en points dans `22.01`.
+Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 79 stories (59 en V1 dont 50 terminées, 20 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 10 terminés ; planification en points dans `22.01`.
 
 - Projet personnel mené sur du temps libre : aucune date prévue (ni sprint, ni livraison). Un sprint est un lot d'environ 15 points ; seul le **temps réellement passé** compte, noté dans le tableau de `22.01` à la fin de chaque story.
 
 - Toute écriture dans `.stories/` passe par `ledger.js` du skill (`node <skill-dir>/scripts/ledger.js <commande> --root <racine>`), jamais à la main.
-- L'epic `decisions` (ADR crypto, KDF, LDAP/AD, infra, licence/i18n) passe **avant tout code**. Sprint 9 terminé (17 points en 3 h 55) : diagramme réseau, objectifs et méthodologies (engagement-6), applications et ressources cloud avec secrets chiffrés (engagement-7), phases configurables et tâches (deroulement-1), attribution et verrou optimiste (deroulement-2), dépendances à jour et audit en CI (socle-10) ; Gantt, jalons et chemin critique régénérés dans `22.01`. Il reste 46 points avant la V1. Sprint 10 planifié (deroulement-4 à 7, 14 points). Prochaine étape : implémenter deroulement-4 ; décider du catalogue réglementaire laissé ouvert par vulnerabilites-4.
+- L'epic `decisions` (ADR crypto, KDF, LDAP/AD, infra, licence/i18n) passe **avant tout code**. Sprint 10 terminé (14 points en 1 h 20) : commentaires d'équipe et mentions (deroulement-4), historique des modifications (deroulement-5), catalogue d'outils et exécutions chiffrées (deroulement-6), import Nmap XML (deroulement-7) ; Gantt, jalons et chemin critique régénérés dans `22.01`. Il reste 32 points avant la V1. Prochaine étape : planifier le sprint 11 (resultats-2, resultats-3, exports-1, exports-2, 16 points) ; décider du catalogue réglementaire laissé ouvert par vulnerabilites-4.
 - Pas d'issues GitHub : le suivi reste dans les fichiers.
 
 ## Reprise sur un autre poste
