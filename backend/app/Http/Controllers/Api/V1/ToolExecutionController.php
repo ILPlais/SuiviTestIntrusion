@@ -7,6 +7,7 @@ use App\Enums\AuditAction;
 use App\Enums\DocumentStatus;
 use App\Enums\ScopeObjectType;
 use App\Http\Controllers\Controller;
+use App\Models\AuditEvent;
 use App\Models\Document;
 use App\Models\DocumentLink;
 use App\Models\PenetrationTest;
@@ -283,6 +284,8 @@ class ToolExecutionController extends Controller
 		$this->authorizeTeam($user, $test);
 		abort_unless($this->canEdit($execution, $user), 403);
 		abort_if($execution->origin !== 'import', 409);
+		// Un seul signalement par import : un nouvel appel ne relance pas les chefs de projet.
+		abort_if(AuditEvent::query()->where('action', AuditAction::ExcludedTargetScanned->value)->where('subject_id', $execution->id)->exists(), 409);
 		$valid = $request->validate([
 			'scope_object_ids' => ['required', 'array', 'min:1', 'max:500'],
 			'scope_object_ids.*' => ['string', 'distinct', 'size:26'],
@@ -292,6 +295,8 @@ class ToolExecutionController extends Controller
 			->where('test_id', $test->id)
 			->where('type', ScopeObjectType::Host->value)
 			->where('included', false)
+			// Seules les cibles de l'exécution peuvent être signalées en son nom.
+			->whereIn('id', $execution->scopeObjects()->select('scope_objects.id'))
 			->orderBy('label')
 			->get();
 		if ($hosts->count() !== count($valid['scope_object_ids'])) {

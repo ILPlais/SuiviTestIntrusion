@@ -453,11 +453,12 @@ function importedCommand(execution: ToolExecution, output: string): string | nul
  * Exécution importée : la liste est relue.
  *
  * @param reference Référence de l'exécution créée.
+ * @param warning Échecs partiels (signalement, services), ou chaîne vide.
  */
-async function onImported(reference: string): Promise<void> {
+async function onImported(reference: string, warning: string): Promise<void> {
 	importing.value = false
 	await load()
-	message.value = t('nmap.imported', { reference })
+	message.value = `${t('nmap.imported', { reference })} ${warning}`.trim()
 }
 
 /**

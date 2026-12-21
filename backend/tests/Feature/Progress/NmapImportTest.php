@@ -72,6 +72,11 @@ class NmapImportTest extends TestCase
 		$this->assertStringNotContainsString('203.0.113.10', $comment['body']);
 		$this->assertSame([$this->manager->id], array_column($comment['mentions'], 'id'));
 		$this->assertTrue(AuditEvent::query()->where('action', AuditAction::ExcludedTargetScanned->value)->exists());
+		// Un seul signalement par import.
+		$this->postJson("/api/v1/executions/{$import}/excluded-targets", ['scope_object_ids' => [$excluded]])->assertConflict();
+		// Une machine exclue qui n'est pas une cible de l'exécution est refusée.
+		$other = $this->execution(['origin' => 'import', 'import_format' => 'nmap_xml', 'import_name' => 'b.xml', 'scope_object_ids' => [$included]]);
+		$this->postJson("/api/v1/executions/{$other}/excluded-targets", ['scope_object_ids' => [$excluded]])->assertUnprocessable();
 
 		Sanctum::actingAs($this->member(TenantRole::Client));
 		$this->postJson("/api/v1/executions/{$import}/excluded-targets", ['scope_object_ids' => [$excluded]])->assertForbidden();

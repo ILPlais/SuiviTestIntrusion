@@ -12,6 +12,8 @@
 	- Un hôte rapproché d'une machine exclue est signalé au chef de projet ; un
 	  hôte inconnu est seulement listé, son ajout au périmètre revenant au chef
 	  de projet. Toutes les valeurs lues s'affichent comme du texte.
+	- Une fois l'exécution créée et le fichier déposé, l'import est acquis : un
+	  signalement ou un service en échec est rapporté, sans tout annuler.
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
@@ -53,7 +55,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	/** Exécution importée : la liste est à relire. */
-	imported: [reference: string]
+	imported: [reference: string, warning: string]
 	/** Import abandonné. */
 	cancel: []
 }>()
@@ -172,17 +174,27 @@ async function confirm(): Promise<void> {
 			await deleteExecution(execution.id).catch(() => null)
 			throw caught
 		}
+		// L'exécution existe : la suite ne l'annule plus. Le signalement passe
+		// d'abord, puis chaque service est créé à part ; les échecs sont comptés.
+		const warnings: string[] = []
+		if (excluded.value.length > 0) {
+			await reportExcludedTargets(execution.id, excluded.value.map((match) => match.host.id))
+				.catch(() => warnings.push(t('nmap.reportFailed')))
+		}
+		let failed = 0
 		for (const match of current.matching.matched) {
 			for (const port of match.newPorts) {
 				if (accepted.value.includes(serviceKey(match.host.id, port.protocol, port.port))) {
-					await createService(props.testId, match.host.id, port)
+					await createService(props.testId, match.host.id, port).catch(() => {
+						failed++
+					})
 				}
 			}
 		}
-		if (excluded.value.length > 0) {
-			await reportExcludedTargets(execution.id, excluded.value.map((match) => match.host.id))
+		if (failed > 0) {
+			warnings.push(t('nmap.servicesFailed', { count: failed }))
 		}
-		emit('imported', execution.reference)
+		emit('imported', execution.reference, warnings.join(' '))
 	} catch (caught) {
 		error.value = caught instanceof ApiError && caught.status === 422 ? caught.firstMessage() : t('nmap.failed')
 	} finally {

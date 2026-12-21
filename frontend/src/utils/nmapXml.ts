@@ -166,13 +166,25 @@ export function parseNmapXml(text: string): NmapScan {
 }
 
 /**
- * Adresse normalisée pour le rapprochement : IPv6 en minuscules.
+ * Adresse normalisée pour le rapprochement : une IPv6 est ramenée à sa forme
+ * compressée en minuscules (celle que Nmap écrit), même saisie développée au
+ * périmètre ; toute autre valeur est seulement mise en minuscules.
  *
  * @param address Adresse lue.
  * @returns L'adresse normalisée.
  */
 export function normalizeAddress(address: string): string {
-	return address.trim().toLowerCase()
+	const value = address.trim().toLowerCase()
+	if (value.includes(':') && !value.includes('/')) {
+		try {
+			// L'analyseur d'URL du navigateur compresse l'IPv6 selon la RFC 5952.
+			return new URL(`http://[${value}]/`).hostname.slice(1, -1)
+		} catch {
+			return value
+		}
+	}
+
+	return value
 }
 
 /** Hôte du balayage rapproché d'une machine du périmètre. */

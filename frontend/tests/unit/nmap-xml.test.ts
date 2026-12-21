@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { ScopeObject } from '../../src/api/scope'
-import { matchScan, NmapImportError, parseNmapXml } from '../../src/utils/nmapXml'
+import { matchScan, NmapImportError, normalizeAddress, parseNmapXml } from '../../src/utils/nmapXml'
 
 /** Extrait d'un vrai `nmap -sV -oX` (7.95), deux hôtes actifs et un hôte éteint. */
 const NMAP_SAMPLE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -105,5 +105,11 @@ describe('matchScan', () => {
 		expect(matching.matched[0]?.newPorts.map((port) => port.port)).toEqual([80])
 		expect(matching.matched[1]?.newPorts.map((port) => port.port)).toEqual([161])
 		expect(matching.unknown.map((host) => host.addresses[0])).toEqual(['203.0.113.99'])
+	})
+
+	it('rapproche une IPv6 saisie sous forme développée', () => {
+		expect(normalizeAddress('2001:0DB8:0:0:0:0:0:1')).toBe('2001:db8::1')
+		expect(normalizeAddress('2001:db8::/64')).toBe('2001:db8::/64')
+		expect(normalizeAddress('203.0.113.10')).toBe('203.0.113.10')
 	})
 })

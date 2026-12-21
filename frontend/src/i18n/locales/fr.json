@@ -1162,7 +1162,9 @@
 			"entities": "Fichier refusé : il déclare des entités XML.",
 			"malformed": "Fichier refusé : XML mal formé ou tronqué.",
 			"not_nmap": "Fichier refusé : ce n’est pas un balayage Nmap XML."
-		}
+		},
+		"reportFailed": "Le signalement des machines exclues a échoué : prévenez le chef de projet.",
+		"servicesFailed": "{count} service(s) n’ont pas pu être ajoutés au périmètre."
 	},
 	"history": {
 		"title": "Historique des modifications",

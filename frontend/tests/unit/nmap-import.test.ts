@@ -126,7 +126,21 @@ describe('NmapImport', () => {
 		expect(createService).toHaveBeenCalledTimes(1)
 		expect(createService).toHaveBeenCalledWith('T', 'H1', expect.objectContaining({ protocol: 'tcp', port: 22 }))
 		expect(reportExcludedTargets).toHaveBeenCalledWith('E1', ['H2'])
-		expect(wrapper.emitted('imported')).toEqual([['X-001']])
+		expect(wrapper.emitted('imported')).toEqual([['X-001', '']])
+	})
+
+	it('garde l’import acquis quand un service ou le signalement échoue', async () => {
+		vi.mocked(createService).mockRejectedValueOnce(new Error('réseau'))
+		vi.mocked(reportExcludedTargets).mockRejectedValueOnce(new Error('réseau'))
+		const wrapper = await mountWithFile(SCAN)
+		await wrapper.get('form').trigger('submit')
+		await flushPromises()
+
+		expect(createService).toHaveBeenCalledTimes(2)
+		const [reference, warning] = wrapper.emitted('imported')?.[0] as [string, string]
+		expect(reference).toBe('X-001')
+		expect(warning).toContain('signalement')
+		expect(warning).toContain('1 service')
 	})
 
 	it('refuse un fichier trop volumineux ou hostile, avant tout envoi', async () => {
