@@ -8,7 +8,7 @@
 
 | ID                | Title                                                | Points | Status |
 | ----------------- | ---------------------------------------------------- | ------ | ------ |
-| [[deroulement-1]] | Phases et modèle de tâche                            | 5      | review |
+| [[deroulement-1]] | Phases et modèle de tâche                            | 5      | done   |
 | [[deroulement-2]] | Attribution des tâches et verrou optimiste           | 2      | todo   |
 | [[engagement-6]]  | Diagramme réseau Mermaid, objectifs et méthodologies | 3      | done   |
 | [[engagement-7]]  | Périmètre applicatif et ressources                   | 5      | done   |
