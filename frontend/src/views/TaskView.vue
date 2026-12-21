@@ -41,6 +41,7 @@ import {
 } from '../api/tasks'
 import { TEST_CONTEXT } from '../api/testContext'
 import ActionIcon from '../components/ActionIcon.vue'
+import ChangeHistory from '../components/ChangeHistory.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import TeamComments from '../components/TeamComments.vue'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
@@ -1021,6 +1022,14 @@ watch(() => props.taskId, (taskId) => {
 						</li>
 					</ul>
 				</section>
+
+				<ChangeHistory
+					:test-id="task.test_id"
+					type="task"
+					:subject-id="task.id"
+					:revision="task.version"
+					id-prefix="tache-modifications"
+				/>
 
 				<TeamComments
 					:subject="{ kind: 'task', id: task.id }"

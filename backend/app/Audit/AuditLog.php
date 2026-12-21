@@ -125,6 +125,18 @@ final class AuditLog
 	}
 
 	/**
+	 * Vrai si le nom d'un champ désigne un secret, dont la valeur ne s'écrit
+	 * jamais en clair (journal d'audit, historique des modifications).
+	 *
+	 * @param string $field Nom du champ.
+	 * @return bool
+	 */
+	public static function isSecretField(string $field): bool
+	{
+		return preg_match(self::SECRET_KEY, $field) === 1;
+	}
+
+	/**
 	 * Remplace, à toute profondeur, la valeur des champs secrets par un marqueur
 	 * et tronque les textes trop longs (MAX_TEXT).
 	 *

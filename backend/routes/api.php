@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\ApiDocumentationController;
 use App\Http\Controllers\Api\V1\ActivationController;
 use App\Http\Controllers\Api\V1\AuditEventController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\ChangeHistoryController;
 use App\Http\Controllers\Api\V1\CompanyProfileController;
 use App\Http\Controllers\Api\V1\CspReportController;
 use App\Http\Controllers\Api\V1\DepartureController;
@@ -177,6 +178,8 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::apiResource('tests.vulnerabilities', VulnerabilityController::class)->shallow();
 		// Fiche de remédiation (vulnerabilites-5), créée avec la vulnérabilité : modification seule.
 		Route::patch('vulnerabilities/{vulnerability}/remediation', [RemediationController::class, 'update'])->name('vulnerabilities.remediation');
+		// Historique des modifications métier (deroulement-5) : lecture par l'équipe.
+		Route::get('tests/{test}/history', [ChangeHistoryController::class, 'index'])->name('tests.history.index');
 		// Risque global d'un test (resultats-1), calculé à la lecture.
 		Route::get('tests/{test}/risk', TestRiskController::class)->name('tests.risk');
 		Route::get('company-profile', [CompanyProfileController::class, 'show'])->name('company-profile.show');

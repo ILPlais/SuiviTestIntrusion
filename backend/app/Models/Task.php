@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\TaskResult;
 use App\Enums\TaskStatus;
+use App\History\RecordsChangeHistory;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -52,6 +53,7 @@ use Illuminate\Validation\ValidationException;
 class Task extends Model
 {
 	use BelongsToTenant;
+	use RecordsChangeHistory;
 	use HasUlids;
 
 	/**
@@ -445,5 +447,35 @@ class Task extends Model
 			'actual_end' => 'datetime',
 			'time_spent' => 'integer',
 		];
+	}
+
+	/**
+	 * Type de l'entité dans l'historique des modifications (deroulement-5).
+	 *
+	 * @return string
+	 */
+	public function historyType(): string
+	{
+		return 'task';
+	}
+
+	/**
+	 * Test auquel se rattache l'historique des modifications.
+	 *
+	 * @return string
+	 */
+	public function historyTestId(): string
+	{
+		return $this->test_id;
+	}
+
+	/**
+	 * Champs non tracés par l'historique : numéros et compteurs, sans intérêt métier.
+	 *
+	 * @return list<string>
+	 */
+	protected function historyIgnored(): array
+	{
+		return ['number'];
 	}
 }

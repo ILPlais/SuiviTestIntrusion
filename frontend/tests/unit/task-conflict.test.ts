@@ -29,10 +29,13 @@ vi.mock('../../src/api/comments', async (importOriginal) => ({
 	...await importOriginal<typeof import('../../src/api/comments')>(),
 	fetchThread: vi.fn().mockResolvedValue({ comments: [], mentionable: [] }),
 }))
+// Historique des modifications de la fiche (deroulement-5) : vide.
+vi.mock('../../src/api/history', () => ({ fetchHistory: vi.fn().mockResolvedValue([]) }))
 
 /** Tâche en cours, libre, vue par un testeur ; version 1. */
 const TASK: TaskDetail = {
 	id: 'T1',
+	test_id: 'TEST',
 	phase_id: 'P1',
 	number: 1,
 	reference: 'T-001',
