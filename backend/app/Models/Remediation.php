@@ -191,6 +191,7 @@ class Remediation extends Model
 	 */
 	public function historyTestId(): string
 	{
+		// Vide si la vulnérabilité est introuvable : recordHistory() n'écrit alors rien.
 		return (string) Vulnerability::query()->whereKey($this->vulnerability_id)->value('test_id');
 	}
 

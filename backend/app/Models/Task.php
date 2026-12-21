@@ -184,10 +184,13 @@ class Task extends Model
 			if (array_diff($userIds, $current, $test->availableMembers()->modelKeys()) !== []) {
 				throw ValidationException::withMessages(['user_ids' => __('validation.custom.user_ids.not_available')]);
 			}
+			$before = $task->assigneeNames();
 			$changes = $task->assignees()->sync($userIds);
 			if ($changes['attached'] !== [] || $changes['detached'] !== []) {
 				$task->markWrittenBy($by);
 				$task->save();
+				// Les assignés ne sont pas une colonne : l'historique les reçoit à part (deroulement-5).
+				$task->recordHistoryValue('assignees', $before, $task->assigneeNames());
 			}
 
 			return $task;
@@ -215,9 +218,23 @@ class Task extends Model
 			$task->assignees()->attach($user->id);
 			$task->markWrittenBy($user);
 			$task->save();
+			$task->recordHistoryValue('assignees', null, $task->assigneeNames());
 
 			return $task;
 		}, 3);
+	}
+
+	/**
+	 * Noms des assignés, joints par des virgules, pour l'historique ; null si
+	 * la tâche est libre.
+	 *
+	 * @return string|null
+	 */
+	public function assigneeNames(): ?string
+	{
+		$names = $this->assignees()->pluck('users.name')->all();
+
+		return $names === [] ? null : implode(', ', $names);
 	}
 
 	/**

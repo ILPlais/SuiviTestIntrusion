@@ -1133,7 +1133,8 @@
 			"priority_overridden": "Priorité surchargée",
 			"verified_at": "Vérifiée le",
 			"verified_by": "Vérifiée par",
-			"retest_result": "Résultat du retest"
+			"retest_result": "Résultat du retest",
+			"assignees": "Assignés"
 		}
 	},
 	"tasks": {

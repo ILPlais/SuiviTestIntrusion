@@ -83,12 +83,18 @@ trait RecordsChangeHistory
 	public function recordHistory(): void
 	{
 		$ignored = [...ChangeHistoryEntry::SERVICE_FIELDS, ...$this->historyIgnored()];
+		$changes = array_diff_key($this->getChanges(), array_flip($ignored));
+		if ($changes === []) {
+			return;
+		}
+		// Test et auteur lus une fois pour toutes les lignes de l'écriture.
+		$testId = $this->historyTestId();
+		if ($testId === '') {
+			return;
+		}
 		$actor = Auth::user() instanceof User ? Auth::user()->id : null;
 
-		foreach ($this->getChanges() as $field => $value) {
-			if (in_array($field, $ignored, true)) {
-				continue;
-			}
+		foreach ($changes as $field => $value) {
 			$secret = AuditLog::isSecretField($field);
 			$old = $this->getRawOriginal($field);
 			$entry = new ChangeHistoryEntry([
@@ -99,10 +105,37 @@ trait RecordsChangeHistory
 				'new_value' => $secret ? ($value === null ? null : AuditLog::REDACTED) : $this->historyText($field, $value),
 			]);
 			$entry->tenant_id = (string) $this->getAttribute('tenant_id');
-			$entry->test_id = $this->historyTestId();
+			$entry->test_id = $testId;
 			$entry->user_id = $actor;
 			$entry->save();
 		}
+	}
+
+	/**
+	 * Écrit une ligne pour un changement qui ne passe pas par une colonne du
+	 * modèle (assignés d'une tâche, liens) : valeurs déjà mises en texte.
+	 *
+	 * @param string $field Nom du champ affiché.
+	 * @param string|null $old Ancienne valeur.
+	 * @param string|null $new Nouvelle valeur.
+	 * @return void
+	 */
+	public function recordHistoryValue(string $field, ?string $old, ?string $new): void
+	{
+		if ($old === $new) {
+			return;
+		}
+		$entry = new ChangeHistoryEntry([
+			'subject_type' => $this->historyType(),
+			'subject_id' => $this->historySubjectId(),
+			'field' => $field,
+			'old_value' => $old,
+			'new_value' => $new,
+		]);
+		$entry->tenant_id = (string) $this->getAttribute('tenant_id');
+		$entry->test_id = $this->historyTestId();
+		$entry->user_id = Auth::user() instanceof User ? Auth::user()->id : null;
+		$entry->save();
 	}
 
 	/**

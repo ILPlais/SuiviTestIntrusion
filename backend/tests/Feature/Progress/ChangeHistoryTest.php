@@ -119,6 +119,8 @@ class ChangeHistoryTest extends TestCase
 		$this->assertArrayHasKey('actual_start', $fields);
 		$this->assertArrayNotHasKey('version', $fields);
 		$this->assertArrayNotHasKey('updated_by', $fields);
+		$this->putJson("/api/v1/tasks/{$task}/assignees", ['user_ids' => [$this->manager->id]])->assertOk();
+		$this->assertSame(['assignees', null, 'Camille Martin'], array_values(array_intersect_key($this->history('task', $task)[0], array_flip(['field', 'old_value', 'new_value']))));
 
 		$vulnerability = (string) $this->postJson("/api/v1/tests/{$this->test->id}/vulnerabilities", ['title' => 'Exécution de code', 'phase_id' => $exploitation])->json('data.id');
 		$this->patchJson("/api/v1/vulnerabilities/{$vulnerability}", ['cve_ids' => ['CVE-2024-3094']])->assertOk();
