@@ -8,7 +8,7 @@
 
 | ID                | Title                             | Points | Status      |
 | ----------------- | --------------------------------- | ------ | ----------- |
-| [[deroulement-4]] | Commentaires d'équipe et mentions | 2      | in-progress |
+| [[deroulement-4]] | Commentaires d'équipe et mentions | 2      | review      |
 | [[deroulement-5]] | Historique des modifications      | 2      | in-progress |
 | [[deroulement-6]] | Catalogue d'outils et exécutions  | 5      | todo        |
 | [[deroulement-7]] | Import Nmap XML                   | 5      | todo        |
