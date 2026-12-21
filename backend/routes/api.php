@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\RemediationController;
 use App\Http\Controllers\Api\V1\ScopeModuleController;
 use App\Http\Controllers\Api\V1\ScopeObjectController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TeamCommentController;
 use App\Http\Controllers\Api\V1\TenantController;
 use App\Http\Controllers\Api\V1\TestMemberController;
 use App\Http\Controllers\Api\V1\TestMethodologyController;
@@ -155,6 +156,17 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::put('tasks/{task}/assignees', [TaskController::class, 'assign'])->name('tasks.assignees');
 		Route::post('tasks/{task}/claim', [TaskController::class, 'claim'])->name('tasks.claim');
 		Route::get('tests/{test}/unattended-tasks', [TaskController::class, 'unattended'])->name('tests.unattended-tasks');
+		// Commentaires d'équipe et mentions (deroulement-4) : un fil par test, tâche,
+		// vulnérabilité ou mesure, réservé à l'équipe.
+		Route::get('tests/{test}/comments', [TeamCommentController::class, 'testIndex'])->name('tests.comments.index');
+		Route::post('tests/{test}/comments', [TeamCommentController::class, 'testStore'])->name('tests.comments.store');
+		Route::get('tasks/{task}/comments', [TeamCommentController::class, 'taskIndex'])->name('tasks.comments.index');
+		Route::post('tasks/{task}/comments', [TeamCommentController::class, 'taskStore'])->name('tasks.comments.store');
+		Route::get('vulnerabilities/{vulnerability}/comments', [TeamCommentController::class, 'vulnerabilityIndex'])->name('vulnerabilities.comments.index');
+		Route::post('vulnerabilities/{vulnerability}/comments', [TeamCommentController::class, 'vulnerabilityStore'])->name('vulnerabilities.comments.store');
+		Route::get('vulnerabilities/{vulnerability}/remediation/comments', [TeamCommentController::class, 'remediationIndex'])->name('vulnerabilities.remediation.comments.index');
+		Route::post('vulnerabilities/{vulnerability}/remediation/comments', [TeamCommentController::class, 'remediationStore'])->name('vulnerabilities.remediation.comments.store');
+		Route::delete('team-comments/{teamComment}', [TeamCommentController::class, 'destroy'])->name('team-comments.destroy');
 		// Méthodologies (engagement-6, 11.13) : catalogue, puis celles déclarées par le test.
 		Route::get('methodologies', [TestMethodologyController::class, 'catalog'])->name('methodologies.index');
 		Route::get('tests/{test}/methodologies', [TestMethodologyController::class, 'index'])->name('tests.methodologies.index');

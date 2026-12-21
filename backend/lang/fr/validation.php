@@ -152,6 +152,10 @@ return [
 			'scope_object' => 'Chaque cible doit être un objet du périmètre de ce test.',
 			'vulnerability' => 'Chaque vulnérabilité liée doit être une vulnérabilité de ce test.',
 		],
+		'mentions' => [
+			// Commentaires d'équipe (deroulement-4) : même message pour un compte inconnu ou étranger.
+			'not_member' => 'Chaque personne mentionnée doit être un membre de l\'équipe du test au compte actif.',
+		],
 		'user_ids' => [
 			// Même message pour un compte inconnu, étranger ou désactivé : aucune énumération (14.01).
 			'not_available' => 'Chaque assigné doit être un membre de l\'équipe du test au compte actif.',
@@ -246,5 +250,7 @@ return [
 		'scope_object_ids' => 'cibles',
 		'vulnerability_ids' => 'vulnérabilités',
 		'user_ids' => 'assignés',
+		'body' => 'texte',
+		'mentions' => 'mentions',
 	],
 ];

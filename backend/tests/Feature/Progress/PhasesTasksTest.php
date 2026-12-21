@@ -472,11 +472,19 @@ class PhasesTasksTest extends TestCase
 			->assertCreated()->json('data.id');
 		$exploitation = $this->phaseId(PhaseCode::Exploitation);
 
-		$migration = require database_path('migrations/2026_12_20_000001_create_tasks_tables.php');
-		$migration->down();
+		// Les migrations suivantes (commentaires d'équipe, exécutions…) référencent les
+		// tâches : elles sont annulées d'abord, dans l'ordre inverse, puis rejouées.
+		$tasks = database_path('migrations/2026_12_20_000001_create_tasks_tables.php');
+		$later = array_values(array_filter(glob(database_path('migrations/*.php')) ?: [], fn (string $file) => strcmp(basename($file), basename($tasks)) > 0));
+		$migrations = array_map(fn (string $file) => require $file, [$tasks, ...$later]);
+		foreach (array_reverse($migrations) as $migration) {
+			$migration->down();
+		}
 		$this->assertSame(5, DB::table('phases')->where('test_id', $this->test->id)->count());
 		$this->assertSame($exploitation, DB::table('vulnerabilities')->where('id', $vulnerability)->value('phase_id'));
-		$migration->up();
+		foreach ($migrations as $migration) {
+			$migration->up();
+		}
 		$this->assertTrue(Schema::hasColumn('phases', 'active'));
 	}
 }

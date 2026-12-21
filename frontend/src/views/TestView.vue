@@ -22,6 +22,7 @@ import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
 import { TEST_CONTEXT } from '../api/testContext'
 import ActionIcon from '../components/ActionIcon.vue'
 import RiskSummary from '../components/RiskSummary.vue'
+import TeamComments from '../components/TeamComments.vue'
 import TestTeam from '../components/TestTeam.vue'
 
 const props = defineProps<{
@@ -403,6 +404,12 @@ watch(() => props.id, load, { immediate: true })
 		<TestTeam
 			:test-id="test.id"
 			:can-manage="test.can_manage"
+		/>
+
+		<TeamComments
+			:subject="{ kind: 'test', id: test.id }"
+			id-prefix="test-commentaires"
+			:level="3"
 		/>
 
 		<section

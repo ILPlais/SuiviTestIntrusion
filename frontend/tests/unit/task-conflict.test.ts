@@ -24,6 +24,11 @@ vi.mock('../../src/api/tasks', async (importOriginal) => ({
 	claimTask: vi.fn(),
 	fetchTask: vi.fn(),
 }))
+// Fil de commentaires de la fiche (deroulement-4) : vide, sans appel réseau.
+vi.mock('../../src/api/comments', async (importOriginal) => ({
+	...await importOriginal<typeof import('../../src/api/comments')>(),
+	fetchThread: vi.fn().mockResolvedValue({ comments: [], mentionable: [] }),
+}))
 
 /** Tâche en cours, libre, vue par un testeur ; version 1. */
 const TASK: TaskDetail = {

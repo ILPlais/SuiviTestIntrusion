@@ -42,6 +42,7 @@ import {
 import { TEST_CONTEXT } from '../api/testContext'
 import ActionIcon from '../components/ActionIcon.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
+import TeamComments from '../components/TeamComments.vue'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
 
 const props = defineProps<{
@@ -1020,6 +1021,11 @@ watch(() => props.taskId, (taskId) => {
 						</li>
 					</ul>
 				</section>
+
+				<TeamComments
+					:subject="{ kind: 'task', id: task.id }"
+					id-prefix="tache-commentaires"
+				/>
 			</div>
 		</div>
 	</template>
