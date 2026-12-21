@@ -25,12 +25,12 @@ Application Web de suivi de tests d'intrusion. Le projet est en **début de dév
 
 ## Planification (ECC)
 
-Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 79 stories (60 en V1 dont 42 terminées, 19 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 8 terminés, sprint 9 en cours ; planification en points dans `22.01`.
+Le backlog est suivi avec le skill `ecc:story-lifecycle` dans `.stories/` : 10 epics, 79 stories (59 en V1 dont 46 terminées, 20 reportées en V2 : mention « Reportée en V2 » dans la story), sprints 1 à 9 terminés, sprint 10 à planifier ; planification en points dans `22.01`.
 
 - Projet personnel mené sur du temps libre : aucune date prévue (ni sprint, ni livraison). Un sprint est un lot d'environ 15 points ; seul le **temps réellement passé** compte, noté dans le tableau de `22.01` à la fin de chaque story.
 
 - Toute écriture dans `.stories/` passe par `ledger.js` du skill (`node <skill-dir>/scripts/ledger.js <commande> --root <racine>`), jamais à la main.
-- L'epic `decisions` (ADR crypto, KDF, LDAP/AD, infra, licence/i18n) passe **avant tout code**. Sprint 8 terminé (ADR 13.08, ged-chiffree-7 à 10 et engagement-3 : 22 points en 3 h 30, engagement-3 réestimée à 8 points ; GED chiffrée terminée : contrôle des fichiers dans le navigateur, métadonnées en clair, versions, rétention, départ d'un utilisateur, stockage S3 ; questionnaire d'engagement avec catalogue par organisation) ; Gantt, jalons et chemin critique régénérés dans `22.01`. Sprint 9 en cours, mis en pause le 2026-12-15 (engagement-6, engagement-7, deroulement-1 et 2, socle-10 pour les 25 avis de `composer audit` : 17 points) : engagement-6 terminée ; engagement-7 en cours sur `feature/engagement-7`, API faite et testée, écrans de la SPA à finir (détail et reste à faire dans la note `.claude/session-data/2026-12-15-sprint9-session.tmp`). Prochaine étape : reprendre engagement-7 (`git switch feature/engagement-7`), puis deroulement-1, deroulement-2 et socle-10 ; décider du catalogue réglementaire laissé ouvert par vulnerabilites-4.
+- L'epic `decisions` (ADR crypto, KDF, LDAP/AD, infra, licence/i18n) passe **avant tout code**. Sprint 9 terminé (17 points en 3 h 55) : diagramme réseau, objectifs et méthodologies (engagement-6), applications et ressources cloud avec secrets chiffrés (engagement-7), phases configurables et tâches (deroulement-1), attribution et verrou optimiste (deroulement-2), dépendances à jour et audit en CI (socle-10) ; Gantt, jalons et chemin critique régénérés dans `22.01`. Il reste 46 points avant la V1. Prochaine étape : planifier le sprint 10 (proposition de `22.01` : deroulement-4 à 7, 14 points) ; décider du catalogue réglementaire laissé ouvert par vulnerabilites-4.
 - Pas d'issues GitHub : le suivi reste dans les fichiers.
 
 ## Reprise sur un autre poste

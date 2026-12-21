@@ -34,4 +34,4 @@ Disposer d'un squelette Laravel + SPA Vue 3 déployable, testé en CI, qui appli
 | [[socle-7]]  | Service web HTTPS intégré à Docker Compose                                 | todo   |
 | [[socle-8]]  | Ergonomie de la SPA : WebTUI, indicateurs de chargement, icônes Nerd Fonts | done   |
 | [[socle-9]]  | Interface conforme aux maquettes 15.01                                     | done   |
-| [[socle-10]] | Mise à jour des dépendances (avis de sécurité)                             | review |
+| [[socle-10]] | Mise à jour des dépendances (avis de sécurité)                             | done   |

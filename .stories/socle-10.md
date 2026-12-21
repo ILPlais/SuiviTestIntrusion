@@ -3,7 +3,7 @@
 **ID:** socle-10
 **Epic:** socle
 **Sprint:** 9
-**Status:** review
+**Status:** done
 **Points:** 2
 
 ## Context

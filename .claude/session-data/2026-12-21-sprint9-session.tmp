@@ -1,0 +1,48 @@
+# Session: 2026-12-21
+
+**Started:** 2026-12-20 ~20:55 (reprise), puis 2026-12-21 ~20:59
+**Last Updated:** 2026-12-21 ~22:10
+**Project:** SuiviTestIntrusion (worktree `.claude/worktrees/intelligent-feistel-9af065` : branches `feature/*` et branche locale `claude/intelligent-feistel-9af065` poussée vers `main` pour la doc, `.stories` et les fusions)
+**Topic:** Fin du sprint 9 (« Tu peux reprendre le sprint 9 »), piloté à distance depuis le projet Claude, puis clôture du sprint. Suite de la note [[2026-12-15-sprint9-session.tmp]].
+
+---
+
+## What We Are Building
+
+Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA Vue 3 dans `frontend/`). Le sprint 9 (17 points) termine l'engagement et le périmètre, et ouvre le déroulement du test.
+
+---
+
+## What WORKED (with evidence)
+
+- **Les 5 stories du sprint sont fusionnées dans `main` par `--no-ff`, CI verte avant chaque fusion (SQLite, MySQL, MariaDB, PostgreSQL, SPA, e2e, Docker, licences), branches supprimées en local et sur GitHub** :
+  - engagement-6 (diagramme réseau Mermaid, objectifs, méthodologies) et engagement-7 (applications, ressources cloud, secrets des comptes chiffrés dans la GED) ;
+  - deroulement-1 (phases désactivables ou ajoutées, tâches T-001 à six statuts, résultat, liens, tableau et fiche) ;
+  - deroulement-2 (attribution, prise d'une tâche libre, tâches à réattribuer, verrou optimiste par `tasks.version`) ;
+  - socle-10 (50 paquets PHP et les dépendances de la SPA mis à jour dans leurs contraintes ; travail de CI « Audit des dépendances », vérifié : il échoue sur les anciens verrous et passe sur les nouveaux).
+- **Tests en local après deroulement-2** : API 353 tests ; Vitest 198 tests ; 31 parcours e2e verts avant les corrections de la revue, ceux des tâches et des vulnérabilités après ; suite e2e complète en CI.
+- **Revues à deux relecteurs (API, SPA)** : 20 constats sur deroulement-1, 12 sur deroulement-2, tous corrigés.
+- **22.01** : temps passé noté pour chaque story ; Gantt, sprints, jalons et chemin critique régénérés. Les jalons des diagrammes étaient décalés de 3 points depuis le sprint 6 : corrigé.
+- **14.01** : phases, tâches, liens, verrous, version des tâches.
+
+---
+
+## What Did NOT Work (and why)
+
+- **MySQL et MariaDB refusent de supprimer le seul index qui couvre une clé étrangère** (erreur 1553) : créer le nouvel index avant de supprimer l'ancien.
+- **Isolation `REPEATABLE READ` de MySQL** : une relecture après l'attente d'un verrou voyait l'ancien état ; connexions `mysql` et `mariadb` réglées sur `READ COMMITTED`.
+- **`v-model` sur `type="number"`** donne un nombre, pas une chaîne : `.trim()` échoue sans message.
+- **`--subtext1` sur `--background1`** n'atteint pas 4,5:1 en thème clair : texte des cartes en `--text`.
+- **Après un conflit (409), ne jamais remplacer d'office le statut visé** : le second clic appliquait un changement que personne n'avait demandé.
+
+---
+
+## Notes for Next Session
+
+- **Prochaine étape** : planifier le sprint 10 dans le ledger (proposition de 22.01 : deroulement-4 à 7, 14 points).
+- **Playwright est passé en 1.66** : avant de lancer les e2e en local, installer ses navigateurs dans WSL (`npx playwright install chromium firefox` dans `frontend/`). La CI le fait d'elle-même.
+- **Avis tolérés** : cinq avis modérés sur `minimatch` et `glob`, tirés par `@vue/test-utils`, non livrés (justifiés dans 31.01).
+- Le travail « Audit des dépendances » peut échouer sans changement du code, quand un avis est publié : le corriger dans une branche `fix/<id>`.
+- `CHANGELOG.md` est incomplet : aucune entrée pour les sprints 5 et 7 à 9 (sauf socle-10), ni pour engagement-2, engagement-4 et socle-8 ; à compléter avant une version.
+- Catalogue réglementaire de vulnerabilites-4 toujours ouvert.
+- `.obsidian/app.json` (modifié) et `.claude/Administrateur.txt` (non suivi) appartiennent à l'utilisateur : jamais commités.

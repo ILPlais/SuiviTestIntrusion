@@ -12,6 +12,6 @@
 | [[deroulement-2]] | Attribution des tâches et verrou optimiste           | 2      | done   |
 | [[engagement-6]]  | Diagramme réseau Mermaid, objectifs et méthodologies | 3      | done   |
 | [[engagement-7]]  | Périmètre applicatif et ressources                   | 5      | done   |
-| [[socle-10]]      | Mise à jour des dépendances (avis de sécurité)       | 2      | review |
+| [[socle-10]]      | Mise à jour des dépendances (avis de sécurité)       | 2      | done   |
 
 ## Total Points: 17
