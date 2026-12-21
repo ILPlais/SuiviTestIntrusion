@@ -84,6 +84,7 @@ class Task extends Model
 			$task->created_by = $author->id;
 			$task->save();
 			$task->syncLinks($links);
+			$task->assertResultHolds();
 			$task->recordStatusChange(null, TaskStatus::Todo, $author, null);
 
 			return $task;
@@ -106,13 +107,39 @@ class Task extends Model
 	}
 
 	/**
+	 * Vérifie que le résultat s'accorde avec le statut et les liens (11.08) :
+	 * obligatoire pour une tâche terminée ou vérifiée, absent d'une tâche
+	 * abandonnée ; « Vulnérable » exige au moins une vulnérabilité liée. Appelée
+	 * dans la transaction de chaque écriture, que l'exception annule.
+	 *
+	 * @param string $vulnerableField Champ signalé quand « Vulnérable » n'a plus de vulnérabilité liée.
+	 * @return void
+	 *
+	 * @throws ValidationException
+	 */
+	public function assertResultHolds(string $vulnerableField = 'result'): void
+	{
+		if ($this->result === null && in_array($this->status, [TaskStatus::Done, TaskStatus::Verified], true)) {
+			throw ValidationException::withMessages(['result' => __('validation.custom.task_status.result')]);
+		}
+		if ($this->result !== null && $this->status === TaskStatus::Abandoned) {
+			throw ValidationException::withMessages(['result' => __('validation.custom.result.abandoned')]);
+		}
+		if ($this->result === TaskResult::Vulnerable && ! $this->vulnerabilities()->exists()) {
+			throw ValidationException::withMessages([$vulnerableField => __('validation.custom.result.vulnerable')]);
+		}
+	}
+
+	/**
 	 * Fait passer la tâche à un autre statut (11.08) : transition autorisée,
 	 * motif d'un blocage, d'un abandon ou d'une réouverture d'une tâche
 	 * vérifiée, résultat pour terminer (« Vulnérable » exige une vulnérabilité
 	 * liée). Fixe la date de début réelle au passage à En cours et la date de fin
 	 * réelle au passage à Terminée, si elles sont vides ; un abandon efface le
-	 * résultat. La tâche est relue verrouillée : deux changements simultanés
-	 * partent chacun du statut laissé par l'autre.
+	 * résultat. Le test puis la tâche sont relus verrouillés, dans l'ordre que
+	 * suivent toutes les écritures des tâches : deux changements simultanés
+	 * partent chacun du statut laissé par l'autre, et la fiche ou une
+	 * vulnérabilité liée ne changent pas en même temps que le statut.
 	 *
 	 * @param TaskStatus $to Statut visé.
 	 * @param string|null $reason Motif ou commentaire (obligatoire selon la transition).
@@ -127,6 +154,7 @@ class Task extends Model
 	public function changeStatus(TaskStatus $to, ?string $reason, ?TaskResult $result, User $user, bool $canVerify): self
 	{
 		return DB::transaction(function () use ($to, $reason, $result, $user, $canVerify): self {
+			PenetrationTest::query()->whereKey($this->test_id)->lockForUpdate()->firstOrFail();
 			/** @var self $task */
 			$task = self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
 			$from = $task->status;
@@ -142,14 +170,7 @@ class Task extends Model
 			}
 
 			if ($to === TaskStatus::Done) {
-				$result ??= $task->result;
-				if ($result === null) {
-					throw ValidationException::withMessages(['result' => __('validation.custom.task_status.result')]);
-				}
-				if ($result === TaskResult::Vulnerable && ! $task->vulnerabilities()->exists()) {
-					throw ValidationException::withMessages(['result' => __('validation.custom.result.vulnerable')]);
-				}
-				$task->result = $result;
+				$task->result = $result ?? $task->result;
 				$task->actual_end ??= now();
 			}
 			if ($to === TaskStatus::InProgress) {
@@ -163,6 +184,7 @@ class Task extends Model
 			$reason = $reason === null || trim($reason) === '' ? null : trim($reason);
 			$task->status = $to;
 			$task->status_reason = $to === TaskStatus::Blocked || $to === TaskStatus::Abandoned ? $reason : null;
+			$task->assertResultHolds();
 			$task->save();
 			$task->recordStatusChange($from, $to, $user, $reason);
 

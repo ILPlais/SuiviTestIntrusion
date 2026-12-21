@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /*
@@ -37,8 +38,10 @@ return new class () extends Migration {
 			// dont le nom traduit vient de son code.
 			$table->string('name', 100)->nullable();
 			$table->boolean('active')->default(true);
-			$table->dropUnique(['test_id', 'code']);
+			// Nouvel index créé avant la suppression de l'ancien : MySQL et MariaDB refusent
+			// de retirer le seul index qui couvre la clé étrangère test_id (erreur 1553).
 			$table->unique(['test_id', 'position']);
+			$table->dropUnique(['test_id', 'code']);
 		});
 
 		Schema::table('tests', function (Blueprint $table) {
@@ -120,7 +123,10 @@ return new class () extends Migration {
 	}
 
 	/**
-	 * Supprime les tables des tâches et rend aux phases leur forme fixe.
+	 * Supprime les tables des tâches et rend aux phases leur forme fixe. Les
+	 * phases ajoutées par les chefs de projet disparaissent : l'ancienne forme
+	 * n'admet qu'une phase par code. Leurs vulnérabilités, qu'il ne faut pas
+	 * perdre, passent dans la phase d'exploitation du même test.
 	 *
 	 * @return void
 	 */
@@ -137,9 +143,16 @@ return new class () extends Migration {
 			$table->dropColumn('last_task_number');
 		});
 
+		foreach (DB::table('phases')->where('code', 'custom')->get(['id', 'test_id']) as $phase) {
+			$target = DB::table('phases')->where('test_id', $phase->test_id)->where('code', 'exploitation')->value('id');
+			DB::table('vulnerabilities')->where('phase_id', $phase->id)->update(['phase_id' => $target]);
+		}
+		DB::table('phases')->where('code', 'custom')->delete();
+
 		Schema::table('phases', function (Blueprint $table) {
-			$table->dropUnique(['test_id', 'position']);
+			// Même ordre qu'à l'aller : la clé étrangère test_id garde toujours un index.
 			$table->unique(['test_id', 'code']);
+			$table->dropUnique(['test_id', 'position']);
 			$table->dropColumn(['name', 'active']);
 		});
 	}

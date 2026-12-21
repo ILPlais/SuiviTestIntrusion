@@ -143,6 +143,9 @@ return [
 			'default_name' => 'Le nom d\'une phase par défaut ne se modifie pas.',
 			'in_use' => 'Une phase qui contient des tâches ou des vulnérabilités ne peut pas être désactivée.',
 		],
+		'vulnerability' => [
+			'only_proof' => 'Cette vulnérabilité est la seule liée à une tâche au résultat « Vulnérable » (:tasks) : corrigez d\'abord le résultat ou les liens de la tâche.',
+		],
 		'task_links' => [
 			// Même message pour une entité inconnue, d'un autre test ou d'une autre organisation.
 			'objective' => 'Chaque objectif lié doit être un objectif de ce test.',

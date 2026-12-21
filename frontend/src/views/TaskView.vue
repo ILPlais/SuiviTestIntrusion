@@ -61,6 +61,8 @@ const statusForm = ref<{ to: TaskStatus | '', result: TaskResult | '', reason: s
 /** Modification de la fiche : ouverte par « Modifier ». */
 const editing = ref(false)
 const candidates = ref<LinkCandidates | null>(null)
+/** Vrai si le dernier chargement des entités à lier a échoué. */
+const candidatesFailed = ref(false)
 const form = ref({
 	title: '',
 	description: '',
@@ -81,6 +83,9 @@ const phase = computed(() => test.value?.phases.find((candidate) => candidate.id
 const selectablePhases = computed(() => test.value?.phases.filter((candidate) => candidate.active || candidate.id === task.value?.phase_id) ?? [])
 /** Vrai si le changement préparé exige un motif ou un commentaire. */
 const needsReason = computed(() => statusForm.value.to === 'blocked' || statusForm.value.to === 'abandoned' || (statusForm.value.to !== '' && task.value?.status === 'verified'))
+
+/** Vrai si la tâche garde obligatoirement un résultat (11.08 : terminée ou vérifiée). */
+const resultRequired = computed(() => task.value?.status === 'done' || task.value?.status === 'verified')
 
 /**
  * Classe de badge d'un statut de tâche.
@@ -113,12 +118,34 @@ function when(iso: string | null): string {
 }
 
 /**
- * Prépare la saisie du changement de statut et de la fiche.
+ * Prépare la saisie d'un nouveau changement de statut.
  *
  * @param received Fiche renvoyée par l'API.
  */
-function fill(received: TaskDetail): void {
+function fillStatus(received: TaskDetail): void {
 	statusForm.value = { to: received.transitions[0] ?? '', result: received.result ?? '', reason: '' }
+}
+
+/**
+ * Accorde le changement de statut en préparation à la fiche relue, sans perdre
+ * la saisie : le statut visé n'est repris que s'il n'est plus permis.
+ *
+ * @param received Fiche renvoyée par l'API.
+ */
+function adjustStatus(received: TaskDetail): void {
+	const { to, result } = statusForm.value
+	if (to === '' || !received.transitions.includes(to)) {
+		statusForm.value.to = received.transitions[0] ?? ''
+	}
+	statusForm.value.result = received.result ?? result
+}
+
+/**
+ * Remplit la saisie de la fiche.
+ *
+ * @param received Fiche renvoyée par l'API.
+ */
+function fillForm(received: TaskDetail): void {
 	form.value = {
 		title: received.title,
 		description: received.description ?? '',
@@ -144,7 +171,8 @@ async function load(taskId: string): Promise<void> {
 		// Réponse d'une tâche quittée entre-temps : ignorée.
 		if (taskId === props.taskId) {
 			task.value = received
-			fill(received)
+			fillStatus(received)
+			fillForm(received)
 		}
 	} catch (caught) {
 		if (taskId === props.taskId) {
@@ -152,60 +180,128 @@ async function load(taskId: string): Promise<void> {
 			error.value = missing.value ? null : t('auth.unexpected')
 		}
 	} finally {
-		loading.value = false
+		if (taskId === props.taskId) {
+			loading.value = false
+		}
 	}
 }
 
 /**
  * Exécute une écriture et annonce son résultat ; la fiche renvoyée remplace
- * l'affichée.
+ * l'affichée. La réponse d'une tâche quittée entre-temps est ignorée.
  *
  * @param change Appel à l'API, qui renvoie la fiche à jour.
  * @param done Message annoncé en cas de succès.
- * @returns Vrai si l'écriture a réussi.
+ * @param apply Reprise de la fiche reçue dans les formulaires.
+ * @returns Vrai si l'écriture a réussi et concerne toujours la tâche affichée.
  */
-async function write(change: () => Promise<TaskDetail>, done: (received: TaskDetail) => string): Promise<boolean> {
+async function write(change: () => Promise<TaskDetail>, done: (received: TaskDetail) => string, apply: (received: TaskDetail) => void): Promise<boolean> {
+	const taskId = props.taskId
 	busy.value = true
 	error.value = null
 	message.value = null
 	try {
 		const received = await change()
+		if (taskId !== props.taskId) {
+			return false
+		}
 		task.value = received
-		fill(received)
+		apply(received)
 		message.value = done(received)
 
 		return true
 	} catch (caught) {
-		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+		if (taskId === props.taskId) {
+			error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+		}
 
 		return false
 	} finally {
-		busy.value = false
+		if (taskId === props.taskId) {
+			busy.value = false
+		}
 	}
 }
 
-/** Applique le changement de statut préparé. */
+/**
+ * Relit la tâche après un refus : un collègue a pu en changer le statut. Le
+ * message du refus et les saisies en cours restent affichés.
+ *
+ * @param taskId Identifiant de la tâche.
+ */
+async function reloadAfterRefusal(taskId: string): Promise<void> {
+	try {
+		const received = await fetchTask(taskId)
+		if (taskId === props.taskId) {
+			task.value = received
+			adjustStatus(received)
+			if (!editing.value) {
+				fillForm(received)
+			}
+		}
+	} catch (caught) {
+		if (taskId === props.taskId && caught instanceof ApiError && caught.status === 404) {
+			task.value = null
+			error.value = null
+			missing.value = true
+		}
+	}
+}
+
+/**
+ * Applique le changement de statut préparé. La fiche en cours de modification
+ * garde sa saisie ; seul le résultat suit celui que fixe le nouveau statut.
+ */
 async function submitStatus(): Promise<void> {
 	const current = task.value
 	const to = statusForm.value.to
 	if (current === null || to === '') {
 		return
 	}
-	await write(
+	const done = await write(
 		() => changeTaskStatus(current.id, to, needsReason.value ? statusForm.value.reason.trim() : null, to === 'done' && statusForm.value.result !== '' ? statusForm.value.result : null),
 		(received) => t('tasks.statusChanged', { status: t(`tasks.statuses.${received.status}`) }),
+		(received) => {
+			fillStatus(received)
+			if (editing.value) {
+				form.value.result = received.result ?? ''
+			} else {
+				fillForm(received)
+			}
+		},
 	)
+	if (!done && current.id === props.taskId) {
+		await reloadAfterRefusal(current.id)
+	}
+}
+
+/** Charge les entités à lier ; un échec laisse les liens actuels inchangés et propose de réessayer. */
+async function loadCandidates(): Promise<void> {
+	const testId = props.id
+	candidatesFailed.value = false
+	try {
+		const received = await fetchLinkCandidates(testId)
+		if (testId === props.id) {
+			candidates.value = received
+		}
+	} catch {
+		candidatesFailed.value = testId === props.id
+	}
 }
 
 /** Ouvre la modification de la fiche et charge les entités à lier. */
 async function startEditing(): Promise<void> {
 	editing.value = true
 	if (candidates.value === null) {
-		try {
-			candidates.value = await fetchLinkCandidates(props.id)
-		} catch {
-			error.value = t('auth.unexpected')
-		}
+		await loadCandidates()
+	}
+}
+
+/** Abandonne la modification : la saisie revient à la fiche enregistrée. */
+function cancelEditing(): void {
+	editing.value = false
+	if (task.value !== null) {
+		fillForm(task.value)
 	}
 }
 
@@ -227,7 +323,10 @@ async function submitEdit(): Promise<void> {
 		objective_ids: form.value.objectiveIds,
 		scope_object_ids: form.value.scopeObjectIds,
 		vulnerability_ids: form.value.vulnerabilityIds,
-	}), () => t('tasks.saved'))
+	}), () => t('tasks.saved'), (received) => {
+		adjustStatus(received)
+		fillForm(received)
+	})
 	if (done) {
 		editing.value = false
 		await context?.refresh()
@@ -259,7 +358,9 @@ watch(() => props.taskId, (taskId) => {
 	error.value = null
 	message.value = null
 	editing.value = false
+	busy.value = false
 	candidates.value = null
+	candidatesFailed.value = false
 	void load(taskId)
 }, { immediate: true })
 </script>
@@ -446,8 +547,12 @@ watch(() => props.taskId, (taskId) => {
 							<select
 								id="tache-resultat"
 								v-model="form.result"
+								:required="resultRequired"
 							>
-								<option value="">
+								<option
+									v-if="!resultRequired"
+									value=""
+								>
 									{{ t('tasks.noResult') }}
 								</option>
 								<option
@@ -459,8 +564,22 @@ watch(() => props.taskId, (taskId) => {
 								</option>
 							</select>
 						</template>
+						<div
+							v-if="candidatesFailed"
+							class="toolbar"
+						>
+							<p role="alert">
+								{{ t('tasks.linksFailed') }}
+							</p>
+							<button
+								type="button"
+								@click="loadCandidates"
+							>
+								{{ t('tasks.linksRetry') }}
+							</button>
+						</div>
 						<LoadingThrobber
-							v-if="candidates === null"
+							v-else-if="candidates === null"
 							:label="t('tasks.linksLoading')"
 							visible-label
 						/>
@@ -526,7 +645,7 @@ watch(() => props.taskId, (taskId) => {
 							</button>
 							<button
 								type="button"
-								@click="editing = false; fill(task)"
+								@click="cancelEditing"
 							>
 								<ActionIcon name="cancel" />{{ t('common.cancel') }}
 							</button>

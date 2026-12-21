@@ -87,18 +87,21 @@ class PhaseController extends Controller
 			throw ValidationException::withMessages(['name' => __('validation.custom.phase.default_name')]);
 		}
 
-		$phase = DB::transaction(function () use ($phase, $valid): Phase {
+		// La règle `boolean` accepte aussi 0 et "0" : converti avant toute comparaison.
+		$active = array_key_exists('active', $valid) ? (bool) $valid['active'] : null;
+
+		$phase = DB::transaction(function () use ($phase, $valid, $active): Phase {
 			PenetrationTest::query()->whereKey($phase->test_id)->lockForUpdate()->firstOrFail();
 			/** @var Phase $locked */
 			$locked = Phase::query()->whereKey($phase->id)->firstOrFail();
-			if (($valid['active'] ?? true) === false && ($locked->tasks()->exists() || $locked->vulnerabilities()->exists())) {
+			if ($active === false && ($locked->tasks()->exists() || $locked->vulnerabilities()->exists())) {
 				throw ValidationException::withMessages(['active' => __('validation.custom.phase.in_use')]);
 			}
 			if (array_key_exists('name', $valid)) {
 				$locked->name = trim($valid['name']);
 			}
-			if (array_key_exists('active', $valid)) {
-				$locked->active = (bool) $valid['active'];
+			if ($active !== null) {
+				$locked->active = $active;
 			}
 			$locked->save();
 

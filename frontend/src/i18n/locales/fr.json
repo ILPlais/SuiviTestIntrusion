@@ -425,7 +425,8 @@
 			"newName": "Nouvelle phase",
 			"add": "Ajouter la phase",
 			"added": "Phase ajoutée.",
-			"inactive": "désactivée"
+			"inactive": "désactivée",
+			"refused": "Phases non modifiées : {names}. {reason}"
 		}
 	},
 	"objectives": {
@@ -1158,6 +1159,8 @@
 		"linksLoading": "Chargement des objectifs, du périmètre et des vulnérabilités…",
 		"noCandidates": "Rien à lier pour l’instant.",
 		"verifiedLocked": "Tâche vérifiée : seul le chef de projet la modifie ou la rouvre.",
-		"historyComment": "— {comment}"
+		"historyComment": "— {comment}",
+		"linksFailed": "Les objectifs, le périmètre et les vulnérabilités n’ont pas pu être chargés. Les liens actuels de la tâche sont conservés.",
+		"linksRetry": "Réessayer"
 	}
 }

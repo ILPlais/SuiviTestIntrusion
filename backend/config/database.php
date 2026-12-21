@@ -60,6 +60,10 @@ return [
 			'prefix_indexes' => true,
 			'strict' => true,
 			'engine' => null,
+			// Comme PostgreSQL : une lecture faite après l'attente d'un verrou (numéro
+			// suivant, phase encore active…) voit l'état validé, et non l'instantané pris au
+			// début de la transaction (REPEATABLE READ, défaut de MySQL et MariaDB).
+			'isolation_level' => 'READ COMMITTED',
 			'options' => extension_loaded('pdo_mysql') ? array_filter([
 				Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
 			]) : [],
@@ -80,6 +84,8 @@ return [
 			'prefix_indexes' => true,
 			'strict' => true,
 			'engine' => null,
+			// Voir la connexion mysql.
+			'isolation_level' => 'READ COMMITTED',
 			'options' => extension_loaded('pdo_mysql') ? array_filter([
 				Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
 			]) : [],

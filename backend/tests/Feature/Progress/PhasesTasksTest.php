@@ -9,6 +9,8 @@ use App\Models\Phase;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -197,8 +199,10 @@ class PhasesTasksTest extends TestCase
 		$this->patchJson("/api/v1/phases/{$cleanup}", ['active' => false])
 			->assertOk()
 			->assertJsonPath('data.active', false);
-		$this->patchJson('/api/v1/phases/'.$this->phaseId(PhaseCode::Exploitation), ['active' => false])
-			->assertJsonValidationErrors('active', 'details');
+		foreach ([false, 0, '0'] as $inactive) {
+			$this->patchJson('/api/v1/phases/'.$this->phaseId(PhaseCode::Exploitation), ['active' => $inactive])
+				->assertJsonValidationErrors('active', 'details');
+		}
 
 		// Ni tâche ni vulnérabilité dans une phase désactivée.
 		$this->postJson("/api/v1/tests/{$this->test->id}/tasks", ['title' => 'Retirer le webshell', 'phase_id' => $cleanup])
@@ -264,7 +268,8 @@ class PhasesTasksTest extends TestCase
 			->assertJsonPath('data.reference', 'T-003');
 
 		// Fin prévue avant le début, liens et phase d'un autre test : refusés.
-		$this->patchJson("/api/v1/tasks/{$first}", ['planned_end' => '2026-12-01T08:00:00Z'])->assertJsonValidationErrors('planned_end', 'details');
+		$this->patchJson("/api/v1/tasks/{$first}", ['planned_end' => '2026-12-01T08:00:00Z'])
+			->assertJsonValidationErrors(['planned_end' => 'La fin prévue ne peut pas précéder le début prévu.'], 'details');
 		$other = $this->existingTest($this->client);
 		$foreignVulnerability = $this->vulnerability($other);
 		$this->patchJson("/api/v1/tasks/{$first}", ['vulnerability_ids' => [$foreignVulnerability]])->assertJsonValidationErrors('vulnerability_ids', 'details');
@@ -274,12 +279,17 @@ class PhasesTasksTest extends TestCase
 		$this->deleteJson("/api/v1/objectives/{$objective}")->assertNoContent();
 		$this->getJson("/api/v1/tasks/{$first}")->assertJsonPath('data.objectives', []);
 
-		$this->getJson("/api/v1/tests/{$this->test->id}/tasks?phase_id=".$this->phaseId(PhaseCode::Exploitation))
+		$this->getJson("/api/v1/tests/{$this->test->id}/tasks?sort=number&filter[phase_id]=".$this->phaseId(PhaseCode::Exploitation))
 			->assertOk()
 			->assertJsonCount(2, 'data')
 			->assertJsonPath('data.1.reference', 'T-003');
-		$this->getJson("/api/v1/tests/{$this->test->id}/tasks?phase_id=".$this->phaseId(PhaseCode::Reconnaissance))
+		$this->getJson("/api/v1/tests/{$this->test->id}/tasks?filter[phase_id]=".$this->phaseId(PhaseCode::Reconnaissance))
 			->assertJsonCount(0, 'data');
+		$this->getJson("/api/v1/tests/{$this->test->id}/tasks?sort=number&page=2&limit=1&filter[status]=todo")
+			->assertJsonCount(1, 'data')
+			->assertJsonPath('data.0.reference', 'T-003')
+			->assertJsonPath('meta.last_page', 2);
+		$this->getJson("/api/v1/tests/{$this->test->id}/tasks?filter[status]=perdue")->assertUnprocessable();
 
 		// Le client final lit la tâche sans pouvoir la modifier ni changer son statut.
 		Sanctum::actingAs($this->member(TenantRole::Client));
@@ -392,5 +402,81 @@ class PhasesTasksTest extends TestCase
 		$this->getJson("/api/v1/tests/{$this->test->id}/phases")
 			->assertJsonPath('data.2.task_count', 1)
 			->assertJsonPath('data.2.closed_task_count', 1);
+	}
+
+	/**
+	 * Le résultat d'une tâche terminée ou vérifiée ne s'efface pas ; une tâche
+	 * ne naît pas « Vulnérable » sans vulnérabilité ; la seule vulnérabilité liée
+	 * à une tâche « Vulnérable » ne se supprime pas.
+	 *
+	 * @return void
+	 */
+	public function test_a_finished_task_keeps_a_justified_result(): void
+	{
+		Sanctum::actingAs($this->manager);
+		$this->postJson("/api/v1/tests/{$this->test->id}/tasks", [
+			'title' => 'Injection SQL',
+			'phase_id' => $this->phaseId(PhaseCode::Exploitation),
+			'result' => 'vulnerable',
+		])->assertJsonValidationErrors('result', 'details');
+		$first = $this->vulnerability();
+		$second = $this->vulnerability();
+		$task = $this->task(['vulnerability_ids' => [$first, $second]]);
+		$this->move($task, ['status' => 'in_progress'])->assertOk();
+		$this->move($task, ['status' => 'done', 'result' => 'vulnerable'])->assertOk();
+
+		$this->patchJson("/api/v1/tasks/{$task}", ['result' => null])->assertJsonValidationErrors('result', 'details');
+		$this->deleteJson("/api/v1/vulnerabilities/{$first}")->assertNoContent();
+		$this->deleteJson("/api/v1/vulnerabilities/{$second}")
+			->assertJsonValidationErrors(['vulnerability' => 'T-001'], 'details');
+
+		$this->move($task, ['status' => 'verified'])->assertOk();
+		$this->patchJson("/api/v1/tasks/{$task}", ['result' => null])->assertJsonValidationErrors('result', 'details');
+		$this->patchJson("/api/v1/tasks/{$task}", ['result' => 'inconclusive'])->assertOk();
+		$this->deleteJson("/api/v1/vulnerabilities/{$second}")->assertNoContent();
+	}
+
+	/**
+	 * Les dates prévues reçues avec un décalage horaire sont ramenées en UTC
+	 * avant leur contrôle ; une année hors plage est refusée.
+	 *
+	 * @return void
+	 */
+	public function test_planned_dates_are_stored_in_utc(): void
+	{
+		Sanctum::actingAs($this->tester);
+		$task = $this->task(['planned_start' => '2026-12-02T14:00:00+02:00', 'planned_end' => '2026-12-02T13:00:00Z']);
+		$this->getJson("/api/v1/tasks/{$task}")
+			->assertJsonPath('data.planned_start', '2026-12-02T12:00:00Z')
+			->assertJsonPath('data.planned_end', '2026-12-02T13:00:00Z');
+		$this->patchJson("/api/v1/tasks/{$task}", ['planned_start' => '2026-12-02T13:30:00Z'])->assertJsonValidationErrors('planned_start', 'details');
+		$this->patchJson("/api/v1/tasks/{$task}", ['planned_end' => '9999-01-01T00:00:00Z'])->assertJsonValidationErrors('planned_end', 'details');
+	}
+
+	/**
+	 * Le retour arrière de la migration garde les vulnérabilités des phases
+	 * ajoutées, dans la phase d'exploitation, puis la migration se rejoue. Sous
+	 * MySQL et MariaDB, ces ordres valident la transaction du test :
+	 * RefreshDatabase le détecte et recrée la base avant le test suivant.
+	 *
+	 * @return void
+	 */
+	public function test_the_migration_rolls_back_with_added_phases(): void
+	{
+		Sanctum::actingAs($this->manager);
+		$phases = [];
+		foreach (['Rapport', 'Restitution'] as $name) {
+			$phases[] = $this->postJson("/api/v1/tests/{$this->test->id}/phases", ['name' => $name])->assertCreated()->json('data.id');
+		}
+		$vulnerability = $this->postJson("/api/v1/tests/{$this->test->id}/vulnerabilities", ['title' => 'Constat', 'phase_id' => $phases[0]])
+			->assertCreated()->json('data.id');
+		$exploitation = $this->phaseId(PhaseCode::Exploitation);
+
+		$migration = require database_path('migrations/2026_12_20_000001_create_tasks_tables.php');
+		$migration->down();
+		$this->assertSame(5, DB::table('phases')->where('test_id', $this->test->id)->count());
+		$this->assertSame($exploitation, DB::table('vulnerabilities')->where('id', $vulnerability)->value('phase_id'));
+		$migration->up();
+		$this->assertTrue(Schema::hasColumn('phases', 'active'));
 	}
 }

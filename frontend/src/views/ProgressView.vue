@@ -84,17 +84,23 @@ function selectTab(name: string): void {
 }
 
 /**
- * Charge les phases du test et leurs compteurs.
+ * Charge les phases du test et leurs compteurs. Les cases changées et pas
+ * encore enregistrées gardent le choix de l'utilisateur, sauf demande contraire.
  *
  * @param testId Identifiant du test.
+ * @param keepChoices Faux pour revenir à l'état du serveur (après l'enregistrement des phases).
  */
-async function loadPhases(testId: string): Promise<void> {
+async function loadPhases(testId: string, keepChoices = true): Promise<void> {
 	try {
 		const received = await fetchPhases(testId)
 		// Réponse d'un test quitté entre-temps : ignorée.
 		if (testId === props.id) {
+			const known = new Map(phases.value.map((phase) => [phase.id, phase.active]))
+			const chosen = new Set(activeChoice.value)
 			phases.value = received
-			activeChoice.value = received.filter((phase) => phase.active).map((phase) => phase.id)
+			activeChoice.value = received
+				.filter((phase) => keepChoices && known.has(phase.id) && known.get(phase.id) !== chosen.has(phase.id) ? chosen.has(phase.id) : phase.active)
+				.map((phase) => phase.id)
 		}
 	} catch {
 		error.value = t('auth.unexpected')
@@ -102,52 +108,77 @@ async function loadPhases(testId: string): Promise<void> {
 }
 
 /**
- * Exécute une écriture sur les phases, annonce son résultat puis relit les
- * phases et le test.
+ * Message affichable d'une erreur d'appel à l'API.
  *
- * @param change Appel à l'API.
- * @param done Message annoncé en cas de succès.
- * @returns Vrai si l'écriture a réussi.
+ * @param caught Erreur attrapée.
+ * @returns Le message.
  */
-async function write(change: () => Promise<unknown>, done: string): Promise<boolean> {
+function reasonOf(caught: unknown): string {
+	return caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+}
+
+/**
+ * Relit les phases et le test après une écriture, puis rend la main : les
+ * boutons restent inactifs jusque-là, pour qu'un second clic ne rejoue pas
+ * l'écriture.
+ *
+ * @param keepChoices Faux pour ramener les cases à l'état du serveur.
+ */
+async function reload(keepChoices: boolean): Promise<void> {
+	await loadPhases(props.id, keepChoices)
+	await context?.refresh()
+	busy.value = false
+}
+
+/**
+ * Enregistre l'activation des phases modifiées. Un refus (phase qui contient
+ * des tâches ou des vulnérabilités) n'arrête pas les suivantes : les phases
+ * refusées sont nommées et leur case revient à l'état enregistré.
+ */
+async function savePhases(): Promise<void> {
+	const changed = phases.value.filter((phase) => phase.active !== activeChoice.value.includes(phase.id))
+	const refused: string[] = []
+	let reason = ''
 	busy.value = true
 	error.value = null
 	message.value = null
-	try {
-		await change()
-		message.value = done
-
-		return true
-	} catch (caught) {
-		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
-
-		return false
-	} finally {
-		busy.value = false
-		await loadPhases(props.id)
-		await context?.refresh()
-	}
-}
-
-/** Enregistre l'activation des phases, une phase modifiée après l'autre. */
-async function savePhases(): Promise<void> {
-	const changed = phases.value.filter((phase) => phase.active !== activeChoice.value.includes(phase.id))
-	await write(async () => {
-		for (const phase of changed) {
-			await updatePhase(phase.id, { active: activeChoice.value.includes(phase.id) })
+	for (const phase of changed) {
+		try {
+			await updatePhase(phase.id, { active: !phase.active })
+		} catch (caught) {
+			refused.push(phaseLabel(phase, t))
+			reason = reasonOf(caught)
 		}
-	}, t('progress.phases.saved'))
+	}
+	if (refused.length > 0) {
+		error.value = t('progress.phases.refused', { names: refused.join(', '), reason })
+	}
+	if (refused.length < changed.length || changed.length === 0) {
+		message.value = t('progress.phases.saved')
+	}
+	await reload(false)
 }
 
 /** Ajoute une phase au test, après les autres. */
 async function addPhase(): Promise<void> {
-	if (await write(() => createPhase(props.id, newPhase.value.trim()), t('progress.phases.added'))) {
+	busy.value = true
+	error.value = null
+	message.value = null
+	try {
+		await createPhase(props.id, newPhase.value.trim())
 		newPhase.value = ''
+		message.value = t('progress.phases.added')
+	} catch (caught) {
+		error.value = reasonOf(caught)
 	}
+	await reload(true)
 }
 
 watch(() => props.id, (id) => {
 	phases.value = []
+	activeChoice.value = []
+	newPhase.value = ''
+	busy.value = false
 	tab.value = OBJECTIVES
 	opened.value = new Set([OBJECTIVES])
 	objectiveCount.value = null

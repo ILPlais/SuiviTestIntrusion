@@ -61,6 +61,14 @@ test('le chef de projet découpe le test en phases', async ({ page }) => {
 	await page.getByRole('button', { name: fr.progress.phases.add }).click()
 	await expect(page.getByText(fr.progress.phases.added)).toBeVisible()
 	await expect(page.getByRole('tab', { name: '6. Rédaction du rapport 0/0' })).toBeVisible()
+
+	// Une case changée et pas encore enregistrée survit à l'ajout d'une phase.
+	await phases.getByLabel('4. Post-exploitation').uncheck()
+	await page.getByLabel(fr.progress.phases.newName).fill('Restitution')
+	await page.getByRole('button', { name: fr.progress.phases.add }).click()
+	await expect(page.getByRole('tab', { name: '7. Restitution 0/0' })).toBeVisible()
+	await expect(phases.getByLabel('4. Post-exploitation')).not.toBeChecked()
+	await expect(page.getByRole('tab', { name: '4. Post-exploitation 0/0' })).toBeVisible()
 	await expectNoAccessibilityViolations(page)
 })
 
@@ -84,9 +92,15 @@ test('une tâche va d\'« À faire » à « Vérifiée » avec son résultat', a
 	await expect(page.getByRole('heading', { name: 'T-001 — Injection SQL sur /api/accounts' })).toBeVisible()
 	await expect(page.getByText('Paramètres de tri et de filtre.')).toBeVisible()
 
+	// Changer le statut pendant une modification garde la saisie en cours.
+	await page.getByRole('button', { name: fr.tasks.edit, exact: true }).click()
+	await page.getByRole('textbox', { name: fr.tasks.description }).fill('Brouillon non enregistré')
 	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.in_progress })
 	await page.getByRole('button', { name: fr.tasks.changeStatus }).click()
 	await expect(page.getByText(fr.tasks.statusChanged.replace('{status}', fr.tasks.statuses.in_progress))).toBeVisible()
+	await expect(page.getByRole('textbox', { name: fr.tasks.description })).toHaveValue('Brouillon non enregistré')
+	await page.getByRole('button', { name: fr.common.cancel, exact: true }).click()
+	await expect(page.getByText('Paramètres de tri et de filtre.')).toBeVisible()
 
 	// Blocage : motif obligatoire, affiché dans les détails.
 	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.blocked })
@@ -120,4 +134,13 @@ test('une tâche va d\'« À faire » à « Vérifiée » avec son résultat', a
 	await page.getByRole('tab', { name: '3. Exploitation 1/1' }).click()
 	await expect(page.getByRole('region', { name: `${fr.tasks.column.replace('{status}', fr.tasks.statuses.verified).replace('{count}', '1')} · ${fr.tasks.column.replace('{status}', fr.tasks.statuses.abandoned).replace('{count}', '0')}` })
 		.getByRole('link', { name: 'T-001 Injection SQL sur /api/accounts' })).toBeVisible()
+
+	// Une phase qui contient une tâche reste active et est nommée ; les autres sont enregistrées.
+	const phases = page.getByRole('group', { name: fr.progress.phases.legend })
+	await phases.getByLabel('3. Exploitation').uncheck()
+	await phases.getByLabel('5. Nettoyage').uncheck()
+	await page.getByRole('button', { name: fr.progress.phases.save }).click()
+	await expect(page.getByRole('alert')).toContainText('Phases non modifiées : Exploitation.')
+	await expect(page.getByRole('tab', { name: '5. Nettoyage 0/0' })).toHaveCount(0)
+	await expect(phases.getByLabel('3. Exploitation')).toBeChecked()
 })

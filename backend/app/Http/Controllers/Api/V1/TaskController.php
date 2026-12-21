@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\TaskResult;
 use App\Enums\TaskStatus;
+use App\Http\Api\ApiListQuery;
+use App\Http\Controllers\Concerns\NormalizesPlannedDates;
 use App\Http\Controllers\Controller;
 use App\Models\Objective;
 use App\Models\PenetrationTest;
@@ -43,28 +45,32 @@ use Illuminate\Validation\ValidationException;
  */
 class TaskController extends Controller
 {
+	use NormalizesPlannedDates;
+
 	/** Relations chargées pour présenter une tâche. */
 	private const RELATIONS = ['assignees:id,name', 'objectives:id,number,title', 'scopeObjects:id,type,label', 'vulnerabilities:id,reference,title'];
 
 	/**
-	 * Tâches du test, dans l'ordre de leur numéro ; filtre facultatif par phase.
+	 * Tâches du test, paginées, filtrables par phase et par statut.
 	 *
-	 * @param Request $request Requête courante (`phase_id` facultatif).
+	 * @param Request $request Requête de liste (filtres, tri, pagination).
 	 * @param PenetrationTest $test Test résolu à travers le filtre (404 sinon).
 	 * @return JsonResponse
 	 */
 	public function index(Request $request, PenetrationTest $test): JsonResponse
 	{
-		$valid = $request->validate(['phase_id' => ['sometimes', 'string', 'max:26']]);
+		$request->validate(['filter.status' => ['sometimes', Rule::enum(TaskStatus::class)]]);
 		$rights = $this->rights($request, $test->tenant_id);
-		$tasks = $test->tasks()
-			->with(self::RELATIONS)
-			->when(isset($valid['phase_id']), fn ($query) => $query->where('phase_id', $valid['phase_id']))
-			->get();
 
-		return new JsonResponse([
-			'data' => $tasks->map(fn (Task $task) => $this->present($task, $rights))->all(),
-		]);
+		return ApiListQuery::make(
+			$request,
+			sortable: ['number', 'title', 'planned_start', 'created_at'],
+			filterable: ['phase_id', 'status'],
+			defaultSort: 'number',
+		)->respond(
+			Task::query()->where('test_id', $test->id)->with(self::RELATIONS),
+			fn (Task $task) => $this->present($task, $rights),
+		);
 	}
 
 	/**
@@ -90,8 +96,7 @@ class TaskController extends Controller
 	{
 		Gate::authorize('create', [Task::class, $test]);
 
-		$valid = $request->validate($this->rules($test, 'required'));
-		$this->checkPlannedDates($valid['planned_start'] ?? null, $valid['planned_end'] ?? null);
+		$valid = $this->normalizePlannedDates($request->validate($this->rules($test, 'required')));
 		/** @var User $user */
 		$user = $request->user();
 		$task = Task::declare($test, $this->fields($valid), $this->links($valid), $user);
@@ -102,7 +107,9 @@ class TaskController extends Controller
 	/**
 	 * Modifie la fiche d'une tâche ; le numéro et le statut ne changent pas
 	 * ici. La ligne du test est verrouillée, comme pour la déclaration : une
-	 * tâche ne passe pas dans une phase qu'on désactive au même moment.
+	 * tâche ne passe pas dans une phase qu'on désactive au même moment. La tâche
+	 * est relue verrouillée et le droit revérifié : elle a pu être vérifiée par
+	 * le chef de projet depuis le début de la requête.
 	 *
 	 * @param Request $request Requête portant les champs modifiés.
 	 * @param Task $task Tâche résolue à travers le filtre (404 sinon).
@@ -119,24 +126,16 @@ class TaskController extends Controller
 		$task = DB::transaction(function () use ($task, $test, $valid): Task {
 			PenetrationTest::query()->whereKey($test->id)->lockForUpdate()->firstOrFail();
 			/** @var Task $locked */
-			$locked = Task::query()->whereKey($task->id)->firstOrFail();
+			$locked = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+			Gate::authorize('update', $locked);
 			if (isset($valid['phase_id']) && $valid['phase_id'] !== $locked->phase_id && ! $this->activePhase($test, $valid['phase_id'])) {
 				throw ValidationException::withMessages(['phase_id' => __('validation.custom.phase_id.inactive')]);
 			}
 
-			$locked->fill($this->fields($valid));
-			$this->checkPlannedDates($locked->planned_start, $locked->planned_end);
-			if ($locked->result !== null && $locked->status === TaskStatus::Abandoned) {
-				throw ValidationException::withMessages(['result' => __('validation.custom.result.abandoned')]);
-			}
+			$locked->fill($this->fields($this->normalizePlannedDates($valid, $locked->planned_start, $locked->planned_end)));
 			$locked->save();
 			$locked->syncLinks($this->links($valid));
-			// Invariant de 11.08 : un résultat « Vulnérable » a au moins une vulnérabilité liée.
-			if ($locked->result === TaskResult::Vulnerable && ! $locked->vulnerabilities()->exists()) {
-				throw ValidationException::withMessages([
-					array_key_exists('result', $valid) ? 'result' : 'vulnerability_ids' => __('validation.custom.result.vulnerable'),
-				]);
-			}
+			$locked->assertResultHolds(array_key_exists('result', $valid) ? 'result' : 'vulnerability_ids');
 
 			return $locked;
 		}, 3);
@@ -242,25 +241,6 @@ class TaskController extends Controller
 		}
 
 		return $links;
-	}
-
-	/**
-	 * Refuse une fin prévue antérieure au début prévu.
-	 *
-	 * @param mixed $start Début prévu (texte validé ou date).
-	 * @param mixed $end Fin prévue (texte validé ou date).
-	 * @return void
-	 *
-	 * @throws ValidationException
-	 */
-	private function checkPlannedDates(mixed $start, mixed $end): void
-	{
-		if ($start !== null && $end !== null && strtotime((string) $end) < strtotime((string) $start)) {
-			throw ValidationException::withMessages(['planned_end' => __('validation.after_or_equal', [
-				'attribute' => __('validation.attributes.planned_end'),
-				'date' => __('validation.attributes.planned_start'),
-			])]);
-		}
 	}
 
 	/**

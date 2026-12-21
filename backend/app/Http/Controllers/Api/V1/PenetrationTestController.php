@@ -9,6 +9,7 @@ use App\Enums\TestExposure;
 use App\Enums\TestStatus;
 use App\Enums\TestType;
 use App\Http\Api\ApiListQuery;
+use App\Http\Controllers\Concerns\NormalizesPlannedDates;
 use App\Http\Controllers\Controller;
 use App\Models\PenetrationTest;
 use App\Models\Phase;
@@ -23,7 +24,6 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -39,6 +39,8 @@ use Illuminate\Validation\ValidationException;
  */
 class PenetrationTestController extends Controller
 {
+	use NormalizesPlannedDates;
+
 	/**
 	 * Champs du test repris dans le journal d'audit à la création et à la suppression.
 	 *
@@ -209,29 +211,7 @@ class PenetrationTestController extends Controller
 			'reference.unique' => __('validation.custom.reference.unique'),
 		]);
 
-		// Une date reçue avec un décalage (+02:00) est ramenée en UTC avant
-		// l'enregistrement : la base ne garde pas le fuseau.
-		// Plage bornée : une année extrême passerait la règle `date` mais serait
-		// refusée par certains SGBD (DATETIME de MySQL), soit une erreur 500.
-		foreach (['planned_start', 'planned_end'] as $field) {
-			if (array_key_exists($field, $valid) && $valid[$field] !== null) {
-				$date = Date::parse($valid[$field])->utc();
-				if ($date->year < 2000 || $date->year > 2099) {
-					throw ValidationException::withMessages([$field => [__('validation.custom.planned.range')]]);
-				}
-				$valid[$field] = $date;
-			}
-		}
-
-		$start = array_key_exists('planned_start', $valid) ? $valid['planned_start'] : $test?->planned_start;
-		$end = array_key_exists('planned_end', $valid) ? $valid['planned_end'] : $test?->planned_end;
-		if ($start instanceof CarbonInterface && $end instanceof CarbonInterface && $end->lt($start)) {
-			// L'erreur porte sur le champ envoyé : seul le début peut avoir été modifié.
-			$field = array_key_exists('planned_end', $valid) ? 'planned_end' : 'planned_start';
-			throw ValidationException::withMessages([$field => [__('validation.custom.planned_end.before_start')]]);
-		}
-
-		return $valid;
+		return $this->normalizePlannedDates($valid, $test?->planned_start, $test?->planned_end);
 	}
 
 	/**

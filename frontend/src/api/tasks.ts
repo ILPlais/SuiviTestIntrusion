@@ -211,9 +211,9 @@ export async function updatePhase(id: string, fields: { name?: string, active?: 
  * @returns Les tâches, dans l'ordre de leur numéro.
  */
 export async function fetchTasks(testId: string, phaseId?: string): Promise<Task[]> {
-	const filter = phaseId === undefined ? '' : `?phase_id=${encodeURIComponent(phaseId)}`
+	const filter = phaseId === undefined ? '' : `&filter[phase_id]=${encodeURIComponent(phaseId)}`
 
-	return (await getJson<{ data: Task[] }>(`/tests/${encodeURIComponent(testId)}/tasks${filter}`)).data
+	return fetchAll<Task>(`/tests/${encodeURIComponent(testId)}/tasks?sort=number&order=asc&limit=200${filter}`)
 }
 
 /**
