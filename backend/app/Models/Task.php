@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\TaskResult;
 use App\Enums\TaskStatus;
+use App\History\RecordsChangeHistory;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -52,6 +53,7 @@ use Illuminate\Validation\ValidationException;
 class Task extends Model
 {
 	use BelongsToTenant;
+	use RecordsChangeHistory;
 	use HasUlids;
 
 	/**
@@ -182,10 +184,13 @@ class Task extends Model
 			if (array_diff($userIds, $current, $test->availableMembers()->modelKeys()) !== []) {
 				throw ValidationException::withMessages(['user_ids' => __('validation.custom.user_ids.not_available')]);
 			}
+			$before = $task->assigneeNames();
 			$changes = $task->assignees()->sync($userIds);
 			if ($changes['attached'] !== [] || $changes['detached'] !== []) {
 				$task->markWrittenBy($by);
 				$task->save();
+				// Les assignés ne sont pas une colonne : l'historique les reçoit à part (deroulement-5).
+				$task->recordHistoryValue('assignees', $before, $task->assigneeNames());
 			}
 
 			return $task;
@@ -213,9 +218,23 @@ class Task extends Model
 			$task->assignees()->attach($user->id);
 			$task->markWrittenBy($user);
 			$task->save();
+			$task->recordHistoryValue('assignees', null, $task->assigneeNames());
 
 			return $task;
 		}, 3);
+	}
+
+	/**
+	 * Noms des assignés, joints par des virgules, pour l'historique ; null si
+	 * la tâche est libre.
+	 *
+	 * @return string|null
+	 */
+	public function assigneeNames(): ?string
+	{
+		$names = $this->assignees()->pluck('users.name')->all();
+
+		return $names === [] ? null : implode(', ', $names);
 	}
 
 	/**
@@ -445,5 +464,35 @@ class Task extends Model
 			'actual_end' => 'datetime',
 			'time_spent' => 'integer',
 		];
+	}
+
+	/**
+	 * Type de l'entité dans l'historique des modifications (deroulement-5).
+	 *
+	 * @return string
+	 */
+	public function historyType(): string
+	{
+		return 'task';
+	}
+
+	/**
+	 * Test auquel se rattache l'historique des modifications.
+	 *
+	 * @return string
+	 */
+	public function historyTestId(): string
+	{
+		return $this->test_id;
+	}
+
+	/**
+	 * Champs non tracés par l'historique : numéros et compteurs, sans intérêt métier.
+	 *
+	 * @return list<string>
+	 */
+	protected function historyIgnored(): array
+	{
+		return ['number'];
 	}
 }

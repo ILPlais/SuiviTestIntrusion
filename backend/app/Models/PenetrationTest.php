@@ -12,6 +12,7 @@ use App\Enums\TenantRole;
 use App\Enums\TestExposure;
 use App\Enums\TestStatus;
 use App\Enums\TestType;
+use App\History\RecordsChangeHistory;
 use App\Tenancy\BelongsToTenant;
 use App\Tenancy\TenantScope;
 use Database\Factories\PenetrationTestFactory;
@@ -55,6 +56,7 @@ use Illuminate\Support\Facades\DB;
 class PenetrationTest extends Model
 {
 	use BelongsToTenant;
+	use RecordsChangeHistory;
 	/** @use HasFactory<PenetrationTestFactory> */
 	use HasFactory;
 	use HasUlids;
@@ -346,5 +348,35 @@ class PenetrationTest extends Model
 			'done_at' => 'datetime',
 			'scope_modules' => 'array',
 		];
+	}
+
+	/**
+	 * Type de l'entité dans l'historique des modifications (deroulement-5).
+	 *
+	 * @return string
+	 */
+	public function historyType(): string
+	{
+		return 'test';
+	}
+
+	/**
+	 * Test auquel se rattache l'historique des modifications.
+	 *
+	 * @return string
+	 */
+	public function historyTestId(): string
+	{
+		return $this->id;
+	}
+
+	/**
+	 * Champs non tracés par l'historique : numéros et compteurs, sans intérêt métier.
+	 *
+	 * @return list<string>
+	 */
+	protected function historyIgnored(): array
+	{
+		return ['last_objective_number', 'last_task_number', 'done_at'];
 	}
 }

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\RemediationPriority;
 use App\Enums\RemediationStatus;
 use App\Enums\Severity;
+use App\History\RecordsChangeHistory;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -36,6 +37,7 @@ use Illuminate\Support\Facades\Date;
 class Remediation extends Model
 {
 	use BelongsToTenant;
+	use RecordsChangeHistory;
 	use HasUlids;
 
 	/**
@@ -170,5 +172,48 @@ class Remediation extends Model
 			'status' => RemediationStatus::class,
 			'verified_at' => 'datetime',
 		];
+	}
+
+	/**
+	 * Type de l'entité dans l'historique des modifications (deroulement-5).
+	 *
+	 * @return string
+	 */
+	public function historyType(): string
+	{
+		return 'remediation';
+	}
+
+	/**
+	 * Test auquel se rattache l'historique des modifications.
+	 *
+	 * @return string
+	 */
+	public function historyTestId(): string
+	{
+		// Vide si la vulnérabilité est introuvable : recordHistory() n'écrit alors rien.
+		return (string) Vulnerability::query()->whereKey($this->vulnerability_id)->value('test_id');
+	}
+
+	/**
+	 * Identifiant de la mesure dans l'historique : celui de sa vulnérabilité,
+	 * dont elle est inséparable (une mesure par vulnérabilité, vulnerabilites-5).
+	 * L'interface retrouve ainsi l'historique de la mesure depuis la fiche.
+	 *
+	 * @return string
+	 */
+	public function historySubjectId(): string
+	{
+		return $this->vulnerability_id;
+	}
+
+	/**
+	 * Champs non tracés par l'historique : numéros et compteurs, sans intérêt métier.
+	 *
+	 * @return list<string>
+	 */
+	protected function historyIgnored(): array
+	{
+		return ['vulnerability_id'];
 	}
 }
