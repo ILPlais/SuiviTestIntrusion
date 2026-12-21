@@ -2,7 +2,7 @@
 
 **ID:** deroulement-7
 **Epic:** deroulement
-**Sprint:** unassigned
+**Sprint:** 10
 **Status:** todo
 **Points:** 5
 
