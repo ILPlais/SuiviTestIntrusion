@@ -75,6 +75,8 @@ export interface PenetrationTest extends PenetrationTestSummary {
 	status_changes: StatusChange[]
 	/** Ressources cloud incluses sans autorisation tracée du fournisseur : alerte avant « En cours » (engagement-7). */
 	missing_authorizations: { id: string, label: string }[]
+	/** Tâches ouvertes sans assigné disponible, signalées au chef de projet ; 0 pour les autres (deroulement-2). */
+	unattended_task_count: number
 	/** Vrai si l'utilisateur peut déposer dans la GED (équipe du test) : secrets des comptes. */
 	can_upload_documents: boolean
 }

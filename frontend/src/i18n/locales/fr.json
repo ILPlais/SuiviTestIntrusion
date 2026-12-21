@@ -1161,6 +1161,30 @@
 		"verifiedLocked": "Tâche vérifiée : seul le chef de projet la modifie ou la rouvre.",
 		"historyComment": "— {comment}",
 		"linksFailed": "Les objectifs, le périmètre et les vulnérabilités n’ont pas pu être chargés. Les liens actuels de la tâche sont conservés.",
-		"linksRetry": "Réessayer"
+		"linksRetry": "Réessayer",
+		"claim": "M’attribuer",
+		"claimNamed": "M’attribuer {reference}",
+		"claimed": "La tâche {reference} vous est attribuée.",
+		"claimConflict": "La tâche {reference} vient d’être prise par un collègue.",
+		"assignLegend": "Attribuer la tâche",
+		"assign": "Enregistrer les assignés",
+		"assigned": "Assignés enregistrés.",
+		"unavailable": "{name} (indisponible)",
+		"assigneeFilter": "Assigné",
+		"allAssignees": "Tous",
+		"freeOnly": "Tâches libres",
+		"conflict": "{author} a modifié cette tâche depuis son ouverture ({date}).",
+		"conflictUnknown": "Cette tâche a été modifiée depuis son ouverture.",
+		"conflictHint": "La fiche affiche maintenant la version enregistrée. Votre saisie est conservée dans les formulaires : l’enregistrer remplacera ces changements.",
+		"discardInput": "Abandonner ma saisie",
+		"unattended": {
+			"heading": "Tâches à réattribuer",
+			"intro": "Ces tâches ouvertes n’ont plus d’assigné disponible : compte désactivé ou membre retiré de l’équipe.",
+			"tag": "À réattribuer",
+			"count": "1 tâche à réattribuer | {count} tâches à réattribuer",
+			"failed": "Les tâches à réattribuer n’ont pas pu être chargées."
+		},
+		"chooseStatus": "Choisir un statut",
+		"conflictStatus": "Le statut que vous aviez choisi n’est plus possible : choisissez-en un autre."
 	}
 }

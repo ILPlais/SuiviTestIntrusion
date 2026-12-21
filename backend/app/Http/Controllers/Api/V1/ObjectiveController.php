@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Objective;
 use App\Models\PenetrationTest;
+use App\Models\Task;
 use App\Models\User;
 use App\Policies\ScopeObjectPolicy;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -86,16 +88,23 @@ class ObjectiveController extends Controller
 	}
 
 	/**
-	 * Supprime l'objectif ; son numéro n'est pas réattribué.
+	 * Supprime l'objectif ; son numéro n'est pas réattribué. Les tâches qui
+	 * l'éprouvent perdent ce lien, et leur version avance (deroulement-2).
 	 *
+	 * @param Request $request Requête courante.
 	 * @param Objective $objective Objectif résolu à travers le filtre (404 sinon).
 	 * @return JsonResponse
 	 */
-	public function destroy(Objective $objective): JsonResponse
+	public function destroy(Request $request, Objective $objective): JsonResponse
 	{
 		Gate::authorize('delete', $objective);
 
-		$objective->delete();
+		/** @var User $user */
+		$user = $request->user();
+		DB::transaction(function () use ($objective, $user): void {
+			Task::markLinksLost('objectives', $objective->test_id, [$objective->id], $user);
+			$objective->delete();
+		}, 3);
 
 		return new JsonResponse(null, 204);
 	}

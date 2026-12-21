@@ -7,6 +7,7 @@ use App\Enums\AuditAction;
 use App\Enums\PhaseCode;
 use App\Enums\ScopeModule;
 use App\Enums\ScopeObjectType;
+use App\Enums\TaskStatus;
 use App\Enums\TenantRole;
 use App\Enums\TestExposure;
 use App\Enums\TestStatus;
@@ -15,6 +16,8 @@ use App\Tenancy\BelongsToTenant;
 use App\Tenancy\TenantScope;
 use Database\Factories\PenetrationTestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -211,6 +214,40 @@ class PenetrationTest extends Model
 	public function members(): HasMany
 	{
 		return $this->hasMany(TestMember::class, 'test_id');
+	}
+
+	/**
+	 * Membres de l'équipe en état de travailler : compte activé, ni désactivé ni
+	 * supprimé. Eux seuls peuvent recevoir une tâche (deroulement-2).
+	 *
+	 * @return Collection<int, User> Comptes, dans l'ordre de leur nom.
+	 */
+	public function availableMembers(): Collection
+	{
+		return User::query()
+			->whereIn('id', $this->members()->select('user_id'))
+			->orderBy('name')
+			->get()
+			->filter(fn (User $user) => $user->canSignIn())
+			->values();
+	}
+
+	/**
+	 * Tâches ouvertes à réattribuer (deroulement-2, 11.06) : elles ont des
+	 * assignés, mais plus aucun n'est disponible (compte désactivé ou supprimé,
+	 * membre retiré de l'équipe). Calculées à la lecture : une réactivation ou
+	 * une réattribution suffit à les faire disparaître de la liste.
+	 *
+	 * @return HasMany<Task, $this>
+	 */
+	public function unattendedTasks(): HasMany
+	{
+		$available = $this->availableMembers()->modelKeys();
+
+		return $this->tasks()
+			->whereIn('status', array_map(fn (TaskStatus $status) => $status->value, TaskStatus::open()))
+			->whereHas('assignees')
+			->whereDoesntHave('assignees', fn (Builder $query) => $query->whereIn('users.id', $available));
 	}
 
 	/**

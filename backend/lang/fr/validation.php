@@ -152,11 +152,16 @@ return [
 			'scope_object' => 'Chaque cible doit être un objet du périmètre de ce test.',
 			'vulnerability' => 'Chaque vulnérabilité liée doit être une vulnérabilité de ce test.',
 		],
+		'user_ids' => [
+			// Même message pour un compte inconnu, étranger ou désactivé : aucune énumération (14.01).
+			'not_available' => 'Chaque assigné doit être un membre de l\'équipe du test au compte actif.',
+		],
 		'task_status' => [
 			'transition' => 'Ce changement de statut n\'est pas possible depuis le statut actuel de la tâche.',
 			'project_manager' => 'Seul le chef de projet vérifie une tâche ou rouvre une tâche vérifiée.',
 			'reason' => 'Un motif est obligatoire pour bloquer ou abandonner une tâche, et un commentaire pour rouvrir une tâche vérifiée.',
 			'result' => 'Le résultat est obligatoire pour terminer une tâche.',
+			'closed' => 'Seule une tâche à faire, en cours ou bloquée peut être prise.',
 		],
 		'result' => [
 			'vulnerable' => 'Le résultat « Vulnérable » exige au moins une vulnérabilité liée à la tâche.',
@@ -240,5 +245,6 @@ return [
 		'objective_ids' => 'objectifs',
 		'scope_object_ids' => 'cibles',
 		'vulnerability_ids' => 'vulnérabilités',
+		'user_ids' => 'assignés',
 	],
 ];

@@ -1,10 +1,11 @@
 /**
  * Phases et tâches (deroulement-1) : nom affiché d'une phase, ajoutée ou par
  * défaut ; tâches rangées par statut dans l'ordre des colonnes ; temps passé
- * écrit en heures et minutes.
+ * écrit en heures et minutes. Filtre du tableau par assigné ou sur les tâches
+ * libres (deroulement-2).
  */
 import { describe, expect, it } from 'vitest'
-import { formatDuration, groupByStatus, phaseLabel, type Task, type TaskStatus } from '../../src/api/tasks'
+import { filterByAssignee, formatDuration, groupByStatus, phaseLabel, type Task, type TaskStatus } from '../../src/api/tasks'
 
 /**
  * Tâche minimale.
@@ -52,5 +53,22 @@ describe('formatDuration', () => {
 		expect(formatDuration(0)).toBe('0 h 00')
 		expect(formatDuration(220)).toBe('3 h 40')
 		expect(formatDuration(555)).toBe('9 h 15')
+	})
+})
+
+describe('filterByAssignee', () => {
+	it('garde les tâches d\'un assigné, les tâches libres, ou toutes', () => {
+		const alice = { id: 1, name: 'Alice Durand', available: true }
+		const bob = { id: 2, name: 'Bob Leroy', available: false }
+		const tasks = [
+			{ ...task(1, 'todo'), assignees: [alice, bob] },
+			{ ...task(2, 'todo'), assignees: [] },
+			{ ...task(3, 'blocked'), assignees: [bob] },
+		]
+
+		expect(filterByAssignee(tasks, null)).toEqual(tasks)
+		expect(filterByAssignee(tasks, 1).map((entry) => entry.reference)).toEqual(['T-001'])
+		expect(filterByAssignee(tasks, 2).map((entry) => entry.reference)).toEqual(['T-001', 'T-003'])
+		expect(filterByAssignee(tasks, 'free').map((entry) => entry.reference)).toEqual(['T-002'])
 	})
 })

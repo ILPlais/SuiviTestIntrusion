@@ -151,6 +151,10 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::patch('phases/{phase}', [PhaseController::class, 'update'])->name('phases.update');
 		Route::apiResource('tests.tasks', TaskController::class)->shallow();
 		Route::post('tasks/{task}/status', [TaskController::class, 'changeStatus'])->name('tasks.status');
+		// Attribution (deroulement-2) : par le chef de projet, ou prise d'une tâche libre.
+		Route::put('tasks/{task}/assignees', [TaskController::class, 'assign'])->name('tasks.assignees');
+		Route::post('tasks/{task}/claim', [TaskController::class, 'claim'])->name('tasks.claim');
+		Route::get('tests/{test}/unattended-tasks', [TaskController::class, 'unattended'])->name('tests.unattended-tasks');
 		// Méthodologies (engagement-6, 11.13) : catalogue, puis celles déclarées par le test.
 		Route::get('methodologies', [TestMethodologyController::class, 'catalog'])->name('methodologies.index');
 		Route::get('tests/{test}/methodologies', [TestMethodologyController::class, 'index'])->name('tests.methodologies.index');

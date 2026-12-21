@@ -4,6 +4,8 @@
 	du test, et tableau par statut ; les tâches vérifiées et abandonnées
 	partagent la dernière colonne, comme dans la maquette. Chaque carte mène à
 	la fiche de la tâche, où se changent son statut, son résultat et ses liens.
+	Une tâche libre se prend depuis sa carte (« M'attribuer »), et le tableau se
+	filtre par assigné ou sur les tâches libres (deroulement-2).
 	Les cartes ne se déplacent pas d'une colonne à l'autre : le changement de
 	statut, avec son motif ou son résultat, se fait dans la fiche.
 -->
@@ -11,7 +13,18 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
-import { createTask, fetchTasks, formatDuration, groupByStatus, phaseLabel, type Task, type TaskStatus, type TestPhase } from '../api/tasks'
+import {
+	claimTask,
+	createTask,
+	fetchTasks,
+	filterByAssignee,
+	formatDuration,
+	groupByStatus,
+	phaseLabel,
+	type Task,
+	type TaskStatus,
+	type TestPhase,
+} from '../api/tasks'
 import { fromLocalInput } from '../utils/dates'
 import ActionIcon from './ActionIcon.vue'
 import LoadingThrobber from './LoadingThrobber.vue'
@@ -49,9 +62,15 @@ const message = ref<string | null>(null)
 const adding = ref(false)
 const form = ref({ title: '', description: '', plannedStart: '', plannedEnd: '' })
 
+/** Filtre du tableau : un compte, les tâches libres, ou null pour toutes. */
+const assigneeFilter = ref<number | 'free' | null>(null)
+
 const name = computed(() => phaseLabel(props.phase, t))
-const groups = computed(() => groupByStatus(tasks.value))
-const closed = computed(() => groups.value.done.length + groups.value.verified.length)
+const groups = computed(() => groupByStatus(filterByAssignee(tasks.value, assigneeFilter.value)))
+const closed = computed(() => tasks.value.filter((task) => task.status === 'done' || task.status === 'verified').length)
+/** Assignés des tâches de la phase, dans l'ordre de leur nom. */
+const assignees = computed(() => [...new Map(tasks.value.flatMap((task) => task.assignees).map((assignee) => [assignee.id, assignee])).values()]
+	.sort((a, b) => a.name.localeCompare(b.name)))
 const timeSpent = computed(() => tasks.value.reduce((total, task) => total + (task.time_spent ?? 0), 0))
 
 /**
@@ -86,6 +105,30 @@ async function load(phaseId: string): Promise<void> {
 	}
 }
 
+/**
+ * Prend une tâche libre, puis relit le tableau : en cas de refus, un collègue
+ * l'a sans doute prise entre-temps.
+ *
+ * @param task Tâche à prendre.
+ */
+async function claim(task: Task): Promise<void> {
+	busy.value = true
+	error.value = null
+	message.value = null
+	try {
+		await claimTask(task.id)
+		message.value = t('tasks.claimed', { reference: task.reference })
+	} catch (caught) {
+		if (caught instanceof ApiError) {
+			error.value = caught.status === 409 ? t('tasks.claimConflict', { reference: task.reference }) : caught.firstMessage()
+		} else {
+			error.value = t('auth.unexpected')
+		}
+	}
+	await load(props.phase.id)
+	busy.value = false
+}
+
 /** Déclare une tâche dans la phase, puis relit le tableau. */
 async function submit(): Promise<void> {
 	busy.value = true
@@ -116,6 +159,7 @@ watch(() => props.phase.id, (phaseId) => {
 	error.value = null
 	message.value = null
 	adding.value = false
+	assigneeFilter.value = null
 	void load(phaseId)
 }, { immediate: true })
 </script>
@@ -141,6 +185,24 @@ watch(() => props.phase.id, (phaseId) => {
 		<div class="toolbar">
 			<p>{{ t('tasks.summary', { total: tasks.length, closed, time: formatDuration(timeSpent) }) }}</p>
 			<span class="spacer" />
+			<label v-if="tasks.length > 0">
+				{{ t('tasks.assigneeFilter') }}
+				<select v-model="assigneeFilter">
+					<option :value="null">
+						{{ t('tasks.allAssignees') }}
+					</option>
+					<option value="free">
+						{{ t('tasks.freeOnly') }}
+					</option>
+					<option
+						v-for="assignee in assignees"
+						:key="assignee.id"
+						:value="assignee.id"
+					>
+						{{ assignee.name }}
+					</option>
+				</select>
+			</label>
 			<button
 				v-if="canManage && phase.active"
 				type="button"
@@ -239,16 +301,10 @@ watch(() => props.phase.id, (phaseId) => {
 							<RouterLink :to="{ name: 'task', params: { id: testId, taskId: task.id } }">
 								{{ task.reference }} {{ task.title }}
 							</RouterLink>
-							<span
-								v-if="task.scope_objects.length > 0 || task.objectives.length > 0"
-								class="task-meta"
-							>
+							<span v-if="task.scope_objects.length > 0 || task.objectives.length > 0">
 								{{ [...task.scope_objects.map((object) => object.label), ...task.objectives.map((objective) => objective.reference)].join(' · ') }}
 							</span>
-							<span
-								v-if="task.status_reason"
-								class="task-meta"
-							>
+							<span v-if="task.status_reason">
 								{{ t('tasks.reasonLine', { reason: task.status_reason }) }}
 							</span>
 							<span v-if="task.result">
@@ -261,11 +317,28 @@ watch(() => props.phase.id, (phaseId) => {
 								v-if="status === 'abandoned' || status === 'verified'"
 								class="tag tag-grey"
 							>{{ t(`tasks.statuses.${status}`) }}</span>
-							<span v-if="task.assignees.length > 0">{{ task.assignees.map((assignee) => assignee.name).join(', ') }}</span>
+							<span v-if="task.assignees.length > 0">
+								{{ task.assignees.map((assignee) => assignee.name).join(', ') }}
+								<span
+									v-if="task.unattended"
+									class="tag tag-yellow"
+								>{{ t('tasks.unattended.tag') }}</span>
+							</span>
 							<span
 								v-else
-								class="tag tag-outline"
-							>{{ t('tasks.free') }}</span>
+								class="row-actions"
+							>
+								<span class="tag tag-outline">{{ t('tasks.free') }}</span>
+								<button
+									v-if="task.can_claim"
+									type="button"
+									:disabled="busy"
+									:aria-label="t('tasks.claimNamed', { reference: task.reference })"
+									@click="claim(task)"
+								>
+									{{ t('tasks.claim') }}
+								</button>
+							</span>
 						</li>
 					</template>
 				</ul>

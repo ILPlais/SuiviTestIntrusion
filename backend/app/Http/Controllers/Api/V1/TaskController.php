@@ -19,6 +19,7 @@ use App\Policies\PenetrationTestPolicy;
 use App\Policies\ScopeObjectPolicy;
 use Carbon\CarbonInterface;
 use Closure;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,13 +43,18 @@ use Illuminate\Validation\ValidationException;
  * périmètre et les vulnérabilités du même test. Chaque tâche est présentée
  * avec les statuts que l'utilisateur peut lui donner (`transitions`), pour que
  * l'interface ne propose que ceux-là.
+ *
+ * Attribution (deroulement-2) : le chef de projet remplace les assignés
+ * (`PUT /tasks/{task}/assignees`), un membre de l'équipe prend une tâche libre
+ * (`POST /tasks/{task}/claim`). Verrou optimiste : une écriture qui envoie la
+ * `version` chargée est refusée (409) si la tâche a changé depuis.
  */
 class TaskController extends Controller
 {
 	use NormalizesPlannedDates;
 
 	/** Relations chargées pour présenter une tâche. */
-	private const RELATIONS = ['assignees:id,name', 'objectives:id,number,title', 'scopeObjects:id,type,label', 'vulnerabilities:id,reference,title'];
+	private const RELATIONS = ['assignees', 'editor:id,name', 'objectives:id,number,title', 'scopeObjects:id,type,label', 'vulnerabilities:id,reference,title'];
 
 	/**
 	 * Tâches du test, paginées, filtrables par phase et par statut.
@@ -60,7 +66,7 @@ class TaskController extends Controller
 	public function index(Request $request, PenetrationTest $test): JsonResponse
 	{
 		$request->validate(['filter.status' => ['sometimes', Rule::enum(TaskStatus::class)]]);
-		$rights = $this->rights($request, $test->tenant_id);
+		$rights = $this->rights($request, $test);
 
 		return ApiListQuery::make(
 			$request,
@@ -82,7 +88,7 @@ class TaskController extends Controller
 	 */
 	public function show(Request $request, Task $task): JsonResponse
 	{
-		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->tenant_id))]);
+		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->test()->firstOrFail()))]);
 	}
 
 	/**
@@ -101,7 +107,7 @@ class TaskController extends Controller
 		$user = $request->user();
 		$task = Task::declare($test, $this->fields($valid), $this->links($valid), $user);
 
-		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $test->tenant_id))], 201);
+		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $test))], 201);
 	}
 
 	/**
@@ -109,7 +115,9 @@ class TaskController extends Controller
 	 * ici. La ligne du test est verrouillée, comme pour la déclaration : une
 	 * tâche ne passe pas dans une phase qu'on désactive au même moment. La tâche
 	 * est relue verrouillée et le droit revérifié : elle a pu être vérifiée par
-	 * le chef de projet depuis le début de la requête.
+	 * le chef de projet depuis le début de la requête. Une version dépassée est
+	 * signalée (409) avant les règles qui dépendent de l'état du test, dont le
+	 * refus (422) cacherait la modification concurrente ; puis sous le verrou.
 	 *
 	 * @param Request $request Requête portant les champs modifiés.
 	 * @param Task $task Tâche résolue à travers le filtre (404 sinon).
@@ -121,18 +129,22 @@ class TaskController extends Controller
 
 		/** @var PenetrationTest $test */
 		$test = $task->test()->firstOrFail();
+		$version = $this->version($request);
+		$task->assertVersion($version);
 		$valid = $request->validate($this->rules($test, 'sometimes'));
+		/** @var User $user */
+		$user = $request->user();
 
-		$task = DB::transaction(function () use ($task, $test, $valid): Task {
-			PenetrationTest::query()->whereKey($test->id)->lockForUpdate()->firstOrFail();
-			/** @var Task $locked */
-			$locked = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+		$task = DB::transaction(function () use ($task, $test, $valid, $user, $version): Task {
+			[, $locked] = $task->lockForWriting();
 			Gate::authorize('update', $locked);
+			$locked->assertVersion($version);
 			if (isset($valid['phase_id']) && $valid['phase_id'] !== $locked->phase_id && ! $this->activePhase($test, $valid['phase_id'])) {
 				throw ValidationException::withMessages(['phase_id' => __('validation.custom.phase_id.inactive')]);
 			}
 
 			$locked->fill($this->fields($this->normalizePlannedDates($valid, $locked->planned_start, $locked->planned_end)));
+			$locked->markWrittenBy($user);
 			$locked->save();
 			$locked->syncLinks($this->links($valid));
 			$locked->assertResultHolds(array_key_exists('result', $valid) ? 'result' : 'vulnerability_ids');
@@ -140,7 +152,7 @@ class TaskController extends Controller
 			return $locked;
 		}, 3);
 
-		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->tenant_id))]);
+		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->test()->firstOrFail()))]);
 	}
 
 	/**
@@ -167,9 +179,71 @@ class TaskController extends Controller
 			isset($valid['result']) ? TaskResult::from($valid['result']) : null,
 			$user,
 			Gate::allows('verify', $task),
+			$this->version($request),
 		);
 
-		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->tenant_id))]);
+		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->test()->firstOrFail()))]);
+	}
+
+	/**
+	 * Remplace les assignés de la tâche (chef de projet, deroulement-2) ; une
+	 * liste vide la libère.
+	 *
+	 * @param Request $request Requête portant `user_ids` et la `version` chargée.
+	 * @param Task $task Tâche résolue à travers le filtre (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function assign(Request $request, Task $task): JsonResponse
+	{
+		Gate::authorize('assign', $task);
+
+		$valid = $request->validate([
+			'user_ids' => ['present', 'array', 'max:50'],
+			'user_ids.*' => ['integer', 'distinct'],
+		]);
+		/** @var User $user */
+		$user = $request->user();
+		$task = $task->assign(array_values(array_map('intval', $valid['user_ids'])), $user, $this->version($request));
+
+		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->test()->firstOrFail()))]);
+	}
+
+	/**
+	 * L'utilisateur, membre de l'équipe du test, prend une tâche libre
+	 * (deroulement-2) ; 409 si un collègue l'a prise entre-temps.
+	 *
+	 * @param Request $request Requête courante.
+	 * @param Task $task Tâche résolue à travers le filtre (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function claim(Request $request, Task $task): JsonResponse
+	{
+		Gate::authorize('claim', $task);
+
+		/** @var User $user */
+		$user = $request->user();
+		$task = $task->claim($user);
+
+		return new JsonResponse(['data' => $this->detail($task, $this->rights($request, $task->test()->firstOrFail()))]);
+	}
+
+	/**
+	 * Tâches ouvertes dont plus aucun assigné n'est disponible (deroulement-2,
+	 * 11.06), signalées au chef de projet : compte désactivé ou supprimé, membre
+	 * retiré de l'équipe.
+	 *
+	 * @param Request $request Requête courante.
+	 * @param PenetrationTest $test Test résolu à travers le filtre (404 sinon).
+	 * @return JsonResponse
+	 */
+	public function unattended(Request $request, PenetrationTest $test): JsonResponse
+	{
+		Gate::authorize('update', $test);
+
+		$rights = $this->rights($request, $test);
+		$tasks = $test->unattendedTasks()->with(self::RELATIONS)->get();
+
+		return new JsonResponse(['data' => $tasks->map(fn (Task $task) => $this->present($task, $rights))->all()]);
 	}
 
 	/**
@@ -296,29 +370,46 @@ class TaskController extends Controller
 	}
 
 	/**
-	 * Droits de l'utilisateur de la requête sur les tâches d'une organisation.
+	 * Version de la tâche que le client a chargée (verrou optimiste).
+	 *
+	 * @param Request $request Requête d'écriture.
+	 * @return int|null Null si le client ne l'envoie pas : la dernière écriture l'emporte.
+	 */
+	private function version(Request $request): ?int
+	{
+		$valid = $request->validate(['version' => ['sometimes', 'integer']]);
+
+		return isset($valid['version']) ? (int) $valid['version'] : null;
+	}
+
+	/**
+	 * Droits de l'utilisateur de la requête sur les tâches d'un test, et membres
+	 * disponibles de l'équipe, lus une fois pour toutes les tâches présentées.
 	 *
 	 * @param Request $request Requête courante.
-	 * @param string $tenantId Organisation du test.
-	 * @return array{team: bool, manager: bool}
+	 * @param PenetrationTest $test Test des tâches.
+	 * @return array{team: bool, manager: bool, user_id: int, available: Collection<int, User>}
 	 */
-	private function rights(Request $request, string $tenantId): array
+	private function rights(Request $request, PenetrationTest $test): array
 	{
 		/** @var User $user */
 		$user = $request->user();
-		$role = $user->roleIn($tenantId);
+		$role = $user->roleIn($test->tenant_id);
 
 		return [
 			'team' => ScopeObjectPolicy::manages($user, $role),
 			'manager' => PenetrationTestPolicy::manages($user, $role),
+			'user_id' => $user->id,
+			'available' => $test->availableMembers(),
 		];
 	}
 
 	/**
-	 * Fiche complète d'une tâche : représentation et historique des statuts.
+	 * Fiche complète d'une tâche : représentation, historique des statuts et,
+	 * pour le chef de projet, membres à qui l'attribuer.
 	 *
 	 * @param Task $task Tâche à présenter.
-	 * @param array{team: bool, manager: bool} $rights Droits de l'utilisateur.
+	 * @param array{team: bool, manager: bool, user_id: int, available: Collection<int, User>} $rights Droits de l'utilisateur et membres disponibles.
 	 * @return array<string, mixed>
 	 */
 	private function detail(Task $task, array $rights): array
@@ -327,6 +418,7 @@ class TaskController extends Controller
 
 		return [
 			...$this->present($task, $rights),
+			'assignable' => $rights['manager'] ? $rights['available']->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name])->all() : [],
 			'status_changes' => $task->statusChanges->map(fn (TaskStatusChange $change) => [
 				'from' => $change->from_status?->value,
 				'to' => $change->to_status->value,
@@ -342,7 +434,7 @@ class TaskController extends Controller
 	 * l'utilisateur peut lui donner.
 	 *
 	 * @param Task $task Tâche, relations chargées.
-	 * @param array{team: bool, manager: bool} $rights Droits de l'utilisateur.
+	 * @param array{team: bool, manager: bool, user_id: int, available: Collection<int, User>} $rights Droits de l'utilisateur et membres disponibles.
 	 * @return array<string, mixed>
 	 */
 	private function present(Task $task, array $rights): array
@@ -350,6 +442,9 @@ class TaskController extends Controller
 		$transitions = $rights['team']
 			? array_values(array_filter($task->status->transitions(), fn (TaskStatus $to) => $rights['manager'] || ! $task->status->needsProjectManager($to)))
 			: [];
+		$available = $rights['available']->modelKeys();
+		$assigned = $task->assignees->modelKeys();
+		$open = $task->status->isOpen();
 
 		return [
 			'id' => $task->id,
@@ -367,14 +462,25 @@ class TaskController extends Controller
 			'actual_start' => $this->date($task->actual_start),
 			'actual_end' => $this->date($task->actual_end),
 			'time_spent' => $task->time_spent,
-			'assignees' => $task->assignees->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name])->all(),
+			// Un assigné indisponible (compte désactivé, membre retiré) reste nommé ; seul
+			// le chef de projet, qui réattribue, voit qu'il l'est.
+			'assignees' => $task->assignees->map(fn (User $user) => [
+				'id' => $user->id,
+				'name' => $user->name,
+				'available' => ! $rights['manager'] || in_array($user->id, $available, true),
+			])->all(),
+			'unattended' => $rights['manager'] && $open && $assigned !== [] && array_intersect($assigned, $available) === [],
 			'objectives' => $task->objectives->map(fn (Objective $objective) => ['id' => $objective->id, 'reference' => $objective->reference(), 'title' => $objective->title])->all(),
 			'scope_objects' => $task->scopeObjects->map(fn (ScopeObject $object) => ['id' => $object->id, 'type' => $object->type->value, 'label' => $object->label])->all(),
 			'vulnerabilities' => $task->vulnerabilities->map(fn (Vulnerability $vulnerability) => ['id' => $vulnerability->id, 'reference' => $vulnerability->reference, 'title' => $vulnerability->title])->all(),
 			'created_at' => $this->date($task->created_at),
 			'updated_at' => $this->date($task->updated_at),
+			'updated_by' => $task->editor?->name,
+			'version' => $task->version,
 			'can_manage' => $task->status === TaskStatus::Verified ? $rights['manager'] : $rights['team'],
 			'can_delete' => $rights['manager'],
+			'can_assign' => $rights['manager'],
+			'can_claim' => $open && $assigned === [] && $rights['team'] && in_array($rights['user_id'], $available, true),
 			'transitions' => array_map(fn (TaskStatus $status) => $status->value, $transitions),
 		];
 	}

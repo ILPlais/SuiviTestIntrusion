@@ -61,7 +61,9 @@ const period = computed(() => {
 })
 
 /**
- * Charge le test ; un test étranger ou inconnu donne « introuvable ».
+ * Charge le test ; un test étranger ou inconnu donne « introuvable ». Quand un
+ * simple rechargement échoue (réseau, serveur), le test reste affiché avec
+ * l'erreur : retirer l'écran ouvert perdrait la saisie en cours.
  *
  * @param id Identifiant du test.
  */
@@ -75,8 +77,10 @@ async function load(id: string): Promise<void> {
 		}
 	} catch (caught) {
 		if (id === props.id) {
-			test.value = null
 			missing.value = caught instanceof ApiError && caught.status === 404
+			if (missing.value) {
+				test.value = null
+			}
 			error.value = missing.value ? null : t('auth.unexpected')
 		}
 	}
@@ -108,6 +112,8 @@ provide(TEST_CONTEXT, { test, refresh: () => load(props.id), pendingShares, refr
 
 watch(() => props.id, (id) => {
 	test.value = null
+	missing.value = false
+	error.value = null
 	pendingShares.value = 0
 	void load(id)
 	void countShares(id)
@@ -194,6 +200,11 @@ watch(() => props.id, (id) => {
 								:aria-current="section === 'test-progress' ? 'page' : undefined"
 							>
 								<NfIcon name="phases" />{{ t('testMenu.progress') }}
+								<span
+									v-if="test.unattended_task_count > 0"
+									class="tag tag-yellow"
+									:title="t('tasks.unattended.count', test.unattended_task_count)"
+								>{{ test.unattended_task_count }}<span class="visually-hidden"> {{ t('tasks.unattended.count', test.unattended_task_count) }}</span></span>
 							</RouterLink>
 						</li>
 						<li>

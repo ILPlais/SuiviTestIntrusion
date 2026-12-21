@@ -342,6 +342,8 @@ class PenetrationTestController extends Controller
 				];
 			})->all(),
 			'missing_authorizations' => $test->missingAuthorizations(),
+			// Tâches sans assigné disponible, signalées au chef de projet (deroulement-2) ; 0 pour les autres.
+			'unattended_task_count' => PenetrationTestPolicy::manages($user, $roles[$test->tenant_id] ?? null) ? $test->unattendedTasks()->count() : 0,
 			// Dépôt dans la GED réservé à l'équipe du test : secrets des comptes (engagement-7).
 			'can_upload_documents' => DocumentPolicy::isTeamMember($user, $test),
 		];

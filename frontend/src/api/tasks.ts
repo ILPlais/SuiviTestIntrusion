@@ -6,8 +6,11 @@
  *
  * Les statuts qu'une tâche peut prendre viennent du serveur (`transitions`),
  * selon les droits de l'utilisateur : l'interface ne propose que ceux-là.
+ *
+ * Attribution et verrou optimiste (deroulement-2) : chaque écriture envoie la
+ * `version` chargée ; l'API la refuse (409) si la tâche a changé depuis.
  */
-import { getJson, patchJson, postJson, deleteJson } from './client'
+import { deleteJson, getJson, patchJson, postJson, putJson } from './client'
 import type { Objective } from './objectives'
 import type { ScopeObject, ScopeObjectType } from './scope'
 import type { Vulnerability } from './vulnerabilities'
@@ -42,6 +45,14 @@ export const TASK_RESULTS = ['vulnerable', 'not_vulnerable', 'not_applicable', '
 /** Résultat d'une tâche. */
 export type TaskResult = typeof TASK_RESULTS[number]
 
+/** Assigné d'une tâche. */
+export interface TaskAssignee {
+	id: number
+	name: string
+	/** Faux si le compte est désactivé ou n'est plus dans l'équipe du test ; toujours vrai pour qui n'est pas chef de projet. */
+	available: boolean
+}
+
 /** Tâche d'un test. */
 export interface Task {
 	id: string
@@ -62,16 +73,27 @@ export interface Task {
 	actual_end: string | null
 	/** Effort de l'équipe, en minutes. */
 	time_spent: number | null
-	assignees: { id: number, name: string }[]
+	/** Aucun assigné : tâche libre. */
+	assignees: TaskAssignee[]
+	/** Vrai pour une tâche ouverte dont plus aucun assigné n'est disponible (à réattribuer) ; signalé au seul chef de projet. */
+	unattended: boolean
 	objectives: { id: string, reference: string, title: string }[]
 	scope_objects: { id: string, type: ScopeObjectType, label: string }[]
 	vulnerabilities: { id: string, reference: string, title: string }[]
 	created_at: string
 	updated_at: string
+	/** Auteur de la dernière écriture, ou null (compte supprimé). */
+	updated_by: string | null
+	/** Augmente à chaque écriture : renvoyée pour détecter une modification concurrente. */
+	version: number
 	/** Vrai si l'utilisateur peut modifier la fiche (une tâche vérifiée est figée, sauf pour le chef de projet). */
 	can_manage: boolean
 	/** Vrai si l'utilisateur peut supprimer la tâche (chef de projet). */
 	can_delete: boolean
+	/** Vrai si l'utilisateur peut attribuer la tâche (chef de projet). */
+	can_assign: boolean
+	/** Vrai si l'utilisateur peut prendre la tâche : libre, ouverte, et il est de l'équipe. */
+	can_claim: boolean
 	/** Statuts que l'utilisateur peut donner à la tâche. */
 	transitions: TaskStatus[]
 }
@@ -87,6 +109,8 @@ export interface TaskStatusChange {
 
 /** Fiche complète d'une tâche (GET /tasks/{id}). */
 export interface TaskDetail extends Task {
+	/** Membres disponibles de l'équipe, à qui le chef de projet attribue la tâche ; vide pour les autres. */
+	assignable: { id: number, name: string }[]
 	/** Du plus récent au plus ancien. */
 	status_changes: TaskStatusChange[]
 }
@@ -242,10 +266,59 @@ export async function createTask(testId: string, fields: TaskFields): Promise<Ta
  *
  * @param id Identifiant de la tâche.
  * @param fields Champs modifiés.
+ * @param version Version chargée (409 si la tâche a changé depuis).
  * @returns La tâche à jour.
  */
-export async function updateTask(id: string, fields: TaskFields): Promise<TaskDetail> {
-	return (await patchJson<{ data: TaskDetail }>(`/tasks/${encodeURIComponent(id)}`, fields)).data
+export async function updateTask(id: string, fields: TaskFields, version: number): Promise<TaskDetail> {
+	return (await patchJson<{ data: TaskDetail }>(`/tasks/${encodeURIComponent(id)}`, { ...fields, version })).data
+}
+
+/**
+ * Attribue une tâche à des membres de l'équipe (chef de projet).
+ *
+ * @param id Identifiant de la tâche.
+ * @param userIds Comptes assignés ; une liste vide libère la tâche.
+ * @param version Version chargée (409 si la tâche a changé depuis).
+ * @returns La tâche à jour.
+ */
+export async function assignTask(id: string, userIds: number[], version: number): Promise<TaskDetail> {
+	return (await putJson<{ data: TaskDetail }>(`/tasks/${encodeURIComponent(id)}/assignees`, { user_ids: userIds, version })).data
+}
+
+/**
+ * Prend une tâche libre (membre de l'équipe du test) ; 409 si un collègue
+ * l'a prise entre-temps.
+ *
+ * @param id Identifiant de la tâche.
+ * @returns La tâche à jour.
+ */
+export async function claimTask(id: string): Promise<TaskDetail> {
+	return (await postJson<{ data: TaskDetail }>(`/tasks/${encodeURIComponent(id)}/claim`)).data
+}
+
+/**
+ * Tâches ouvertes dont plus aucun assigné n'est disponible (chef de projet).
+ *
+ * @param testId Identifiant du test.
+ * @returns Les tâches à réattribuer, dans l'ordre de leur numéro.
+ */
+export async function fetchUnattendedTasks(testId: string): Promise<Task[]> {
+	return (await getJson<{ data: Task[] }>(`/tests/${encodeURIComponent(testId)}/unattended-tasks`)).data
+}
+
+/**
+ * Tâches d'un assigné, tâches libres, ou toutes.
+ *
+ * @param tasks Tâches d'une phase.
+ * @param filter `free` pour les tâches libres, un identifiant de compte, ou null pour toutes.
+ * @returns Les tâches retenues.
+ */
+export function filterByAssignee(tasks: readonly Task[], filter: number | 'free' | null): Task[] {
+	if (filter === null) {
+		return [...tasks]
+	}
+
+	return tasks.filter((task) => filter === 'free' ? task.assignees.length === 0 : task.assignees.some((assignee) => assignee.id === filter))
 }
 
 /**
@@ -255,10 +328,11 @@ export async function updateTask(id: string, fields: TaskFields): Promise<TaskDe
  * @param status Statut visé.
  * @param reason Motif (blocage, abandon) ou commentaire (réouverture d'une tâche vérifiée).
  * @param result Résultat, pour terminer la tâche.
+ * @param version Version chargée (409 si la tâche a changé depuis).
  * @returns La tâche à jour.
  */
-export async function changeTaskStatus(id: string, status: TaskStatus, reason: string | null, result: TaskResult | null): Promise<TaskDetail> {
-	return (await postJson<{ data: TaskDetail }>(`/tasks/${encodeURIComponent(id)}/status`, { status, reason, result })).data
+export async function changeTaskStatus(id: string, status: TaskStatus, reason: string | null, result: TaskResult | null, version: number): Promise<TaskDetail> {
+	return (await postJson<{ data: TaskDetail }>(`/tasks/${encodeURIComponent(id)}/status`, { status, reason, result, version })).data
 }
 
 /**
