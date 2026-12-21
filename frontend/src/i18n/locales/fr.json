@@ -1139,6 +1139,31 @@
 		"forbidden": "Seuls les membres de l’équipe du test consignent une exécution ; son auteur ou le chef de projet la modifie.",
 		"failed": "L’exécution n’a pas pu être enregistrée ou lue. Réessayez."
 	},
+	"nmap": {
+		"open": "Importer un fichier Nmap XML",
+		"title": "Import d’un fichier Nmap XML (nmap -oX)",
+		"file": "Fichier Nmap XML ({max} au plus)",
+		"version": "Version de Nmap",
+		"command": "Commande",
+		"period": "Début et fin",
+		"excludedWarning": "Le balayage a touché des machines exclues du périmètre ({targets}) : le chef de projet en sera averti.",
+		"excludedTag": " (exclue du périmètre)",
+		"matched": "Machines du périmètre rapprochées ({count})",
+		"noMatch": "Aucun hôte actif ne correspond à une machine du périmètre.",
+		"noNewService": "Aucun nouveau port ouvert.",
+		"service": "Ajouter le service {port}/{protocol} ({name} {version})",
+		"unknown": "Hôtes hors périmètre ({count})",
+		"unknownHelp": "Ces hôtes ne figurent pas au périmètre : leur ajout revient au chef de projet.",
+		"import": "Chiffrer et importer",
+		"imported": "Balayage importé : exécution {reference}.",
+		"tooLarge": "Fichier trop volumineux : {max} au plus.",
+		"failed": "Le fichier n’a pas pu être importé. Réessayez.",
+		"errors": {
+			"entities": "Fichier refusé : il déclare des entités XML.",
+			"malformed": "Fichier refusé : XML mal formé ou tronqué.",
+			"not_nmap": "Fichier refusé : ce n’est pas un balayage Nmap XML."
+		}
+	},
 	"history": {
 		"title": "Historique des modifications",
 		"none": "Aucune modification depuis la création.",

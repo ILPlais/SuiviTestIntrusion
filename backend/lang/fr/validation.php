@@ -159,6 +159,10 @@ return [
 			'scope_object' => 'Chaque cible doit être un objet du périmètre de ce test.',
 			'vulnerability' => 'Chaque vulnérabilité liée doit être une vulnérabilité de ce test.',
 		],
+		'excluded_targets' => [
+			// Même message pour un objet inconnu, étranger, inclus ou qui n'est pas une machine.
+			'not_excluded' => 'Chaque cible signalée doit être une machine exclue du périmètre de ce test.',
+		],
 		'tool_id' => [
 			'of_tenant' => 'L\'outil doit figurer au catalogue de l\'organisation du test.',
 		],

@@ -178,6 +178,8 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::get('executions/{execution}', [ToolExecutionController::class, 'show'])->name('executions.show');
 		Route::put('executions/{execution}', [ToolExecutionController::class, 'update'])->name('executions.update');
 		Route::delete('executions/{execution}', [ToolExecutionController::class, 'destroy'])->name('executions.destroy');
+		// Import Nmap XML (deroulement-7) : cibles exclues touchées, signalées au chef de projet.
+		Route::post('executions/{execution}/excluded-targets', [ToolExecutionController::class, 'reportExcluded'])->name('executions.excluded-targets');
 		// Méthodologies (engagement-6, 11.13) : catalogue, puis celles déclarées par le test.
 		Route::get('methodologies', [TestMethodologyController::class, 'catalog'])->name('methodologies.index');
 		Route::get('tests/{test}/methodologies', [TestMethodologyController::class, 'index'])->name('tests.methodologies.index');

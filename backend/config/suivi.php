@@ -66,10 +66,13 @@ return [
 	/*
 	| Exécutions d'outils (deroulement-6, 11.08 « Affichage ») : au-delà de cette
 	| taille en octets (1 Mio par défaut), la sortie déchiffrée s'affiche tronquée
-	| dans le navigateur ; le texte complet reste téléchargeable.
+	| dans le navigateur ; le texte complet reste téléchargeable. Un fichier
+	| importé (Nmap XML, deroulement-7) est refusé au-delà de `import_max_size`
+	| octets (20 Mio par défaut), avant son analyse.
 	*/
 	'executions' => [
 		'display_limit' => (int) env('EXECUTIONS_DISPLAY_LIMIT', 1024 * 1024),
+		'import_max_size' => (int) env('EXECUTIONS_IMPORT_MAX_SIZE', 20 * 1024 * 1024),
 	],
 
 ];

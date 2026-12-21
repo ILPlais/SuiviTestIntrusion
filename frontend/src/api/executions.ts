@@ -30,6 +30,8 @@ export interface ToolCatalogue {
 	languages: string[]
 	/** Taille affichée d'une sortie, en octets, au-delà de laquelle elle est tronquée. */
 	displayLimit: number
+	/** Taille maximale d'un fichier importé, en octets (deroulement-7). */
+	importMaxSize: number
 }
 
 /** Entité liée à une exécution. */
@@ -97,9 +99,9 @@ export interface ExecutionFilter {
  * @returns Les outils, les langages admis et la taille d'affichage.
  */
 export async function fetchTools(testId: string): Promise<ToolCatalogue> {
-	const response = await getJson<{ data: Tool[], meta: { languages: string[], display_limit: number } }>(`/tests/${encodeURIComponent(testId)}/tools`)
+	const response = await getJson<{ data: Tool[], meta: { languages: string[], display_limit: number, import_max_size: number } }>(`/tests/${encodeURIComponent(testId)}/tools`)
 
-	return { tools: response.data, languages: response.meta.languages, displayLimit: response.meta.display_limit }
+	return { tools: response.data, languages: response.meta.languages, displayLimit: response.meta.display_limit, importMaxSize: response.meta.import_max_size }
 }
 
 /**
@@ -204,4 +206,51 @@ export async function openExecutionContent(documentId: string): Promise<Executio
 export function downloadOutput(execution: ToolExecution, output: string): void {
 	const name = execution.import_name ?? `${execution.reference}-${execution.tool.name}.txt`
 	saveEvidence(new Blob([output], { type: 'text/plain' }), name)
+}
+
+/**
+ * Chiffre un fichier importé tel quel et le dépose comme contenu de
+ * l'exécution (deroulement-7) : il reste téléchargeable, jamais modifiable.
+ * Un fichier XML est du texte : il est déposé comme tel.
+ *
+ * @param execution Exécution importée.
+ * @param testId Test de l'exécution.
+ * @param file Fichier choisi par le testeur.
+ */
+export async function saveImportedFile(execution: ToolExecution, testId: string, file: File): Promise<void> {
+	await uploadEvidence(testId, file, [{ type: 'tool_execution', id: execution.id }], { type: 'text/plain', executable: false }, false)
+}
+
+/**
+ * Déclare un port ouvert comme service d'une machine du périmètre.
+ *
+ * @param testId Test du périmètre.
+ * @param hostId Machine du service.
+ * @param service Protocole, port, nom et version reconnus.
+ * @param service.protocol Protocole du port.
+ * @param service.port Numéro du port.
+ * @param service.name Nom du service reconnu, ou null.
+ * @param service.version Produit et version reconnus, ou null.
+ */
+export async function createService(testId: string, hostId: string, service: { protocol: 'tcp' | 'udp', port: number, name: string | null, version: string | null }): Promise<void> {
+	await postJson(`/tests/${encodeURIComponent(testId)}/scope-objects`, {
+		type: 'service',
+		parent_id: hostId,
+		protocol: service.protocol,
+		port: service.port,
+		name: service.name?.slice(0, 64) ?? null,
+		version: service.version?.slice(0, 255) ?? null,
+	})
+}
+
+/**
+ * Signale au chef de projet les machines exclues du périmètre touchées par un
+ * balayage importé.
+ *
+ * @param id Exécution importée.
+ * @param scopeObjectIds Machines exclues rapprochées.
+ * @returns Le nombre de chefs de projet mentionnés.
+ */
+export async function reportExcludedTargets(id: string, scopeObjectIds: string[]): Promise<number> {
+	return (await postJson<{ data: { notified: number } }>(`/executions/${encodeURIComponent(id)}/excluded-targets`, { scope_object_ids: scopeObjectIds })).data.notified
 }
