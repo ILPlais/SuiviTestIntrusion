@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\V1\TestMemberController;
 use App\Http\Controllers\Api\V1\TestMethodologyController;
 use App\Http\Controllers\Api\V1\TestQuestionnaireController;
 use App\Http\Controllers\Api\V1\TestRiskController;
+use App\Http\Controllers\Api\V1\ToolExecutionController;
 use App\Http\Controllers\Api\V1\TwoFactorController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VaultController;
@@ -168,6 +169,15 @@ Route::prefix('v1')->name('v1.')->middleware('throttle:standard')->group(functio
 		Route::get('vulnerabilities/{vulnerability}/remediation/comments', [TeamCommentController::class, 'remediationIndex'])->name('vulnerabilities.remediation.comments.index');
 		Route::post('vulnerabilities/{vulnerability}/remediation/comments', [TeamCommentController::class, 'remediationStore'])->name('vulnerabilities.remediation.comments.store');
 		Route::delete('team-comments/{teamComment}', [TeamCommentController::class, 'destroy'])->name('team-comments.destroy');
+		// Catalogue d'outils et exécutions (deroulement-6) : métadonnées en clair,
+		// contenu chiffré dans la GED ; réservés à l'équipe.
+		Route::get('tests/{test}/tools', [ToolExecutionController::class, 'tools'])->name('tests.tools.index');
+		Route::post('tests/{test}/tools', [ToolExecutionController::class, 'storeTool'])->name('tests.tools.store');
+		Route::get('tests/{test}/executions', [ToolExecutionController::class, 'index'])->name('tests.executions.index');
+		Route::post('tests/{test}/executions', [ToolExecutionController::class, 'store'])->name('tests.executions.store');
+		Route::get('executions/{execution}', [ToolExecutionController::class, 'show'])->name('executions.show');
+		Route::put('executions/{execution}', [ToolExecutionController::class, 'update'])->name('executions.update');
+		Route::delete('executions/{execution}', [ToolExecutionController::class, 'destroy'])->name('executions.destroy');
 		// Méthodologies (engagement-6, 11.13) : catalogue, puis celles déclarées par le test.
 		Route::get('methodologies', [TestMethodologyController::class, 'catalog'])->name('methodologies.index');
 		Route::get('tests/{test}/methodologies', [TestMethodologyController::class, 'index'])->name('tests.methodologies.index');

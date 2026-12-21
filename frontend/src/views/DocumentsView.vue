@@ -146,7 +146,7 @@ const linkLabels = computed(() => new Map(linkOptions.value.map((option) => [opt
  */
 function linksOf(document: EvidenceDocument): string {
 	// Le secret d'un compte (engagement-7) se lie au compte, absent des cibles proposées ici.
-	return document.links.map((link) => linkLabels.value.get(linkKey(link)) ?? (link.type === 'scope_object' ? t('documents.accountSecret') : link.type)).join(', ')
+	return document.links.map((link) => linkLabels.value.get(linkKey(link)) ?? (link.type === 'scope_object' ? t('documents.accountSecret') : link.type === 'tool_execution' ? t('documents.executionContent') : link.type)).join(', ')
 }
 
 /**

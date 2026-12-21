@@ -36,9 +36,10 @@ import type { FileCheck, RejectionReason, UploadPolicy } from '../utils/fileChec
 
 /**
  * Types d'objets auxquels une preuve se rattache en V1 ; « scope_object » est
- * le compte de test dont le document est le secret (engagement-7).
+ * le compte de test dont le document est le secret (engagement-7),
+ * « tool_execution » l'exécution d'outil dont il porte le contenu (deroulement-6).
  */
-export type DocumentLinkType = 'test' | 'phase' | 'vulnerability' | 'scope_object'
+export type DocumentLinkType = 'test' | 'phase' | 'vulnerability' | 'scope_object' | 'tool_execution'
 
 /** Lien d'un document vers un objet du test. */
 export interface DocumentLink {

@@ -44,6 +44,7 @@ import ActionIcon from '../components/ActionIcon.vue'
 import ChangeHistory from '../components/ChangeHistory.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import TeamComments from '../components/TeamComments.vue'
+import ToolExecutions from '../components/ToolExecutions.vue'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
 
 const props = defineProps<{
@@ -1029,6 +1030,16 @@ watch(() => props.taskId, (taskId) => {
 					:subject-id="task.id"
 					:revision="task.version"
 					id-prefix="tache-modifications"
+				/>
+
+				<ToolExecutions
+					v-if="test"
+					:test-id="task.test_id"
+					:phases="test.phases"
+					:filter="{ task_id: task.id }"
+					:can-create="test.can_upload_documents"
+					:default-phase-id="task.phase_id"
+					id-prefix="tache-executions"
 				/>
 
 				<TeamComments

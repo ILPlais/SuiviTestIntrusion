@@ -42,13 +42,16 @@ class Tenant extends Model
 	];
 
 	/**
-	 * Restreint les lectures aux organisations accessibles (colonne `id`).
+	 * Restreint les lectures aux organisations accessibles (colonne `id`) et
+	 * dote chaque nouvelle organisation du catalogue d'outils.
 	 *
 	 * @return void
 	 */
 	protected static function booted(): void
 	{
 		static::addGlobalScope(new TenantScope('id'));
+		// Catalogue d'outils pré-rempli de chaque nouvelle organisation (deroulement-6).
+		static::created(fn (self $tenant) => Tool::seedDefaults($tenant->id));
 	}
 
 	/**

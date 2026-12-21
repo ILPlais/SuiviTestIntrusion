@@ -19,9 +19,11 @@ use App\Models\Phase;
 use App\Models\ScopeObject;
 use App\Models\Tenant;
 use App\Models\TestMember;
+use App\Models\ToolExecution;
 use App\Models\User;
 use App\Models\Vulnerability;
 use App\Policies\DocumentPolicy;
+use App\Policies\PenetrationTestPolicy;
 use App\Tenancy\TenantScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -218,6 +220,7 @@ class DocumentController extends Controller
 		$executable = (bool) ($valid['executable'] ?? false);
 		$this->checkFile($test, $user, $valid['name'], (int) $valid['plain_size'], $valid['mime'], $executable, (bool) ($valid['confirm_malicious'] ?? false));
 		$this->checkLinks($test, $valid['links']);
+		$this->checkExecutionContent($valid['links'], $user);
 
 		$document = DB::transaction(function () use ($valid, $test, $user, $executable): Document {
 			$document = new Document($valid);
@@ -286,6 +289,14 @@ class DocumentController extends Controller
 		$test = $document->test;
 		Gate::authorize('create', [Document::class, $test]);
 		abort_if($document->status !== DocumentStatus::Ready || $document->superseded_at !== null, 409);
+		// Contenu d'une exécution (deroulement-6) : remplacé par son auteur ou le
+		// chef de projet, jamais pour une exécution importée (11.08).
+		$executionId = $document->links()->where('linkable_type', 'tool_execution')->value('linkable_id');
+		if ($executionId !== null) {
+			/** @var ToolExecution $execution */
+			$execution = ToolExecution::query()->findOrFail($executionId);
+			abort_if($execution->origin === 'import' || ! self::editsExecution($execution, $this->user($request)), 403);
+		}
 		$valid = $request->validate([
 			'name' => ['required', 'string', 'max:255'],
 			'mime' => ['required', 'string', 'max:255'],
@@ -578,12 +589,59 @@ class DocumentController extends Controller
 				'vulnerability' => Vulnerability::query()->whereKey($link['id'])->where('test_id', $test->id)->exists(),
 				// Seuls les comptes de test portent un secret (engagement-7).
 				'scope_object' => ScopeObject::query()->whereKey($link['id'])->where('test_id', $test->id)->where('type', ScopeObjectType::Account->value)->exists(),
+				// Contenu d'une exécution d'outil (deroulement-6) : une seule par document.
+				'tool_execution' => ToolExecution::query()->whereKey($link['id'])->where('test_id', $test->id)->exists(),
 				default => false,
 			};
 			if (! $belongs) {
 				throw ValidationException::withMessages(['links' => [__('validation.custom.links.foreign')]]);
 			}
 		}
+	}
+
+	/**
+	 * Contenu d'une exécution d'outil (deroulement-6) : seul son auteur, ou le
+	 * chef de projet, le dépose (403), comme il modifie l'exécution. Elle n'a
+	 * qu'un document : il se remplace par une nouvelle version, jamais par un
+	 * second document (409). Un dépôt en cours compte, pour qu'un double envoi
+	 * ne crée pas deux contenus ; un dépôt abandonné depuis le délai de purge,
+	 * non. Pour une exécution importée, ce premier dépôt est le fichier importé
+	 * (deroulement-7), ensuite figé (storeVersion()).
+	 *
+	 * @param array<int, array{type: string, id: string}> $links Liens demandés.
+	 * @param User $user Auteur du dépôt.
+	 * @return void
+	 */
+	private function checkExecutionContent(array $links, User $user): void
+	{
+		foreach ($links as $link) {
+			if ($link['type'] !== 'tool_execution') {
+				continue;
+			}
+			/** @var ToolExecution $execution */
+			$execution = ToolExecution::query()->findOrFail($link['id']);
+			abort_unless(self::editsExecution($execution, $user), 403);
+			$exists = Document::query()
+				->where(fn ($query) => $query->where('status', DocumentStatus::Ready)->orWhere(fn ($pending) => $pending
+					->where('status', DocumentStatus::Uploading)
+					->where('created_at', '>', now()->subHours((int) config('suivi.ged.pending_hours')))))
+				->whereHas('links', fn ($query) => $query->where('linkable_type', 'tool_execution')->where('linkable_id', $link['id']))
+				->exists();
+			abort_if($exists, 409);
+		}
+	}
+
+	/**
+	 * Vrai si l'utilisateur peut écrire le contenu de l'exécution : son
+	 * auteur, ou le chef de projet (ou l'administrateur d'instance).
+	 *
+	 * @param ToolExecution $execution Exécution visée.
+	 * @param User $user Utilisateur courant.
+	 * @return bool
+	 */
+	private static function editsExecution(ToolExecution $execution, User $user): bool
+	{
+		return $execution->user_id === $user->id || PenetrationTestPolicy::manages($user, $user->roleIn($execution->tenant_id));
 	}
 
 	/**
