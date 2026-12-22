@@ -144,3 +144,75 @@ test('diagramme Mermaid rendu sans violation, libellé hostile inerte (engagemen
 	expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined()
 	expect(await unexpectedViolations(page)).toEqual([])
 })
+
+test('fichier Nmap XML analysé sous Trusted Types, valeurs hostiles inertes (deroulement-7)', async ({ page }) => {
+	const email = `e2e-csp-nmap-${randomUUID()}@example.org`
+	const output = execFileSync('php', ['artisan', 'suivi:create-admin', email, '--name=Admin Nmap'], { cwd: '../backend', encoding: 'utf8' })
+	const token = /\/activation\/([A-Za-z0-9]{64})/.exec(output)?.[1] ?? ''
+	const organisation = `Banque ${randomUUID().slice(0, 8)}`
+	const reference = `PT-${randomUUID().slice(0, 8)}`
+
+	await activateAccount(page, token, PASSWORD)
+	await page.getByLabel(fr.auth.email).fill(email)
+	await page.getByLabel(fr.auth.password).fill(PASSWORD)
+	await page.getByRole('button', { name: fr.auth.login }).click()
+	await expect(page.getByText('Bonjour Admin Nmap.')).toBeVisible()
+
+	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByLabel(fr.organisations.name).fill(organisation)
+	await page.getByRole('button', { name: fr.organisations.create }).click()
+	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
+	await page.getByRole('banner').getByRole('link', { name: fr.nav.tests, exact: true }).click()
+	await page.getByRole('button', { name: fr.tests.newTest }).click()
+	await page.getByLabel(fr.tests.organisation, { exact: true }).selectOption({ label: organisation })
+	await page.getByLabel(fr.tests.reference, { exact: true }).fill(reference)
+	await page.getByLabel(fr.tests.title, { exact: true }).fill('Balayage')
+	await page.getByRole('button', { name: fr.tests.create }).click()
+	await expect(page.getByRole('heading', { name: `${reference} — Balayage` })).toBeVisible()
+
+	// Une machine incluse et une machine exclue du périmètre.
+	await page.getByRole('link', { name: fr.testMenu.scope, exact: true }).click()
+	await page.getByRole('button', { name: fr.scope.addHost }).click()
+	const addHost = page.getByRole('group', { name: fr.scope.addHost })
+	await addHost.getByLabel(fr.scope.address).fill('203.0.113.10')
+	await addHost.getByRole('button', { name: fr.scope.create }).click()
+	await expect(page.getByRole('rowheader', { name: /203\.0\.113\.10/ })).toBeVisible()
+	// Le formulaire reste ouvert après l'ajout.
+	await addHost.getByLabel(fr.scope.address).fill('203.0.113.30')
+	await addHost.getByLabel(fr.scope.includedField).uncheck()
+	await addHost.getByRole('button', { name: fr.scope.create }).click()
+	await expect(page.getByRole('rowheader', { name: /203\.0\.113\.30/ })).toBeVisible()
+
+	// Une tâche, depuis laquelle le fichier est importé.
+	await page.getByRole('link', { name: fr.testMenu.progress, exact: true }).click()
+	await page.getByRole('tab', { name: '1. Reconnaissance 0/0' }).click()
+	await page.getByRole('button', { name: fr.tasks.newTask }).click()
+	const newTask = page.getByRole('group', { name: fr.tasks.newTaskLegend.replace('{phase}', 'Reconnaissance') })
+	await newTask.getByLabel(fr.tasks.title, { exact: true }).fill('Balayage réseau')
+	await newTask.getByRole('button', { name: fr.tasks.create }).click()
+	await page.getByRole('link', { name: 'T-001 Balayage réseau' }).click()
+	await expect(page.getByRole('heading', { name: 'T-001 — Balayage réseau' })).toBeVisible()
+
+	// DOMParser reçoit le texte par la politique `sti-xml` : la politique
+	// `default` l'assainirait comme du HTML et l'élément racine serait perdu.
+	await page.getByRole('button', { name: fr.nmap.open }).click()
+	await page.getByLabel(/^Fichier Nmap XML/).setInputFiles({
+		name: 'scan.xml',
+		mimeType: 'text/xml',
+		buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -sV 203.0.113.0/24" start="1766386800" version="7.95">
+<host><status state="up"/><address addr="203.0.113.10" addrtype="ipv4"/>
+<ports><port protocol="tcp" portid="22"><state state="open"/><service name="ssh" product="OpenSSH"/></port></ports></host>
+<host><status state="up"/><address addr="203.0.113.30" addrtype="ipv4"/></host>
+<host><status state="up"/><address addr="203.0.113.99" addrtype="ipv4"/><hostnames><hostname name="${XSS.replace(/</g, '&lt;').replace(/"/g, '&quot;')}"/></hostnames></host>
+<runstats><finished time="1766387040"/></runstats></nmaprun>`),
+	})
+	await expect(page.getByText('nmap -sV 203.0.113.0/24')).toBeVisible()
+	await expect(page.getByText(fr.nmap.matched.replace('{count}', '2'))).toBeVisible()
+	await expect(page.getByText(`203.0.113.99 (${XSS})`)).toBeVisible()
+	await page.getByRole('button', { name: fr.nmap.import }).click()
+	await expect(page.getByText(fr.nmap.imported.replace('{reference}', 'X-001'))).toBeVisible({ timeout: 30_000 })
+	expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined()
+	expect(await unexpectedViolations(page)).toEqual([])
+})

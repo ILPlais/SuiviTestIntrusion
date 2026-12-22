@@ -80,7 +80,7 @@ class SecurityHeadersTest extends TestCase
 			"form-action 'self'",
 			"frame-ancestors 'none'",
 			"require-trusted-types-for 'script'",
-			'trusted-types sti-render sti-worker dompurify default',
+			'trusted-types sti-render sti-worker sti-xml dompurify default',
 			'report-uri /api/v1/csp-reports',
 			'report-to csp',
 		] as $directive) {

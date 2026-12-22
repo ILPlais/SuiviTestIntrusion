@@ -11,6 +11,7 @@
  *   sont tronquées à une longueur raisonnable.
  */
 import type { ScopeObject } from '../api/scope'
+import { trustedXml } from '../security/trustedTypes'
 
 /** Longueur maximale d'une valeur extraite (nom, version, commande). */
 const MAX_VALUE = 2000
@@ -117,7 +118,9 @@ export function parseNmapXml(text: string): NmapScan {
 	if (/<!ENTITY/i.test(text)) {
 		throw new NmapImportError('entities')
 	}
-	const document = new DOMParser().parseFromString(text, 'application/xml')
+	// Sous Trusted Types, une chaîne brute serait assainie comme du HTML par la
+	// politique `default` et l'élément racine perdu : voir trustedXml.
+	const document = new DOMParser().parseFromString(trustedXml(text), 'application/xml')
 	if (document.getElementsByTagName('parsererror').length > 0) {
 		throw new NmapImportError('malformed')
 	}

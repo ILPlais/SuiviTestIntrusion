@@ -4,7 +4,8 @@
  * La CSP impose `require-trusted-types-for 'script'` : aucune chaîne brute
  * n'atteint `innerHTML`, `script.src` ou `new Worker`. Politiques autorisées par
  * la CSP : `sti-render` (rendu assaini par DOMPurify, pour PrismJS et Mermaid),
- * `sti-worker` (URL du Worker crypto), `dompurify` (créée par DOMPurify) et
+ * `sti-worker` (URL du Worker crypto), `sti-xml` (fichier XML importé, analysé
+ * dans un document inerte), `dompurify` (créée par DOMPurify) et
  * `default` (filet pour les bibliothèques qui écrivent du HTML brut : assainit,
  * refuse tout script et toute URL de script hors du Worker crypto). La politique
  * `vue`, qui laisserait tout passer, est refusée.
@@ -28,6 +29,9 @@ interface TrustedTypesFactory {
 
 /** Politique de rendu, créée une seule fois. */
 let renderPolicy: TrustedTypePolicyLike | null = null
+
+/** Politique d'analyse des fichiers XML importés, créée une seule fois. */
+let xmlPolicy: TrustedTypePolicyLike | null = null
 
 /**
  * Vrai si l'URL désigne le Worker crypto du build, servi par l'origine de la page.
@@ -77,6 +81,11 @@ export function installTrustedTypesPolicies(): void {
 
 	renderPolicy = factory.createPolicy('sti-render', { createHTML: sanitizeHtml })
 	factory.createPolicy('sti-worker', { createScriptURL: workerUrl })
+	// Le texte passe tel quel : assaini comme du HTML (politique `default`), un
+	// fichier XML perdrait ses éléments. Le document que DOMParser en tire est
+	// inerte (aucun script exécuté, aucune ressource chargée) et n'est jamais
+	// inséré dans la page : seules des valeurs en sont lues, comme du texte.
+	xmlPolicy = factory.createPolicy('sti-xml', { createHTML: (input) => input })
 	factory.createPolicy('default', {
 		createHTML: sanitizeHtml,
 		createScript: () => null,
@@ -92,4 +101,16 @@ export function installTrustedTypesPolicies(): void {
  */
 export function trustedHtml(html: string): unknown {
 	return renderPolicy ? renderPolicy.createHTML(html) : sanitizeHtml(html)
+}
+
+/**
+ * Texte XML admis par `DOMParser` sous Trusted Types, sans passer par la
+ * politique `default` qui l'assainirait comme du HTML (deroulement-7).
+ * Réservé à l'analyse d'un fichier importé dans un document inerte.
+ *
+ * @param xml Contenu du fichier, déjà contrôlé (aucune entité).
+ * @returns Un TrustedHTML là où Trusted Types existe, sinon le texte lui-même.
+ */
+export function trustedXml(xml: string): string {
+	return (xmlPolicy ? xmlPolicy.createHTML(xml) : xml) as string
 }
