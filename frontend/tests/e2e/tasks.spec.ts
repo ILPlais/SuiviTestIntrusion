@@ -197,7 +197,7 @@ test('une tâche libre se prend, et une modification concurrente est signalée',
 	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
 	await expect(page.getByText(fr.tasks.saved)).toBeVisible()
 	await expect(page.getByRole('alert')).toHaveCount(0)
-	await expect(page.getByText('Saisie de cet onglet')).toBeVisible()
+	await expect(page.locator('.task-description')).toHaveText('Saisie de cet onglet')
 
 	await page.getByRole('button', { name: fr.tasks.assignOpen }).click()
 	const assignment = page.getByRole('group', { name: fr.tasks.assignLegend })
