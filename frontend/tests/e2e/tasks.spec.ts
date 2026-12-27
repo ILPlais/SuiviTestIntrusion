@@ -33,6 +33,7 @@ async function openProgress(page: Page): Promise<void> {
 	await expect(page.getByText('Bonjour Admin Tâches.')).toBeVisible()
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -52,18 +53,24 @@ test('le chef de projet découpe le test en phases', async ({ page }) => {
 
 	await expect(page.getByRole('tab', { name: '1. Reconnaissance 0/0' })).toBeVisible()
 	await expect(page.getByRole('tab', { name: '5. Nettoyage 0/0' })).toBeVisible()
+	// Le réglage des phases s'ouvre à la demande et se referme après l'enregistrement.
 	const phases = page.getByRole('group', { name: fr.progress.phases.legend })
+	await page.getByRole('button', { name: fr.progress.phases.open }).click()
 	await phases.getByLabel('5. Nettoyage').uncheck()
 	await page.getByRole('button', { name: fr.progress.phases.save }).click()
 	await expect(page.getByText(fr.progress.phases.saved)).toBeVisible()
 	await expect(page.getByRole('tab', { name: '5. Nettoyage 0/0' })).toHaveCount(0)
+	await expect(phases).toHaveCount(0)
 
+	await page.getByRole('button', { name: fr.progress.phases.open }).click()
 	await page.getByLabel(fr.progress.phases.newName).fill('Rédaction du rapport')
 	await page.getByRole('button', { name: fr.progress.phases.add }).click()
 	await expect(page.getByText(fr.progress.phases.added)).toBeVisible()
 	await expect(page.getByRole('tab', { name: '6. Rédaction du rapport 0/0' })).toBeVisible()
 
-	// Une case changée et pas encore enregistrée survit à l'ajout d'une phase.
+	// Une case changée et pas encore enregistrée survit à l'ajout d'une phase : le réglage reste ouvert.
+	await expect(phases).toHaveCount(0)
+	await page.getByRole('button', { name: fr.progress.phases.open }).click()
 	await phases.getByLabel('4. Post-exploitation').uncheck()
 	await page.getByLabel(fr.progress.phases.newName).fill('Restitution')
 	await page.getByRole('button', { name: fr.progress.phases.add }).click()
@@ -96,35 +103,40 @@ test('une tâche va d\'« À faire » à « Vérifiée » avec son résultat', a
 	// Changer le statut pendant une modification garde la saisie en cours.
 	await page.getByRole('button', { name: fr.tasks.edit, exact: true }).click()
 	await page.getByRole('textbox', { name: fr.tasks.description }).fill('Brouillon non enregistré')
-	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.in_progress })
 	await page.getByRole('button', { name: fr.tasks.changeStatus }).click()
+	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.in_progress })
+	await page.getByRole('button', { name: fr.tasks.applyStatus }).click()
 	await expect(page.getByText(fr.tasks.statusChanged.replace('{status}', fr.tasks.statuses.in_progress))).toBeVisible()
 	await expect(page.getByRole('textbox', { name: fr.tasks.description })).toHaveValue('Brouillon non enregistré')
 	await page.getByRole('button', { name: fr.common.cancel, exact: true }).click()
 	await expect(page.getByText('Paramètres de tri et de filtre.')).toBeVisible()
 
 	// Blocage : motif obligatoire, affiché dans les détails.
+	await page.getByRole('button', { name: fr.tasks.changeStatus }).click()
 	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.blocked })
 	await page.getByLabel(fr.tasks.reason, { exact: true }).fill('Attente de l\'accord de l\'hébergeur')
-	await page.getByRole('button', { name: fr.tasks.changeStatus }).click()
+	await page.getByRole('button', { name: fr.tasks.applyStatus }).click()
 	await expect(page.getByText(fr.tasks.statusChanged.replace('{status}', fr.tasks.statuses.blocked))).toBeVisible()
 	await expect(page.getByRole('definition').filter({ hasText: 'Attente de l\'accord de l\'hébergeur' })).toBeVisible()
 
-	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.in_progress })
 	await page.getByRole('button', { name: fr.tasks.changeStatus }).click()
+	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.in_progress })
+	await page.getByRole('button', { name: fr.tasks.applyStatus }).click()
 	await expect(page.getByText(fr.tasks.statusChanged.replace('{status}', fr.tasks.statuses.in_progress))).toBeVisible()
+	await page.getByRole('button', { name: fr.tasks.changeStatus }).click()
 	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.done })
 	await page.getByLabel(fr.tasks.resultRequired).selectOption({ label: fr.tasks.resultHints.not_vulnerable })
-	await page.getByRole('button', { name: fr.tasks.changeStatus }).click()
+	await page.getByRole('button', { name: fr.tasks.applyStatus }).click()
 	await expect(page.getByText(fr.tasks.statusChanged.replace('{status}', fr.tasks.statuses.done))).toBeVisible()
 	await expect(page.getByRole('definition').filter({ hasText: fr.tasks.results.not_vulnerable })).toBeVisible()
 
-	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.verified })
 	await page.getByRole('button', { name: fr.tasks.changeStatus }).click()
+	await page.getByLabel(fr.tasks.targetStatus).selectOption({ label: fr.tasks.statuses.verified })
+	await page.getByRole('button', { name: fr.tasks.applyStatus }).click()
 	await expect(page.getByText(fr.tasks.statusChanged.replace('{status}', fr.tasks.statuses.verified))).toBeVisible()
 
 	// Temps passé saisi par la fiche (chef de projet : la tâche vérifiée reste modifiable).
-	await page.getByRole('button', { name: fr.tasks.edit }).click()
+	await page.getByRole('button', { name: fr.tasks.edit, exact: true }).click()
 	await page.getByLabel(fr.tasks.timeSpentMinutes).fill('90')
 	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
 	await expect(page.getByText(fr.tasks.saved)).toBeVisible()
@@ -138,6 +150,7 @@ test('une tâche va d\'« À faire » à « Vérifiée » avec son résultat', a
 
 	// Une phase qui contient une tâche reste active et est nommée ; les autres sont enregistrées.
 	const phases = page.getByRole('group', { name: fr.progress.phases.legend })
+	await page.getByRole('button', { name: fr.progress.phases.open }).click()
 	await phases.getByLabel('3. Exploitation').uncheck()
 	await phases.getByLabel('5. Nettoyage').uncheck()
 	await page.getByRole('button', { name: fr.progress.phases.save }).click()
@@ -186,6 +199,7 @@ test('une tâche libre se prend, et une modification concurrente est signalée',
 	await expect(page.getByRole('alert')).toHaveCount(0)
 	await expect(page.getByText('Saisie de cet onglet')).toBeVisible()
 
+	await page.getByRole('button', { name: fr.tasks.assignOpen }).click()
 	const assignment = page.getByRole('group', { name: fr.tasks.assignLegend })
 	await assignment.getByLabel('Admin Tâches').uncheck()
 	await assignment.getByRole('button', { name: fr.tasks.assign }).click()

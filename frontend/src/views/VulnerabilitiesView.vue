@@ -1,7 +1,8 @@
 <!--
 	Vulnérabilités d'un test (vulnerabilites-3, 11.09) : liste avec référence,
 	phase, sévérité et composants ; création rapide d'une fiche (titre et phase)
-	par l'équipe du test, la suite se complète sur la fiche.
+	par l'équipe du test, la suite se complète sur la fiche. Le formulaire
+	s'ouvre à la demande, au-dessus de la liste.
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
@@ -15,6 +16,7 @@ import ActionIcon from '../components/ActionIcon.vue'
 import { severityTag } from '../api/testContext'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import { formatScore } from '../utils/cvss31'
+import { vFocusFirst } from '../utils/focusFirst'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -32,7 +34,22 @@ const loading = ref(false)
 const missing = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
+/** Vrai pendant la saisie d'une fiche, ouverte à la demande. */
+const adding = ref(false)
 const form = ref({ title: '', phase_id: '' })
+
+/** Vide la saisie ; phase proposée : l'exploitation, où naissent la plupart des constats. */
+function resetForm(): void {
+	const proposed = activePhases.value.find((phase) => phase.code === 'exploitation') ?? activePhases.value[0]
+	form.value = { title: '', phase_id: proposed?.id ?? '' }
+}
+
+/** Referme la saisie sans créer la fiche. */
+function cancel(): void {
+	adding.value = false
+	error.value = null
+	resetForm()
+}
 
 /**
  * Charge le test et toutes les pages de ses vulnérabilités.
@@ -44,6 +61,7 @@ async function load(id: string): Promise<void> {
 	vulnerabilities.value = []
 	missing.value = false
 	error.value = null
+	adding.value = false
 	loading.value = true
 	try {
 		const received = (await getJson<{ data: PenetrationTest }>(`/tests/${encodeURIComponent(id)}`)).data
@@ -58,9 +76,7 @@ async function load(id: string): Promise<void> {
 		if (id === props.id) {
 			test.value = received
 			vulnerabilities.value = all
-			// Phase proposée par défaut : l'exploitation, où naissent la plupart des constats.
-			const active = received.phases.filter((phase) => phase.active)
-			form.value.phase_id = active.find((phase) => phase.code === 'exploitation')?.id ?? active[0]?.id ?? ''
+			resetForm()
 		}
 	} catch (caught) {
 		if (id === props.id) {
@@ -110,6 +126,66 @@ watch(() => props.id, load, { immediate: true })
 		visible-label
 	/>
 	<template v-if="test">
+		<div
+			v-if="test.can_manage_scope && !adding"
+			class="toolbar"
+		>
+			<button
+				type="button"
+				@click="adding = true"
+			>
+				<ActionIcon name="create" />{{ t('vulnerabilities.add') }}
+			</button>
+		</div>
+		<form
+			v-if="test.can_manage_scope && adding"
+			v-focus-first
+			@submit.prevent="create"
+		>
+			<fieldset class="panel">
+				<legend>{{ t('vulnerabilities.add') }}</legend>
+				<label for="vulnerabilite-titre">{{ t('vulnerabilities.title') }}</label>
+				<input
+					id="vulnerabilite-titre"
+					v-model="form.title"
+					required
+					maxlength="255"
+				>
+				<label for="vulnerabilite-phase">{{ t('vulnerabilities.phase') }}</label>
+				<select
+					id="vulnerabilite-phase"
+					v-model="form.phase_id"
+					required
+				>
+					<option
+						v-for="phase in activePhases"
+						:key="phase.id"
+						:value="phase.id"
+					>
+						{{ phaseLabel(phase, t) }}
+					</option>
+				</select>
+				<div class="form-actions">
+					<button
+						type="submit"
+						:disabled="busy"
+					>
+						<ActionIcon
+							name="create"
+							:busy="busy"
+						/>{{ t('vulnerabilities.create') }}
+					</button>
+					<button
+						type="button"
+						class="quiet"
+						@click="cancel"
+					>
+						<ActionIcon name="cancel" />{{ t('common.cancel') }}
+					</button>
+				</div>
+			</fieldset>
+		</form>
+
 		<p v-if="vulnerabilities.length === 0">
 			{{ t('vulnerabilities.empty') }}
 		</p>
@@ -161,44 +237,5 @@ watch(() => props.id, load, { immediate: true })
 				</tr>
 			</tbody>
 		</table>
-
-		<form
-			v-if="test.can_manage_scope"
-			@submit.prevent="create"
-		>
-			<fieldset class="panel">
-				<legend>{{ t('vulnerabilities.add') }}</legend>
-				<label for="vulnerabilite-titre">{{ t('vulnerabilities.title') }}</label>
-				<input
-					id="vulnerabilite-titre"
-					v-model="form.title"
-					required
-					maxlength="255"
-				>
-				<label for="vulnerabilite-phase">{{ t('vulnerabilities.phase') }}</label>
-				<select
-					id="vulnerabilite-phase"
-					v-model="form.phase_id"
-					required
-				>
-					<option
-						v-for="phase in activePhases"
-						:key="phase.id"
-						:value="phase.id"
-					>
-						{{ phaseLabel(phase, t) }}
-					</option>
-				</select>
-				<button
-					type="submit"
-					:disabled="busy"
-				>
-					<ActionIcon
-						name="create"
-						:busy="busy"
-					/>{{ t('vulnerabilities.create') }}
-				</button>
-			</fieldset>
-		</form>
 	</template>
 </template>

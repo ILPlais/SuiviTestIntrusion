@@ -116,6 +116,7 @@ test('le mot de passe change sans changer de clé ; l\'ancien est refusé', asyn
 	await page.getByRole('link', { name: fr.auth.security }).click()
 	const fingerprint = await page.getByTestId('key-fingerprint').textContent()
 
+	await page.getByRole('button', { name: fr.vault.openPassword }).click()
 	await page.getByLabel(fr.vault.currentPassword).fill(PASSWORD)
 	await page.getByLabel(fr.auth.newPassword).fill(NEW_PASSWORD)
 	await page.getByLabel(fr.auth.confirmPassword).fill(NEW_PASSWORD)

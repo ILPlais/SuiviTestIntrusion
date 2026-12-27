@@ -1,9 +1,10 @@
 <!--
 	Tâches d'une phase (deroulement-1, 11.08, maquette 05 de 15.01) : résumé
 	(tâches, tâches achevées, temps passé), déclaration d'une tâche par l'équipe
-	du test, et tableau par statut ; les tâches vérifiées et abandonnées
-	partagent la dernière colonne, comme dans la maquette. Chaque carte mène à
-	la fiche de la tâche, où se changent son statut, son résultat et ses liens.
+	du test (formulaire ouvert à la demande), et tableau par statut ; les tâches
+	vérifiées et abandonnées partagent la dernière colonne, comme dans la
+	maquette. Chaque carte mène à la fiche de la tâche, où se changent son
+	statut, son résultat et ses liens ; une tâche bloquée a une bordure pêche.
 	Une tâche libre se prend depuis sa carte (« M'attribuer »), et le tableau se
 	filtre par assigné ou sur les tâches libres (deroulement-2).
 	Les cartes ne se déplacent pas d'une colonne à l'autre : le changement de
@@ -26,8 +27,10 @@ import {
 	type TestPhase,
 } from '../api/tasks'
 import { fromLocalInput } from '../utils/dates'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 import LoadingThrobber from './LoadingThrobber.vue'
+import NfIcon from './NfIcon.vue'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -59,6 +62,7 @@ const loading = ref(true)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const message = ref<string | null>(null)
+/** Vrai pendant la déclaration d'une tâche, ouverte à la demande. */
 const adding = ref(false)
 const form = ref({ title: '', description: '', plannedStart: '', plannedEnd: '' })
 
@@ -129,6 +133,18 @@ async function claim(task: Task): Promise<void> {
 	busy.value = false
 }
 
+/** Referme la déclaration d'une tâche et oublie la saisie. */
+function close(): void {
+	adding.value = false
+	form.value = { title: '', description: '', plannedStart: '', plannedEnd: '' }
+}
+
+/** Abandonne la saisie, avec l'erreur qu'elle a pu provoquer. */
+function cancel(): void {
+	close()
+	error.value = null
+}
+
 /** Déclare une tâche dans la phase, puis relit le tableau. */
 async function submit(): Promise<void> {
 	busy.value = true
@@ -143,8 +159,7 @@ async function submit(): Promise<void> {
 			planned_end: fromLocalInput(form.value.plannedEnd),
 		})
 		message.value = t('tasks.created', { reference: created.reference })
-		form.value = { title: '', description: '', plannedStart: '', plannedEnd: '' }
-		adding.value = false
+		close()
 		await load(props.phase.id)
 		emit('changed')
 	} catch (caught) {
@@ -156,9 +171,8 @@ async function submit(): Promise<void> {
 
 watch(() => props.phase.id, (phaseId) => {
 	loading.value = true
-	error.value = null
 	message.value = null
-	adding.value = false
+	cancel()
 	assigneeFilter.value = null
 	void load(phaseId)
 }, { immediate: true })
@@ -206,8 +220,9 @@ watch(() => props.phase.id, (phaseId) => {
 			<button
 				v-if="canManage && phase.active"
 				type="button"
+				:class="{ quiet: adding }"
 				:aria-expanded="adding"
-				@click="adding = !adding"
+				@click="adding ? cancel() : (adding = true)"
 			>
 				<ActionIcon name="create" />{{ t('tasks.newTask') }}
 			</button>
@@ -215,6 +230,7 @@ watch(() => props.phase.id, (phaseId) => {
 
 		<form
 			v-if="adding"
+			v-focus-first
 			@submit.prevent="submit"
 		>
 			<fieldset class="panel">
@@ -234,10 +250,8 @@ watch(() => props.phase.id, (phaseId) => {
 					maxlength="10000"
 					:aria-describedby="`tache-description-aide-${phase.id}`"
 				/>
-				<p :id="`tache-description-aide-${phase.id}`">
-					{{ t('tasks.descriptionHint') }}
-				</p>
-				<div class="grid-2">
+				<small :id="`tache-description-aide-${phase.id}`">{{ t('tasks.descriptionHint') }}</small>
+				<div class="planned">
 					<div>
 						<label :for="`tache-debut-${phase.id}`">{{ t('tasks.plannedStart') }}</label>
 						<input
@@ -255,7 +269,7 @@ watch(() => props.phase.id, (phaseId) => {
 						>
 					</div>
 				</div>
-				<div class="toolbar">
+				<div class="form-actions">
 					<button
 						type="submit"
 						:disabled="busy"
@@ -267,7 +281,8 @@ watch(() => props.phase.id, (phaseId) => {
 					</button>
 					<button
 						type="button"
-						@click="adding = false"
+						class="quiet"
+						@click="cancel"
 					>
 						<ActionIcon name="cancel" />{{ t('common.cancel') }}
 					</button>
@@ -297,17 +312,21 @@ watch(() => props.phase.id, (phaseId) => {
 							v-for="task in groups[status]"
 							:key="task.id"
 							class="task-card"
+							:class="{ 'task-blocked': status === 'blocked' }"
 						>
 							<RouterLink :to="{ name: 'task', params: { id: testId, taskId: task.id } }">
 								{{ task.reference }} {{ task.title }}
 							</RouterLink>
-							<span v-if="task.scope_objects.length > 0 || task.objectives.length > 0">
+							<small v-if="task.scope_objects.length > 0 || task.objectives.length > 0">
 								{{ [...task.scope_objects.map((object) => object.label), ...task.objectives.map((objective) => objective.reference)].join(' · ') }}
-							</span>
-							<span v-if="task.status_reason">
+							</small>
+							<small v-if="task.status_reason">
 								{{ t('tasks.reasonLine', { reason: task.status_reason }) }}
-							</span>
-							<span v-if="task.result">
+							</small>
+							<span
+								v-if="task.result"
+								class="card-line"
+							>
 								<span :class="['tag', task.result === 'vulnerable' ? 'tag-red' : task.result === 'not_vulnerable' ? 'tag-green' : 'tag-grey']">{{ t(`tasks.results.${task.result}`) }}</span>
 								<template v-if="task.vulnerabilities.length > 0">
 									{{ task.vulnerabilities.map((vulnerability) => vulnerability.reference).join(', ') }}
@@ -318,6 +337,7 @@ watch(() => props.phase.id, (phaseId) => {
 								class="tag tag-grey"
 							>{{ t(`tasks.statuses.${status}`) }}</span>
 							<span v-if="task.assignees.length > 0">
+								<NfIcon name="profile" />
 								{{ task.assignees.map((assignee) => assignee.name).join(', ') }}
 								<span
 									v-if="task.unattended"
@@ -326,7 +346,7 @@ watch(() => props.phase.id, (phaseId) => {
 							</span>
 							<span
 								v-else
-								class="row-actions"
+								class="card-line"
 							>
 								<span class="tag tag-outline">{{ t('tasks.free') }}</span>
 								<button
@@ -349,3 +369,39 @@ watch(() => props.phase.id, (phaseId) => {
 		</div>
 	</template>
 </template>
+
+<style scoped>
+/* Dates prévues : côte à côte, l'une sous l'autre quand la place manque. */
+.planned {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5lh 2ch;
+}
+
+.planned > div {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5lh;
+}
+
+.planned input {
+	width: 30ch;
+}
+
+/* Carte plus sombre que la page (maquette 05) : son bouton s'en détache. */
+.task-card {
+	background: var(--mantle);
+}
+
+.task-blocked {
+	border-color: var(--peach);
+}
+
+/* Résultat et vulnérabilités, ou « Libre » et « M'attribuer » : sur une ligne, espacés. */
+.card-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.2lh 1ch;
+}
+</style>

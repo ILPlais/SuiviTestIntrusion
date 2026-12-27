@@ -3,7 +3,11 @@
 	cadres « Gravité technique » (maximum CVSS des vulnérabilités ouvertes),
 	« Score agrégé » (moyenne pondérée par la priorité) et « Profil d'impact
 	business », puis compteurs par sévérité, priorité, statut de remédiation et
-	phase. Les barres en caractères sont décoratives : chaque compteur est écrit.
+	phase. Les barres en caractères sont décoratives : chaque compteur est écrit,
+	et leur couleur ne fait que rappeler la sévérité nommée à côté.
+
+	L'écran peut passer un cadre (la fiche du test), rangé à côté des phases ; il
+	reste affiché si le calcul du risque échoue.
 -->
 <script setup lang="ts">
 import { ref, watch } from 'vue'
@@ -11,7 +15,7 @@ import { useI18n } from 'vue-i18n'
 import { getJson } from '../api/client'
 import { textBar, type TestRisk } from '../api/risk'
 import { severityTag } from '../api/testContext'
-import { IMPACT_AXES, PRIORITIES, REMEDIATION_STATUSES, SEVERITIES } from '../api/vulnerabilities'
+import { IMPACT_AXES, PRIORITIES, REMEDIATION_STATUSES, SEVERITIES, type RemediationPriority } from '../api/vulnerabilities'
 import { formatScore } from '../utils/cvss31'
 
 const props = defineProps<{
@@ -29,6 +33,9 @@ const BAR_WIDTH = 16
 
 /** Niveaux du compteur par sévérité, du plus grave au moins grave. */
 const SEVERITY_ROWS = [...SEVERITIES].reverse()
+
+/** Badge de chaque priorité, de la plus urgente à la moins urgente (maquette 02). */
+const PRIORITY_TAGS: Record<RemediationPriority, string> = { P1: 'tag-red', P2: 'tag-peach', P3: 'tag-yellow', P4: 'tag-grey' }
 
 /**
  * Plus grand compteur d'une série.
@@ -83,7 +90,10 @@ watch(() => props.testId, load, { immediate: true })
 					{{ t('risk.maxScore') }}
 				</h3>
 				<template v-if="risk.max_score !== null && risk.max_severity !== null">
-					<p class="kpi-value">
+					<p
+						class="kpi-value"
+						:class="`level-${risk.max_severity}`"
+					>
 						{{ formatScore(risk.max_score, locale) }}
 					</p>
 					<p>
@@ -94,7 +104,10 @@ watch(() => props.testId, load, { immediate: true })
 						{{ t('vulnerabilities.cvssVersion', { version: risk.cvss_version }) }}
 					</p>
 				</template>
-				<p v-else>
+				<p
+					v-else
+					class="sentence-case"
+				>
 					{{ t('risk.none') }}
 				</p>
 				<p><small>{{ t('risk.openOfTotal', { open: risk.open_count, total: risk.total_count }) }}</small></p>
@@ -115,7 +128,10 @@ watch(() => props.testId, load, { immediate: true })
 					</p>
 					<p><small>{{ t('risk.informativeNote') }}</small></p>
 				</template>
-				<p v-else>
+				<p
+					v-else
+					class="sentence-case"
+				>
 					{{ t('risk.none') }}
 				</p>
 			</section>
@@ -160,11 +176,12 @@ watch(() => props.testId, load, { immediate: true })
 						<span>{{ t(`vulnerabilities.severities.${severity}`) }}</span>
 						<span
 							class="bar"
+							:class="`level-${severity}`"
 							aria-hidden="true"
 						>{{ textBar(risk.by_severity[severity], maxOf(risk.by_severity), BAR_WIDTH).filled }}<span class="bar-empty">{{ textBar(risk.by_severity[severity], maxOf(risk.by_severity), BAR_WIDTH).empty }}</span></span>
 						<span>{{ risk.by_severity[severity] }}</span>
 					</template>
-					<span>{{ t('vulnerabilities.unrated') }}</span>
+					<span class="sentence-case">{{ t('vulnerabilities.unrated') }}</span>
 					<span
 						class="bar"
 						aria-hidden="true"
@@ -187,7 +204,10 @@ watch(() => props.testId, load, { immediate: true })
 						v-for="priority in PRIORITIES"
 						:key="priority"
 					>
-						<span>{{ priority }}</span>
+						<span
+							class="tag"
+							:class="PRIORITY_TAGS[priority]"
+						>{{ priority }}</span>
 						<span
 							class="bar"
 							aria-hidden="true"
@@ -222,8 +242,13 @@ watch(() => props.testId, load, { immediate: true })
 				<p><small>{{ t('risk.verifiedExcluded') }}</small></p>
 			</section>
 		</div>
+	</template>
 
+	<!-- Hors du v-if : la fiche du test s'affiche sans attendre le risque, ni en dépendre. -->
+	<div :class="failed ? 'grid-column' : 'grid-2'">
+		<slot />
 		<section
+			v-if="risk"
 			class="panel"
 			aria-labelledby="risque-phases"
 		>
@@ -242,10 +267,41 @@ watch(() => props.testId, load, { immediate: true })
 					<span
 						class="bar"
 						aria-hidden="true"
-					>{{ textBar(count, maxOf(risk.by_phase), BAR_WIDTH * 2).filled }}<span class="bar-empty">{{ textBar(count, maxOf(risk.by_phase), BAR_WIDTH * 2).empty }}</span></span>
+					>{{ textBar(count, maxOf(risk.by_phase), BAR_WIDTH).filled }}<span class="bar-empty">{{ textBar(count, maxOf(risk.by_phase), BAR_WIDTH).empty }}</span></span>
 					<span>{{ count }}</span>
 				</template>
 			</div>
 		</section>
-	</template>
+	</div>
 </template>
+
+<style scoped>
+/* Le nombre suit sa barre : au bout du cadre, l'œil perdait la ligne. */
+.bars {
+	grid-template-columns: repeat(3, max-content);
+}
+
+.bars > :nth-child(3n) {
+	text-align: end;
+}
+
+/* Couleur de chaque sévérité, celle de son badge ; « Aucun » garde celle du texte. */
+.level-critical { color: var(--red); }
+.level-major { color: var(--peach); }
+.level-important { color: var(--yellow); }
+.level-minor { color: var(--green); }
+
+/*
+ * Thème clair : pêche, jaune et vert de Latte n'atteignent pas 3:1 sur le fond
+ * (WCAG 1.4.11) ; mêlés de 30 % de la couleur du texte, ils dépassent 3,2:1.
+ */
+[data-webtui-theme='catppuccin-latte'] .level-major { color: color-mix(in srgb, var(--peach) 70%, var(--foreground0)); }
+[data-webtui-theme='catppuccin-latte'] .level-important { color: color-mix(in srgb, var(--yellow) 70%, var(--foreground0)); }
+[data-webtui-theme='catppuccin-latte'] .level-minor { color: color-mix(in srgb, var(--green) 70%, var(--foreground0)); }
+
+/* Le score, lui, est un texte : en thème clair, il garde la couleur du texte. */
+[data-webtui-theme='catppuccin-latte'] .kpi-value { color: inherit; }
+
+/* Partie vide d'une barre : neutre, quelle que soit la sévérité. */
+.bar-empty { color: var(--foreground0); }
+</style>

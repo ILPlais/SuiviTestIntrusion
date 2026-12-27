@@ -2,9 +2,14 @@
  * Métadonnées et versions de la GED (ged-chiffree-8) : la recherche part dans
  * la requête de la liste, l'échéance de rétention est relue ; une nouvelle
  * version est chiffrée pour les détenteurs renvoyés par le serveur ; les
- * mots-clés et commentaires passent par leurs routes.
+ * mots-clés et commentaires passent par leurs routes. Panneau de détails :
+ * lecture d'abord, un seul formulaire à la fois, avec l'avertissement.
  */
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { EvidenceDocument } from '../../src/api/documents'
+import { i18n } from '../../src/i18n'
+import fr from '../../src/i18n/locales/fr.json'
 
 const client = vi.hoisted(() => ({
 	getJson: vi.fn(),
@@ -20,6 +25,7 @@ vi.mock('../../src/api/client', () => client)
 vi.mock('../../src/crypto', () => crypto)
 
 const documents = await import('../../src/api/documents')
+const { default: DocumentDetails } = await import('../../src/components/DocumentDetails.vue')
 
 describe('fetchDocumentList', () => {
 	beforeEach(() => {
@@ -87,5 +93,71 @@ describe('mots-clés et commentaires', () => {
 		expect(client.postJson).toHaveBeenCalledWith('/documents/D1/comments', { body: 'Vu' })
 		await documents.deleteComment('C1')
 		expect(client.deleteJson).toHaveBeenCalledWith('/document-comments/C1')
+	})
+})
+
+describe('DocumentDetails', () => {
+	/** Version courante, avec un mot-clé enregistré. */
+	const CURRENT = {
+		id: 'D1',
+		group_id: 'D1',
+		name: 'preuve.png',
+		version: 1,
+		superseded: false,
+		has_key: true,
+		plain_size: 12,
+		keywords: ['scan'],
+		created_at: '2026-12-15T10:00:00Z',
+	} as EvidenceDocument
+
+	beforeEach(() => {
+		vi.resetAllMocks()
+		client.getJson.mockImplementation(async (path: string) => ({ data: path.endsWith('/versions') ? [CURRENT] : [] }))
+	})
+
+	/**
+	 * Monte le panneau de détails, une fois commentaires et versions chargés.
+	 *
+	 * @returns Le panneau monté.
+	 */
+	async function mountDetails() {
+		const wrapper = mount(DocumentDetails, {
+			props: { testId: 'T1', document: CURRENT, policy: null },
+			global: { plugins: [i18n] },
+		})
+		await flushPromises()
+
+		return wrapper
+	}
+
+	it('se lit d’abord, puis ouvre un formulaire à la fois, avec l’avertissement', async () => {
+		const wrapper = await mountDetails()
+		expect(wrapper.find('form').exists()).toBe(false)
+		expect(wrapper.get('.keywords').text()).toBe('scan')
+
+		// Ouvertures dans l'ordre du panneau : mots-clés, commentaire, version.
+		await wrapper.findAll('.toolbar button')[0]!.trigger('click')
+		expect((wrapper.get('#details-mots-cles').element as HTMLInputElement).value).toBe('scan')
+		expect(wrapper.get('.warn').text()).toBe(fr.documents.details.clearWarning)
+
+		// Le bouton des mots-clés est masqué : celui du commentaire est le premier.
+		await wrapper.findAll('.toolbar button')[0]!.trigger('click')
+		expect(wrapper.find('#details-mots-cles').exists()).toBe(false)
+		expect(wrapper.find('#details-commentaire').exists()).toBe(true)
+		expect(wrapper.get('.warn').text()).toBe(fr.documents.details.clearWarning)
+	})
+
+	it('revient à la lecture, avec les mots-clés enregistrés', async () => {
+		client.putJson.mockResolvedValue({ data: { keywords: ['admin', 'scan'] } })
+		const wrapper = await mountDetails()
+		await wrapper.findAll('.toolbar button')[0]!.trigger('click')
+		await wrapper.get('#details-mots-cles').setValue('Admin, scan')
+		await wrapper.get('form').trigger('submit')
+		await flushPromises()
+
+		expect(client.putJson).toHaveBeenCalledWith('/documents/D1/keywords', { keywords: ['Admin', 'scan'] })
+		expect(wrapper.find('form').exists()).toBe(false)
+		expect(wrapper.findAll('.keywords .tag').map((tag) => tag.text())).toEqual(['admin', 'scan'])
+		expect(wrapper.get('[role="status"]').text()).toBe(fr.common.saved)
 	})
 })

@@ -9,7 +9,7 @@
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
 
 /**
- * Formate une date reçue de l'API pour l'affichage.
+ * Formate une date reçue de l'API pour l'affichage, à la minute près.
  *
  * Une date sans fuseau est refusée : le navigateur la lirait comme une heure
  * locale, et l'heure affichée serait fausse sans que rien ne le signale.
@@ -23,7 +23,7 @@ export function formatDateTime(iso: string, locale: string, timeZone?: string): 
 	if (!ISO_WITH_ZONE.test(iso)) return null
 	const date = new Date(iso)
 	if (Number.isNaN(date.getTime())) return null
-	return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'medium', timeZone }).format(date)
+	return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone }).format(date)
 }
 
 /** Valeur d'un champ `datetime-local` : date et heure, sans fuseau. */

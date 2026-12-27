@@ -39,8 +39,14 @@ onMounted(() => health.check())
 </script>
 
 <template>
-	<section aria-labelledby="health-heading">
-		<h2 id="health-heading">
+	<section
+		class="health"
+		aria-labelledby="health-heading"
+	>
+		<h2
+			id="health-heading"
+			class="visually-hidden"
+		>
 			{{ t('health.heading') }}
 		</h2>
 		<p
@@ -65,6 +71,7 @@ onMounted(() => health.check())
 		</p>
 		<button
 			type="button"
+			class="link-button"
 			:disabled="health.state === 'checking'"
 			@click="health.check()"
 		>
@@ -72,3 +79,13 @@ onMounted(() => health.check())
 		</button>
 	</section>
 </template>
+
+<style scoped>
+.health {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 3ch;
+	font-size: 0.9em;
+}
+</style>

@@ -7,6 +7,7 @@
 	ajoute, masque, réordonne et modifie rubriques et questions (type de
 	réponse, options, aide, ouverture au client, sous-module suggéré,
 	condition d'affichage). Les réponses déjà données gardent leur libellé.
+	Chaque formulaire s'ouvre à la demande, un seul à la fois.
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
@@ -30,6 +31,7 @@ import {
 	type ScopeModule,
 	type Section,
 } from '../api/questionnaire'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 import LoadingThrobber from './LoadingThrobber.vue'
 
@@ -45,6 +47,8 @@ const loading = ref(true)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const message = ref<string | null>(null)
+/** Vrai quand le formulaire d'ajout d'une rubrique est ouvert. */
+const adding = ref(false)
 const newSectionTitle = ref('')
 
 /** Formulaire d'une question (création ou modification) et d'une condition. */
@@ -71,6 +75,26 @@ const form = ref<QuestionForm | null>(null)
 
 /** Rubrique dont la condition est en cours de modification. */
 const sectionForm = ref<{ sectionId: number, title: string, mode: 'none' | 'question' | 'test_type', question: number | null, values: string, types: string[] } | null>(null)
+
+/** Vrai si l'erreur vient d'un formulaire : elle s'affiche alors avec lui, sinon en haut du cadre. */
+const refused = ref(false)
+
+/** Referme le formulaire ouvert et oublie la saisie. */
+function closeForms(): void {
+	form.value = null
+	sectionForm.value = null
+	adding.value = false
+	newSectionTitle.value = ''
+	error.value = null
+	refused.value = false
+}
+
+/** Ouvre le formulaire d'ajout d'une rubrique. */
+function openNewSection(): void {
+	closeForms()
+	message.value = null
+	adding.value = true
+}
 
 /** Toutes les questions du catalogue, pour choisir celle d'une condition. */
 const allQuestions = computed(() => sections.value.flatMap((section) => section.questions.map((question) => ({ ...question, sectionTitle: section.title }))))
@@ -107,10 +131,12 @@ function failure(caught: unknown): string {
  * Exécute une action, puis recharge le catalogue.
  *
  * @param action Action sur le catalogue.
+ * @param fromForm Vrai si l'action est l'envoi d'un formulaire.
  * @returns Vrai si l'action a réussi.
  */
-async function run(action: () => Promise<unknown>): Promise<boolean> {
+async function run(action: () => Promise<unknown>, fromForm = false): Promise<boolean> {
 	busy.value = true
+	refused.value = false
 	error.value = null
 	message.value = null
 	try {
@@ -121,6 +147,7 @@ async function run(action: () => Promise<unknown>): Promise<boolean> {
 		return true
 	} catch (caught) {
 		error.value = failure(caught)
+		refused.value = fromForm
 
 		return false
 	} finally {
@@ -155,6 +182,8 @@ function conditionOf(mode: 'none' | 'question' | 'test_type', question: number |
  * @param question Question modifiée, ou null pour en ajouter une.
  */
 function editQuestion(sectionId: number, question: Question | null): void {
+	closeForms()
+	message.value = null
 	const condition = question?.condition ?? null
 	form.value = {
 		sectionId,
@@ -188,9 +217,9 @@ async function saveQuestion(): Promise<void> {
 		suggests: current.suggests === '' ? null : current.suggests,
 		condition: conditionOf(current.conditionMode, current.conditionQuestion, current.conditionValues, current.conditionTypes),
 	}
-	const saved = await run(() => current.questionId === null ? createQuestion(current.sectionId, input) : updateQuestion(current.questionId, input))
+	const saved = await run(() => current.questionId === null ? createQuestion(current.sectionId, input) : updateQuestion(current.questionId, input), true)
 	if (saved) {
-		form.value = null
+		closeForms()
 	}
 }
 
@@ -200,6 +229,8 @@ async function saveQuestion(): Promise<void> {
  * @param section Rubrique.
  */
 function editSection(section: Section): void {
+	closeForms()
+	message.value = null
 	const condition = section.condition
 	sectionForm.value = {
 		sectionId: section.id,
@@ -220,9 +251,9 @@ async function saveSection(): Promise<void> {
 	const saved = await run(() => updateSection(current.sectionId, {
 		title: current.title,
 		condition: conditionOf(current.mode, current.question, current.values, current.types),
-	}))
+	}), true)
 	if (saved) {
-		sectionForm.value = null
+		closeForms()
 	}
 }
 
@@ -231,8 +262,8 @@ async function addSection(): Promise<void> {
 	if (newSectionTitle.value.trim() === '') {
 		return
 	}
-	if (await run(() => createSection(props.tenantId, newSectionTitle.value.trim()))) {
-		newSectionTitle.value = ''
+	if (await run(() => createSection(props.tenantId, newSectionTitle.value.trim()), true)) {
+		closeForms()
 	}
 }
 
@@ -267,8 +298,7 @@ async function load(tenantId: string): Promise<void> {
 }
 
 watch(() => props.tenantId, (tenantId) => {
-	form.value = null
-	sectionForm.value = null
+	closeForms()
 	void load(tenantId)
 }, { immediate: true })
 </script>
@@ -286,7 +316,7 @@ watch(() => props.tenantId, (tenantId) => {
 		</h3>
 		<p>{{ t('catalogue.intro') }}</p>
 		<p
-			v-if="error"
+			v-if="error && !refused"
 			role="alert"
 		>
 			{{ error }}
@@ -319,9 +349,10 @@ watch(() => props.tenantId, (tenantId) => {
 						class="tag tag-blue"
 					>{{ t('catalogue.conditional') }}</span>
 				</summary>
-				<p>
+				<div class="toolbar">
 					<button
 						type="button"
+						class="quiet"
 						:disabled="busy || sectionIndex === 0"
 						:aria-label="t('catalogue.moveUpSection', { title: section.title })"
 						@click="run(() => moveItem('section', section.id, 'up'))"
@@ -330,6 +361,7 @@ watch(() => props.tenantId, (tenantId) => {
 					</button>
 					<button
 						type="button"
+						class="quiet"
 						:disabled="busy || sectionIndex === sections.length - 1"
 						:aria-label="t('catalogue.moveDownSection', { title: section.title })"
 						@click="run(() => moveItem('section', section.id, 'down'))"
@@ -338,22 +370,26 @@ watch(() => props.tenantId, (tenantId) => {
 					</button>
 					<button
 						type="button"
+						class="quiet"
 						:disabled="busy"
 						@click="run(() => updateSection(section.id, { hidden: !section.hidden }))"
 					>
 						{{ section.hidden ? t('catalogue.show') : t('catalogue.hide') }}
 					</button>
 					<button
+						v-if="sectionForm?.sectionId !== section.id"
 						type="button"
+						class="quiet"
 						:disabled="busy"
 						@click="editSection(section)"
 					>
 						<ActionIcon name="edit" />{{ t('catalogue.editSection') }}
 					</button>
-				</p>
+				</div>
 
 				<form
 					v-if="sectionForm?.sectionId === section.id"
+					v-focus-first
 					@submit.prevent="saveSection"
 				>
 					<label :for="`rubrique-titre-${section.id}`">{{ t('catalogue.sectionTitle') }}</label>
@@ -405,30 +441,44 @@ watch(() => props.tenantId, (tenantId) => {
 					</template>
 					<fieldset v-if="sectionForm.mode === 'test_type'">
 						<legend>{{ t('catalogue.testTypes') }}</legend>
-						<label
-							v-for="type in TEST_TYPES"
-							:key="type"
-						>
-							<input
-								v-model="sectionForm.types"
-								type="checkbox"
-								:value="type"
+						<div class="checks">
+							<label
+								v-for="type in TEST_TYPES"
+								:key="type"
 							>
-							{{ t(`tests.types.${type}`) }}
-						</label>
+								<input
+									v-model="sectionForm.types"
+									type="checkbox"
+									:value="type"
+								>
+								{{ t(`tests.types.${type}`) }}
+							</label>
+						</div>
 					</fieldset>
-					<button
-						type="submit"
-						:disabled="busy"
+					<p
+						v-if="error && refused"
+						role="alert"
 					>
-						<ActionIcon name="save" />{{ t('common.save') }}
-					</button>
-					<button
-						type="button"
-						@click="sectionForm = null"
-					>
-						<ActionIcon name="cancel" />{{ t('common.cancel') }}
-					</button>
+						{{ error }}
+					</p>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="save"
+								:busy="busy"
+							/>{{ t('common.save') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							@click="closeForms"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
 				</form>
 
 				<ol>
@@ -499,7 +549,9 @@ watch(() => props.tenantId, (tenantId) => {
 					</li>
 				</ol>
 				<button
+					v-if="form?.sectionId !== section.id"
 					type="button"
+					class="quiet"
 					:disabled="busy"
 					@click="editQuestion(section.id, null)"
 				>
@@ -508,6 +560,8 @@ watch(() => props.tenantId, (tenantId) => {
 
 				<form
 					v-if="form && form.sectionId === section.id"
+					:key="form.questionId ?? 'nouvelle'"
+					v-focus-first
 					class="question-form"
 					@submit.prevent="saveQuestion"
 				>
@@ -549,13 +603,15 @@ watch(() => props.tenantId, (tenantId) => {
 						/>
 						<small id="question-options-aide">{{ t('catalogue.optionsHelp', { modules: SCOPE_MODULES.join(', ') }) }}</small>
 					</template>
-					<label>
-						<input
-							v-model="form.clientEditable"
-							type="checkbox"
-						>
-						{{ t('catalogue.clientEditable') }}
-					</label>
+					<div class="checks">
+						<label>
+							<input
+								v-model="form.clientEditable"
+								type="checkbox"
+							>
+							{{ t('catalogue.clientEditable') }}
+						</label>
+					</div>
 					<label for="question-suggestion">{{ t('catalogue.suggests') }}</label>
 					<select
 						id="question-suggestion"
@@ -613,34 +669,60 @@ watch(() => props.tenantId, (tenantId) => {
 					</template>
 					<fieldset v-if="form.conditionMode === 'test_type'">
 						<legend>{{ t('catalogue.testTypes') }}</legend>
-						<label
-							v-for="type in TEST_TYPES"
-							:key="type"
-						>
-							<input
-								v-model="form.conditionTypes"
-								type="checkbox"
-								:value="type"
+						<div class="checks">
+							<label
+								v-for="type in TEST_TYPES"
+								:key="type"
 							>
-							{{ t(`tests.types.${type}`) }}
-						</label>
+								<input
+									v-model="form.conditionTypes"
+									type="checkbox"
+									:value="type"
+								>
+								{{ t(`tests.types.${type}`) }}
+							</label>
+						</div>
 					</fieldset>
-					<button
-						type="submit"
-						:disabled="busy"
+					<p
+						v-if="error && refused"
+						role="alert"
 					>
-						<ActionIcon name="save" />{{ t('common.save') }}
-					</button>
-					<button
-						type="button"
-						@click="form = null"
-					>
-						<ActionIcon name="cancel" />{{ t('common.cancel') }}
-					</button>
+						{{ error }}
+					</p>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="save"
+								:busy="busy"
+							/>{{ t('common.save') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							@click="closeForms"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
 				</form>
 			</details>
 
-			<form @submit.prevent="addSection">
+			<button
+				v-if="!adding"
+				type="button"
+				class="quiet"
+				@click="openNewSection"
+			>
+				<ActionIcon name="create" />{{ t('catalogue.openSection') }}
+			</button>
+			<form
+				v-else
+				v-focus-first
+				@submit.prevent="addSection"
+			>
 				<label for="nouvelle-rubrique">{{ t('catalogue.newSection') }}</label>
 				<input
 					id="nouvelle-rubrique"
@@ -648,20 +730,48 @@ watch(() => props.tenantId, (tenantId) => {
 					type="text"
 					maxlength="255"
 				>
-				<button
-					type="submit"
-					:disabled="busy || newSectionTitle.trim() === ''"
+				<p
+					v-if="error && refused"
+					role="alert"
 				>
-					<ActionIcon name="create" />{{ t('catalogue.addSection') }}
-				</button>
+					{{ error }}
+				</p>
+				<div class="form-actions">
+					<button
+						type="submit"
+						:disabled="busy || newSectionTitle.trim() === ''"
+					>
+						<ActionIcon
+							name="create"
+							:busy="busy"
+						/>{{ t('catalogue.addSection') }}
+					</button>
+					<button
+						type="button"
+						class="quiet"
+						@click="closeForms"
+					>
+						<ActionIcon name="cancel" />{{ t('common.cancel') }}
+					</button>
+				</div>
 			</form>
 		</template>
 	</section>
 </template>
 
 <style scoped>
-.catalogue-section {
-	margin-block-end: 0.75rem;
+/* Rubrique ouverte : ses blocs respirent et se détachent de la rubrique suivante. */
+.catalogue-section[open] {
+	margin-block-end: 1lh;
+}
+
+.catalogue-section[open] > * + * {
+	margin-block-start: 0.5lh;
+}
+
+/* Vue retire les blancs entre deux éléments : le badge se détache ici du nombre ou du type. */
+:is(summary, li) > small + .tag {
+	margin-inline-start: 1ch;
 }
 
 .question-form input[type='text'],

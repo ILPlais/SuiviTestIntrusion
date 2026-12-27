@@ -10,6 +10,7 @@ import type { CompanyProfile } from '../api/organisations'
 import MarkdownField from '../components/MarkdownField.vue'
 import MarkdownView from '../render/MarkdownView.vue'
 import { useAuthStore } from '../stores/auth'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from '../components/ActionIcon.vue'
 
 const { t } = useI18n()
@@ -40,6 +41,13 @@ function edit(): void {
 	}
 	editing.value = true
 	message.value = null
+	error.value = null
+}
+
+/** Referme le formulaire sans enregistrer. */
+function cancel(): void {
+	editing.value = false
+	error.value = null
 }
 
 /** Remplace la fiche ; les champs vides sont enregistrés comme absents. */
@@ -67,7 +75,7 @@ onMounted(load)
 <template>
 	<h2>{{ t('company.heading') }}</h2>
 	<p
-		v-if="error"
+		v-if="error && !editing"
 		role="alert"
 	>
 		{{ error }}
@@ -80,6 +88,7 @@ onMounted(load)
 	</p>
 	<form
 		v-if="editing"
+		v-focus-first
 		@submit.prevent="save"
 	>
 		<label for="entreprise-nom">{{ t('company.name') }}</label>
@@ -99,21 +108,30 @@ onMounted(load)
 			v-model="form.presentation"
 			:label="t('company.presentation')"
 		/>
-		<button
-			type="submit"
-			:disabled="busy"
+		<p
+			v-if="error"
+			role="alert"
 		>
-			<ActionIcon
-				name="save"
-				:busy="busy"
-			/>{{ t('common.save') }}
-		</button>
-		<button
-			type="button"
-			@click="editing = false"
-		>
-			<ActionIcon name="cancel" />{{ t('common.cancel') }}
-		</button>
+			{{ error }}
+		</p>
+		<div class="form-actions">
+			<button
+				type="submit"
+				:disabled="busy"
+			>
+				<ActionIcon
+					name="save"
+					:busy="busy"
+				/>{{ t('common.save') }}
+			</button>
+			<button
+				type="button"
+				class="quiet"
+				@click="cancel"
+			>
+				<ActionIcon name="cancel" />{{ t('common.cancel') }}
+			</button>
+		</div>
 	</form>
 	<template v-else-if="profile">
 		<p v-if="!profile.name">
@@ -125,13 +143,17 @@ onMounted(load)
 			<dt>{{ t('company.legalName') }}</dt>
 			<dd>{{ profile.legal_name ?? t('common.none') }}</dd>
 		</dl>
-		<MarkdownView :source="profile.presentation" />
+		<template v-if="profile.presentation">
+			<h3>{{ t('company.presentation') }}</h3>
+			<MarkdownView :source="profile.presentation" />
+		</template>
 		<button
 			v-if="auth.user?.is_instance_admin"
 			type="button"
+			:class="{ quiet: profile.name }"
 			@click="edit"
 		>
-			<ActionIcon name="edit" />{{ t('common.edit') }}
+			<ActionIcon name="edit" />{{ profile.name ? t('common.edit') : t('company.fill') }}
 		</button>
 	</template>
 </template>

@@ -3,7 +3,7 @@
 	de 15.01, socle-9) : filtres (recherche, organisation, statut), tableau avec
 	le statut et le risque en badges ; un chef de projet ou un administrateur
 	crée un test pour une organisation qu'il dirige (PenetrationTestPolicy côté
-	API), depuis le bouton « Nouveau test ».
+	API), dans un formulaire ouvert par le bouton « Nouveau test ».
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
@@ -16,6 +16,7 @@ import { severityTag, statusTag } from '../api/testContext'
 import { useAuthStore } from '../stores/auth'
 import { formatScore } from '../utils/cvss31'
 import { fromLocalInput } from '../utils/dates'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from '../components/ActionIcon.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import NfIcon from '../components/NfIcon.vue'
@@ -26,15 +27,7 @@ const router = useRouter()
 
 const tests = ref<PenetrationTestSummary[] | null>(null)
 const organisations = ref<Organisation[]>([])
-const form = ref({
-	tenant_id: '',
-	reference: '',
-	title: '',
-	type: 'grey_box' as TestType,
-	exposure: 'internal' as TestExposure,
-	planned_start: '',
-	planned_end: '',
-})
+/** Vrai pendant la création d'un test, ouverte à la demande. */
 const creating = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
@@ -46,6 +39,25 @@ const filters = ref({ search: '', tenant: '', status: 'open' as TestStatus | 'op
 const managed = computed(() => organisations.value.filter(
 	(organisation) => auth.user?.is_instance_admin === true || organisation.role === 'project_manager',
 ))
+
+/**
+ * Valeurs de départ d'un nouveau test.
+ *
+ * @returns Une saisie vide, pour la première organisation dirigée.
+ */
+function emptyForm() {
+	return {
+		tenant_id: managed.value[0]?.id ?? '',
+		reference: '',
+		title: '',
+		type: 'grey_box' as TestType,
+		exposure: 'internal' as TestExposure,
+		planned_start: '',
+		planned_end: '',
+	}
+}
+
+const form = ref(emptyForm())
 
 /** Tests retenus par les filtres. */
 const visible = computed(() => {
@@ -89,12 +101,19 @@ async function load(): Promise<void> {
 		])
 		tests.value = list.data
 		organisations.value = tenants.data
-		form.value.tenant_id = managed.value[0]?.id ?? ''
+		form.value = emptyForm()
 	} catch {
 		// Liste vide plutôt qu'un « Chargement… » permanent sous l'alerte.
 		tests.value = []
 		error.value = t('auth.unexpected')
 	}
+}
+
+/** Referme la création et oublie sa saisie. */
+function cancelCreation(): void {
+	creating.value = false
+	form.value = emptyForm()
+	error.value = null
 }
 
 /** Crée le test, dates converties en UTC, puis ouvre sa synthèse. */
@@ -123,94 +142,117 @@ onMounted(load)
 		<h2>{{ t('tests.heading') }}</h2>
 		<span class="spacer" />
 		<button
-			v-if="managed.length > 0"
+			v-if="managed.length > 0 && !creating"
 			type="button"
-			:aria-expanded="creating"
-			@click="creating = !creating"
+			@click="creating = true"
 		>
 			<ActionIcon name="create" />{{ t('tests.newTest') }}
 		</button>
 	</div>
+	<!-- Échec du chargement ; une erreur de création s'affiche près de ses boutons. -->
 	<p
-		v-if="error"
+		v-if="error && !creating"
 		role="alert"
 	>
 		{{ error }}
 	</p>
 
 	<form
-		v-if="creating && managed.length > 0"
+		v-if="creating"
+		v-focus-first
 		@submit.prevent="create"
 	>
-		<fieldset class="panel">
+		<fieldset class="panel new-test">
 			<legend>{{ t('tests.newTest') }}</legend>
-			<label for="test-organisation">{{ t('tests.organisation') }}</label>
-			<select
-				id="test-organisation"
-				v-model="form.tenant_id"
-				required
+			<div class="grid-2 fields">
+				<div>
+					<label for="test-organisation">{{ t('tests.organisation') }}</label>
+					<select
+						id="test-organisation"
+						v-model="form.tenant_id"
+						required
+					>
+						<option
+							v-for="organisation in managed"
+							:key="organisation.id"
+							:value="organisation.id"
+						>
+							{{ organisation.name }}
+						</option>
+					</select>
+				</div>
+				<div>
+					<label for="test-reference">{{ t('tests.reference') }}</label>
+					<input
+						id="test-reference"
+						v-model="form.reference"
+						required
+						maxlength="64"
+					>
+				</div>
+				<div class="wide">
+					<label for="test-titre">{{ t('tests.title') }}</label>
+					<input
+						id="test-titre"
+						v-model="form.title"
+						required
+						maxlength="255"
+					>
+				</div>
+				<div>
+					<label for="test-type">{{ t('tests.type') }}</label>
+					<select
+						id="test-type"
+						v-model="form.type"
+					>
+						<option
+							v-for="type in TEST_TYPES"
+							:key="type"
+							:value="type"
+						>
+							{{ t(`tests.types.${type}`) }}
+						</option>
+					</select>
+				</div>
+				<div>
+					<label for="test-exposition">{{ t('tests.exposure') }}</label>
+					<select
+						id="test-exposition"
+						v-model="form.exposure"
+					>
+						<option
+							v-for="exposure in TEST_EXPOSURES"
+							:key="exposure"
+							:value="exposure"
+						>
+							{{ t(`tests.exposures.${exposure}`) }}
+						</option>
+					</select>
+				</div>
+				<div>
+					<label for="test-debut">{{ t('tests.plannedStart') }}</label>
+					<input
+						id="test-debut"
+						v-model="form.planned_start"
+						type="datetime-local"
+					>
+				</div>
+				<div>
+					<label for="test-fin">{{ t('tests.plannedEnd') }}</label>
+					<input
+						id="test-fin"
+						v-model="form.planned_end"
+						type="datetime-local"
+					>
+				</div>
+			</div>
+			<p
+				v-if="error"
+				role="alert"
 			>
-				<option
-					v-for="organisation in managed"
-					:key="organisation.id"
-					:value="organisation.id"
-				>
-					{{ organisation.name }}
-				</option>
-			</select>
-			<label for="test-reference">{{ t('tests.reference') }}</label>
-			<input
-				id="test-reference"
-				v-model="form.reference"
-				required
-				maxlength="64"
-			>
-			<label for="test-titre">{{ t('tests.title') }}</label>
-			<input
-				id="test-titre"
-				v-model="form.title"
-				required
-				maxlength="255"
-			>
-			<label for="test-type">{{ t('tests.type') }}</label>
-			<select
-				id="test-type"
-				v-model="form.type"
-			>
-				<option
-					v-for="type in TEST_TYPES"
-					:key="type"
-					:value="type"
-				>
-					{{ t(`tests.types.${type}`) }}
-				</option>
-			</select>
-			<label for="test-exposition">{{ t('tests.exposure') }}</label>
-			<select
-				id="test-exposition"
-				v-model="form.exposure"
-			>
-				<option
-					v-for="exposure in TEST_EXPOSURES"
-					:key="exposure"
-					:value="exposure"
-				>
-					{{ t(`tests.exposures.${exposure}`) }}
-				</option>
-			</select>
-			<label for="test-debut">{{ t('tests.plannedStart') }}</label>
-			<input
-				id="test-debut"
-				v-model="form.planned_start"
-				type="datetime-local"
-			>
-			<label for="test-fin">{{ t('tests.plannedEnd') }}</label>
-			<input
-				id="test-fin"
-				v-model="form.planned_end"
-				type="datetime-local"
-			>
-			<p>
+				{{ error }}
+			</p>
+			<div class="form-actions">
 				<button
 					type="submit"
 					:disabled="busy"
@@ -220,7 +262,14 @@ onMounted(load)
 						:busy="busy"
 					/>{{ t('tests.create') }}
 				</button>
-			</p>
+				<button
+					type="button"
+					class="quiet"
+					@click="cancelCreation"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
 		</fieldset>
 	</form>
 
@@ -241,10 +290,12 @@ onMounted(load)
 				v-model="filters.search"
 				type="search"
 			>
-			<label for="tests-filtre-organisation">{{ t('tests.filterOrganisation') }}</label>
+			<!-- Libellés courts à l'écran ; le nom lu précise qu'il s'agit d'un filtre, et non du champ de la création. -->
+			<label for="tests-filtre-organisation">{{ t('tests.organisation') }}</label>
 			<select
 				id="tests-filtre-organisation"
 				v-model="filters.tenant"
+				:aria-label="t('tests.filterOrganisation')"
 			>
 				<option value="">
 					{{ t('tests.allOrganisations') }}
@@ -257,10 +308,11 @@ onMounted(load)
 					{{ organisation.name }}
 				</option>
 			</select>
-			<label for="tests-filtre-statut">{{ t('tests.filterStatus') }}</label>
+			<label for="tests-filtre-statut">{{ t('tests.status') }}</label>
 			<select
 				id="tests-filtre-statut"
 				v-model="filters.status"
+				:aria-label="t('tests.filterStatus')"
 			>
 				<option value="open">
 					{{ t('tests.openTests') }}
@@ -330,8 +382,10 @@ onMounted(load)
 						:class="statusTag(test.status)"
 					>{{ t(`tests.statuses.${test.status}`) }}</span>
 				</td>
-				<td>{{ period(test) }}</td>
-				<td>
+				<td class="sentence-case">
+					{{ period(test) }}
+				</td>
+				<td class="sentence-case">
 					<span
 						v-if="test.risk.max_score !== null && test.risk.max_severity !== null"
 						class="tag"
@@ -345,3 +399,26 @@ onMounted(load)
 		</tbody>
 	</table>
 </template>
+
+<style scoped>
+/* Création : cadre sur toute la largeur, champs deux par deux à la largeur de leur colonne. */
+.new-test {
+	align-self: stretch;
+	margin-block-start: 0;
+}
+
+.fields {
+	gap: 0.5lh 2ch;
+	width: 100%;
+	max-width: 122ch;
+}
+
+.fields > .wide {
+	grid-column: 1 / -1;
+}
+
+.fields input,
+.fields select {
+	width: 100%;
+}
+</style>

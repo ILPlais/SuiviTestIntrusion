@@ -1,7 +1,7 @@
 /**
  * Dépôt d'une preuve chiffrée de bout en bout (ged-chiffree-3) : un chef de
- * projet ouvre un test (il entre dans l'équipe), dépose un fichier depuis
- * l'écran Documents ; le Worker le chiffre pour l'équipe et l'envoie par
+ * projet ouvre un test (il entre dans l'équipe), ouvre le formulaire de dépôt
+ * de l'écran Documents et y dépose un fichier ; le Worker le chiffre pour l'équipe et l'envoie par
  * parties, le serveur vérifie la taille et le hash, puis la preuve apparaît,
  * lisible par son auteur. Il l'ouvre (ged-chiffree-4) : déchiffrement dans le
  * Worker de session, aperçu du texte, téléchargement sous son nom d'origine.
@@ -74,6 +74,7 @@ async function openTestDocuments(page: Page): Promise<{ organisation: string, re
 	const reference = `PT-${randomUUID().slice(0, 8)}`
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -100,6 +101,7 @@ async function openTestDocuments(page: Page): Promise<{ organisation: string, re
  * @param text Contenu du fichier.
  */
 async function deposit(page: Page, name: string, text: string): Promise<void> {
+	await page.getByRole('button', { name: fr.documents.openUpload }).click()
 	await page.getByLabel(fr.documents.file).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
 	await page.getByRole('button', { name: fr.documents.upload }).click()
 	await expect(page.getByText(fr.documents.uploaded.replace('{name}', name))).toBeVisible({ timeout: 30_000 })
@@ -111,6 +113,7 @@ test('un membre de l’équipe dépose une preuve chiffrée dans son navigateur'
 	const reference = `PT-${randomUUID().slice(0, 8)}`
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -127,6 +130,11 @@ test('un membre de l’équipe dépose une preuve chiffrée dans son navigateur'
 	await expect(page.getByText(fr.documents.empty)).toBeVisible()
 	await expectNoAccessibilityViolations(page)
 
+	// Le formulaire de dépôt s'ouvre à la demande et se referme après le dépôt.
+	await expect(page.getByLabel(fr.documents.file)).toHaveCount(0)
+	await page.getByRole('button', { name: fr.documents.openUpload }).click()
+	await expectNoAccessibilityViolations(page)
+
 	// Preuve en texte : 300 Kio, au-delà d'un bloc de chiffrement (256 Kio).
 	await page.getByLabel(fr.documents.file).setInputFiles({
 		name: 'dump-config-cms.txt',
@@ -136,6 +144,7 @@ test('un membre de l’équipe dépose une preuve chiffrée dans son navigateur'
 	await page.getByRole('button', { name: fr.documents.upload }).click()
 
 	await expect(page.getByText(fr.documents.uploaded.replace('{name}', 'dump-config-cms.txt'))).toBeVisible({ timeout: 30_000 })
+	await expect(page.getByLabel(fr.documents.file)).toHaveCount(0)
 	const row = page.getByRole('row', { name: /dump-config-cms\.txt/ })
 	await expect(row).toContainText('text/plain')
 	await expect(row).toContainText(fr.documents.wholeTest)
@@ -165,6 +174,7 @@ test('le chef de projet partage une preuve au client final, qui la lit, puis ré
 	// Accès accordé : une demande de partage part aux détenteurs.
 	const row = page.getByRole('row', { name: /rapport-flash\.txt/ })
 	await row.getByRole('button', { name: fr.documents.shares.manageFor.replace('{name}', 'rapport-flash.txt') }).click()
+	await page.getByRole('button', { name: fr.documents.shares.open }).click()
 	await page.getByLabel(fr.documents.shares.account).selectOption({ label: 'Cliente GED' })
 	await page.getByRole('button', { name: fr.documents.shares.grant }).click()
 	await expect(page.getByRole('heading', { name: fr.documents.shares.heading })).toBeVisible()
@@ -216,6 +226,7 @@ test('un exécutable est refusé avant tout envoi, puis accepté avec confirmati
 	// En-tête PE (« MZ ») déguisé en image : le vrai type prime sur le nom (13.08).
 	const executable = Buffer.concat([Buffer.from([0x4d, 0x5a, 0x90, 0x00]), Buffer.alloc(512)])
 
+	await page.getByRole('button', { name: fr.documents.openUpload }).click()
 	await page.getByLabel(fr.documents.file).setInputFiles({ name: 'capture.png', mimeType: 'image/png', buffer: executable })
 	await expect(page.getByText(fr.documents.rejections.executable.replace('{name}', 'capture.png'))).toBeVisible()
 	await expect(page.getByRole('button', { name: fr.documents.upload })).toBeDisabled()
@@ -227,6 +238,7 @@ test('un exécutable est refusé avant tout envoi, puis accepté avec confirmati
 	await page.getByRole('link', { name: fr.testMenu.documents, exact: true }).click()
 	await expect(page.getByText(fr.documents.empty)).toBeVisible()
 
+	await page.getByRole('button', { name: fr.documents.openUpload }).click()
 	await page.getByLabel(fr.documents.file).setInputFiles({ name: 'outil.exe', mimeType: 'application/x-msdownload', buffer: executable })
 	await expect(page.getByText(fr.documents.malicious.detected)).toBeVisible()
 	await expect(page.getByRole('button', { name: fr.documents.upload })).toBeDisabled()
@@ -257,6 +269,7 @@ test('au retrait d’un testeur, le propriétaire rechiffre les documents qu’i
 	const tester = await context.newPage()
 	await signedIn(tester, 'Testeur GED', `$user->forceFill(["is_instance_admin" => false])->save(); $user->tenants()->attach(App\\Models\\Tenant::where("name", "${organisation}")->firstOrFail()->id, ["role" => "tester"]);`)
 	await page.getByRole('link', { name: fr.testMenu.synthesis }).click()
+	await page.getByRole('button', { name: fr.team.open }).click()
 	await page.getByLabel(fr.team.addLabel).selectOption({ label: fr.team.candidate.replace('{name}', 'Testeur GED').replace('{role}', fr.roles.tester) })
 	await page.getByRole('button', { name: fr.team.add }).click()
 	await expect(page.getByText(fr.team.added)).toBeVisible()
@@ -295,14 +308,19 @@ test('mots-clés, commentaires, recherche et nouvelle version d’une preuve', a
 	await deposit(page, 'regles-pare-feu.txt', 'permit any any\n')
 	await deposit(page, 'scan-ports.txt', '22/tcp open\n')
 
-	// Métadonnées en clair : l'avertissement est affiché avant toute saisie.
+	// Métadonnées en clair : l'avertissement est affiché avant chaque saisie.
 	const list = page.getByRole('table', { name: fr.documents.caption })
 	const row = list.getByRole('row', { name: /regles-pare-feu\.txt/ })
 	await row.getByRole('button', { name: fr.documents.details.openFor.replace('{name}', 'regles-pare-feu.txt') }).click()
-	await expect(page.getByText(fr.documents.details.clearWarning)).toBeVisible()
-	await page.getByLabel(fr.documents.details.keywords).fill('Pare-feu, règles')
-	await page.getByRole('button', { name: fr.documents.details.saveKeywords }).click()
-	await expect(page.getByLabel(fr.documents.details.keywords)).toHaveValue('pare-feu, règles')
+	const details = page.getByRole('region', { name: fr.documents.details.heading.replace('{name}', 'regles-pare-feu.txt') })
+	await details.getByRole('button', { name: fr.documents.details.editKeywords }).click()
+	await expect(details.getByText(fr.documents.details.clearWarning)).toBeVisible()
+	await details.getByLabel(fr.documents.details.keywords).fill('Pare-feu, règles')
+	await details.getByRole('button', { name: fr.documents.details.saveKeywords }).click()
+	await expect(details.getByText('pare-feu', { exact: true })).toBeVisible()
+	await details.getByRole('button', { name: fr.documents.details.openComment }).click()
+	await expect(details.getByText(fr.documents.details.clearWarning)).toBeVisible()
+	await expectNoAccessibilityViolations(page)
 	await page.getByLabel(fr.documents.details.newComment).fill('Règle « permit any any » en tête de liste')
 	await page.getByRole('button', { name: fr.documents.details.addComment }).click()
 	await expect(page.getByText('Règle « permit any any » en tête de liste')).toBeVisible()
@@ -321,6 +339,7 @@ test('mots-clés, commentaires, recherche et nouvelle version d’une preuve', a
 	await expect(list.getByRole('row', { name: /scan-ports\.txt/ })).toBeVisible()
 
 	// Nouvelle version, chiffrée pour les détenteurs : l'ancienne reste lisible.
+	await page.getByRole('button', { name: fr.documents.details.openVersion }).click()
 	await page.getByLabel(fr.documents.details.newVersion).setInputFiles({ name: 'regles-pare-feu-v2.txt', mimeType: 'text/plain', buffer: Buffer.from('deny any any\n') })
 	await page.getByRole('button', { name: fr.documents.details.uploadVersion }).click()
 	await expect(page.getByText(fr.documents.details.versionUploaded.replace('{version}', '2'))).toBeVisible({ timeout: 30_000 })

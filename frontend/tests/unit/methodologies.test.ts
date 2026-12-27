@@ -2,7 +2,8 @@
  * Méthodologies d'un test (engagement-6, 11.13) : alerte sur une méthodologie
  * qui n'est plus maintenue, à la sélection comme une fois déclarée ;
  * entrée du catalogue proposée une seule fois, « Autre » toujours ;
- * correspondance des phases affichée par phase interne.
+ * correspondance des phases affichée par phase interne ; déclaration et
+ * modification ouvertes à la demande, une seule à la fois.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -80,6 +81,19 @@ async function mountMethodologies(canManage = true) {
 	return wrapper
 }
 
+/**
+ * Monte le composant et ouvre la déclaration, fermée au départ.
+ *
+ * @returns Le composant monté, déclaration ouverte.
+ */
+async function mountDeclaring() {
+	const wrapper = await mountMethodologies()
+	expect(wrapper.find('form').exists()).toBe(false)
+	await wrapper.get('button[aria-expanded]').trigger('click')
+
+	return wrapper
+}
+
 describe('needsMaintenanceWarning', () => {
 	it('signale une méthodologie non maintenue ou non révisée, pas une active ni « Autre »', () => {
 		expect(needsMaintenanceWarning({ maintenance: 'unmaintained' })).toBe(true)
@@ -97,7 +111,7 @@ describe('TestMethodologies', () => {
 	})
 
 	it('alerte dès la sélection d\'une méthodologie qui n\'est plus maintenue', async () => {
-		const wrapper = await mountMethodologies()
+		const wrapper = await mountDeclaring()
 
 		await wrapper.find('#methodologie-choix').setValue('ptes')
 
@@ -120,11 +134,12 @@ describe('TestMethodologies', () => {
 		expect(wrapper.find('tbody ul').text()).toBe('Énumération → Vulnerability Analysis')
 		// Lecture seule : ni formulaire ni bouton.
 		expect(wrapper.find('form').exists()).toBe(false)
+		expect(wrapper.find('button').exists()).toBe(false)
 	})
 
 	it('ne propose plus une entrée déjà déclarée, mais toujours « Autre »', async () => {
 		vi.mocked(fetchMethodologies).mockResolvedValue([declared({})])
-		const wrapper = await mountMethodologies()
+		const wrapper = await mountDeclaring()
 
 		const codes = wrapper.findAll('#methodologie-choix option').map((option) => option.attributes('value'))
 		expect(codes).toEqual(['', 'ptes', 'other'])
@@ -132,16 +147,33 @@ describe('TestMethodologies', () => {
 
 	it('demande un nom pour « Autre » et envoie la version et la date saisies', async () => {
 		vi.mocked(declareMethodology).mockResolvedValue(declared({ id: 'M3', code: 'other', name: 'TIBER-EU', maintenance: null }))
-		const wrapper = await mountMethodologies()
+		const wrapper = await mountDeclaring()
 
 		await wrapper.find('#methodologie-choix').setValue('other')
 		expect(wrapper.find('#methodologie-autre-nom').attributes('required')).toBeDefined()
 		await wrapper.find('#methodologie-autre-nom').setValue(' TIBER-EU ')
 		await wrapper.find('#methodologie-autre-version').setValue('2025')
-		await wrapper.findAll('form').at(-1)?.trigger('submit')
+		await wrapper.get('form').trigger('submit')
 		await flushPromises()
 
 		expect(declareMethodology).toHaveBeenCalledWith('T', { code: 'other', name: 'TIBER-EU', version: '2025', published: null })
+		expect(wrapper.find('form').exists()).toBe(false)
+	})
+
+	it('n\'ouvre qu\'un formulaire à la fois ; « Annuler » le referme et oublie la saisie', async () => {
+		vi.mocked(fetchMethodologies).mockResolvedValue([declared({})])
+		const wrapper = await mountDeclaring()
+		await wrapper.get('#methodologie-choix').setValue('ptes')
+
+		// Seul le tableau des méthodologies a des boutons dans ses lignes.
+		await wrapper.get('tbody button').trigger('click')
+		expect(wrapper.findAll('form')).toHaveLength(1)
+		expect(wrapper.find('#methodologie-choix').exists()).toBe(false)
+
+		await wrapper.get('form button[type="button"]').trigger('click')
+		expect(wrapper.find('form').exists()).toBe(false)
+		await wrapper.get('button[aria-expanded]').trigger('click')
+		expect((wrapper.get('#methodologie-choix').element as HTMLSelectElement).value).toBe('')
 	})
 
 	it('présente la correspondance à modifier phase par phase, dans l\'ordre des phases', async () => {

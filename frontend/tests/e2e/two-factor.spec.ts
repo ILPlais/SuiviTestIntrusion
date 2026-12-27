@@ -84,6 +84,13 @@ test('activation de la double authentification, puis connexion par code de secou
 	await page.getByRole('button', { name: fr.security.done }).click()
 	await expect(page.getByText(fr.security.enabled)).toBeVisible()
 
+	// Le code n'est demandé qu'une fois l'action choisie.
+	await expect(page.getByLabel(fr.security.codeForAction)).toHaveCount(0)
+	await page.getByRole('button', { name: fr.security.openDisable }).click()
+	await expect(page.getByLabel(fr.security.codeForAction)).toBeVisible()
+	await page.getByRole('button', { name: fr.common.cancel }).click()
+	await expect(page.getByLabel(fr.security.codeForAction)).toHaveCount(0)
+
 	await page.getByRole('button', { name: fr.auth.logout }).click()
 	await page.getByLabel(fr.auth.email).fill(email)
 	await page.getByLabel(fr.auth.password).fill(PASSWORD)

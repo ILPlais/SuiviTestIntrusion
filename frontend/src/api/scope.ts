@@ -4,6 +4,8 @@
  * test, applications avec leur hébergement et leurs comptes, ressources cloud).
  */
 
+import type { CheckOption } from '../utils/checkMenu'
+
 /** Type d'un objet du périmètre en V1. */
 export type ScopeObjectType = 'host' | 'service' | 'account' | 'application' | 'cloud_resource'
 
@@ -235,4 +237,33 @@ export function groupScope(objects: readonly ScopeObject[]): GroupedScope {
 		cloudResources: cloudResources.sort(byLabel),
 		orphans,
 	}
+}
+
+/** Ordre des types dans les menus de choix des cibles. */
+const OPTION_ORDER: readonly ScopeObjectType[] = ['host', 'service', 'account', 'application', 'cloud_resource']
+
+/**
+ * Objets du périmètre proposés par un menu de choix (cibles d'une tâche ou
+ * d'une exécution, composants d'une vulnérabilité) : groupés par type, un
+ * service ou un compte avec la machine qui le porte, sans quoi deux
+ * « 443/tcp https » ne se distinguent pas, et les exclus signalés.
+ *
+ * @param objects Objets du périmètre.
+ * @param t Fonction de traduction.
+ * @returns Les choix du menu.
+ */
+export function scopeOptions(objects: readonly ScopeObject[], t: (key: string, values?: Record<string, unknown>) => string): CheckOption[] {
+	const labels = new Map(objects.map((object) => [object.id, object.label]))
+
+	return OPTION_ORDER.flatMap((type) => objects.filter((object) => object.type === type).map((object) => {
+		const parent = object.parent_id === null ? undefined : labels.get(object.parent_id)
+		const short = parent === undefined ? object.label : t('scope.optionOn', { label: object.label, parent })
+
+		return {
+			value: object.id,
+			label: object.included ? short : t('scope.optionExcluded', { label: short }),
+			short,
+			group: t(`scope.optionGroups.${type}`),
+		}
+	}))
 }

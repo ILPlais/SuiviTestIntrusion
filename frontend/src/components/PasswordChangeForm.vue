@@ -3,6 +3,7 @@
 	crypto vérifie le mot de passe actuel en ouvrant la copie 1, la rechiffre
 	avec le nouveau et calcule les deux valeurs d'authentification. Seule la
 	copie 1 change : fichiers, clé publique et clé de récupération restent.
+	Le formulaire s'ouvre à la demande.
 -->
 <script setup lang="ts">
 import { ref } from 'vue'
@@ -10,12 +11,15 @@ import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
 import { CryptoError } from '../crypto'
 import { useAuthStore } from '../stores/auth'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 import NewPasswordFields from './NewPasswordFields.vue'
 
 const { t } = useI18n()
 const auth = useAuthStore()
 
+/** Vrai quand le formulaire est ouvert. */
+const editing = ref(false)
 const current = ref('')
 const password = ref('')
 const valid = ref(false)
@@ -45,13 +49,29 @@ function describe(caught: unknown): string {
 	return t('auth.unexpected')
 }
 
-/** Change le mot de passe, puis efface les champs. */
+/** Ouvre le formulaire. */
+function open(): void {
+	done.value = false
+	editing.value = true
+}
+
+/** Referme le formulaire et oublie la saisie. */
+function close(): void {
+	editing.value = false
+	current.value = ''
+	password.value = ''
+	valid.value = false
+	error.value = null
+}
+
+/** Change le mot de passe, referme le formulaire, puis efface les champs. */
 async function submit(): Promise<void> {
 	busy.value = true
 	error.value = null
 	done.value = false
 	try {
 		await auth.changePassword(current.value, password.value)
+		close()
 		done.value = true
 	} catch (caught) {
 		error.value = describe(caught)
@@ -64,31 +84,16 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-	<h3>{{ t('vault.passwordHeading') }}</h3>
-	<p>{{ t('vault.passwordIntro') }}</p>
-	<form @submit.prevent="submit">
-		<p>
-			<label for="password-current">{{ t('vault.currentPassword') }}</label>
-			<input
-				id="password-current"
-				v-model="current"
-				type="password"
-				autocomplete="current-password"
-				required
-			>
-		</p>
-		<NewPasswordFields
-			v-model="password"
-			v-model:valid="valid"
-			id-prefix="password-change"
-			:email="auth.user?.email ?? ''"
-		/>
-		<p
-			v-if="error"
-			role="alert"
+	<section
+		class="panel"
+		aria-labelledby="mot-de-passe-titre"
+	>
+		<h3
+			id="mot-de-passe-titre"
+			class="panel-title"
 		>
-			{{ error }}
-		</p>
+			{{ t('vault.passwordHeading') }}
+		</h3>
 		<p
 			v-if="done"
 			role="status"
@@ -96,13 +101,60 @@ async function submit(): Promise<void> {
 			{{ t('vault.changed') }}
 		</p>
 		<button
-			type="submit"
-			:disabled="busy || !current || !valid"
+			v-if="!editing"
+			type="button"
+			class="quiet"
+			@click="open"
 		>
-			<ActionIcon
-				name="save"
-				:busy="busy"
-			/>{{ busy ? t('vault.changing') : t('vault.change') }}
+			<ActionIcon name="edit" />{{ t('vault.openPassword') }}
 		</button>
-	</form>
+		<form
+			v-else
+			v-focus-first
+			@submit.prevent="submit"
+		>
+			<p>{{ t('vault.passwordIntro') }}</p>
+			<p>
+				<label for="password-current">{{ t('vault.currentPassword') }}</label>
+				<input
+					id="password-current"
+					v-model="current"
+					type="password"
+					autocomplete="current-password"
+					required
+				>
+			</p>
+			<NewPasswordFields
+				v-model="password"
+				v-model:valid="valid"
+				id-prefix="password-change"
+				:email="auth.user?.email ?? ''"
+			/>
+			<p
+				v-if="error"
+				role="alert"
+			>
+				{{ error }}
+			</p>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="busy || !current || !valid"
+				>
+					<ActionIcon
+						name="save"
+						:busy="busy"
+					/>{{ busy ? t('vault.changing') : t('vault.change') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					:disabled="busy"
+					@click="close"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
+		</form>
+	</section>
 </template>

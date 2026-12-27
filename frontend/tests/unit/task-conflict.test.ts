@@ -3,7 +3,7 @@
  * conflit, l'avertissement prend le focus et la saisie reste ; un statut visé
  * qui n'est plus permis n'est jamais remplacé d'office ; une prise refusée
  * n'annonce pas un conflit de saisie ; un compte devenu indisponible sort de
- * l'attribution en préparation.
+ * l'attribution en préparation. Statut et attribution s'ouvrent à la demande.
  */
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -116,6 +116,28 @@ function button(wrapper: VueWrapper, text: string) {
 	return wrapper.findAll('button').filter((candidate) => candidate.text() === text)[0]!
 }
 
+describe('changement de statut à la demande', () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		document.body.replaceChildren()
+	})
+
+	it('s\'ouvre sans statut choisi d\'avance, et s\'annule', async () => {
+		const wrapper = await openTask(TASK)
+		expect(wrapper.find('#tache-statut').exists()).toBe(false)
+
+		await button(wrapper, fr.tasks.changeStatus).trigger('click')
+		expect((wrapper.get('#tache-statut').element as HTMLSelectElement).value).toBe('')
+		await wrapper.get('#tache-statut').setValue('done')
+		await button(wrapper, fr.common.cancel).trigger('click')
+		expect(wrapper.find('#tache-statut').exists()).toBe(false)
+
+		await button(wrapper, fr.tasks.changeStatus).trigger('click')
+		expect((wrapper.get('#tache-statut').element as HTMLSelectElement).value).toBe('')
+		expect(vi.mocked(changeTaskStatus)).not.toHaveBeenCalled()
+	})
+})
+
 describe('conflit sur la fiche d\'une tâche', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
@@ -124,6 +146,7 @@ describe('conflit sur la fiche d\'une tâche', () => {
 
 	it('garde le statut et le résultat préparés, et l\'avertissement prend le focus', async () => {
 		const wrapper = await openTask(TASK)
+		await button(wrapper, fr.tasks.changeStatus).trigger('click')
 		await wrapper.get('#tache-statut').setValue('done')
 		await wrapper.get('#tache-resultat-fin').setValue('not_vulnerable')
 		vi.mocked(changeTaskStatus).mockRejectedValueOnce(CONFLICT)
@@ -142,10 +165,13 @@ describe('conflit sur la fiche d\'une tâche', () => {
 		await flushPromises()
 		expect(vi.mocked(changeTaskStatus)).toHaveBeenLastCalledWith('T1', 'done', null, 'not_vulnerable', 2)
 		expect(wrapper.find('[role=alert]').exists()).toBe(false)
+		// Appliqué, le changement de statut se referme.
+		expect(wrapper.find('#tache-statut').exists()).toBe(false)
 	})
 
 	it('demande un nouveau choix quand le statut visé n\'est plus permis', async () => {
 		const wrapper = await openTask(TASK)
+		await button(wrapper, fr.tasks.changeStatus).trigger('click')
 		await wrapper.get('#tache-statut').setValue('done')
 		vi.mocked(changeTaskStatus).mockRejectedValueOnce(CONFLICT)
 		vi.mocked(fetchTask).mockResolvedValueOnce({ ...TASK, status: 'done', version: 2, updated_by: 'Bob Leroy', transitions: ['in_progress'] })
@@ -174,6 +200,7 @@ describe('conflit sur la fiche d\'une tâche', () => {
 		const alice = { id: 1, name: 'Alice Durand' }
 		const bob = { id: 2, name: 'Bob Leroy' }
 		const wrapper = await openTask({ ...TASK, can_assign: true, assignable: [alice, bob] })
+		await button(wrapper, fr.tasks.assignOpen).trigger('click')
 		for (const box of wrapper.findAll('input[type=checkbox]')) {
 			await box.setValue(true)
 		}

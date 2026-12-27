@@ -1,12 +1,14 @@
 <!--
 	Synthèse d'un test (socle-9, maquette 02 de 15.01) : risque global, fiche du
-	test et changement de statut, équipe (engagement-9), historique ; dans le gabarit TestLayout, qui
-	porte le titre, le bandeau et le menu.
+	test à côté des vulnérabilités par phase, équipe (engagement-9), commentaires,
+	puis les deux historiques, repliés ; dans le gabarit TestLayout, qui porte le
+	titre, le bandeau et le menu.
 
 	Fiche d'un test d'intrusion (engagement-2, 11.05, 11.08) : lecture pour tous
 	les membres de l'organisation, avec les phases et l'historique des statuts ;
 	modification et changement de statut par un chef de projet de l'organisation
-	ou un administrateur ; suppression par un administrateur.
+	ou un administrateur ; suppression par un administrateur. Les deux formulaires
+	s'ouvrent à la demande, un seul à la fois, dans le cadre de la fiche.
 
 	Alerte au passage « En cours » (engagement-7) : ressources cloud incluses
 	dont l'autorisation du fournisseur (référence et date) n'est pas tracée.
@@ -19,6 +21,7 @@ import { ApiError, deleteJson, getJson, patchJson, postJson } from '../api/clien
 import { TEST_EXPOSURES, TEST_STATUSES, TEST_TYPES, type PenetrationTest, type StatusChange, type TestExposure, type TestStatus, type TestType } from '../api/penetrationTests'
 import { useAuthStore } from '../stores/auth'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
+import { vFocusFirst } from '../utils/focusFirst'
 import { TEST_CONTEXT } from '../api/testContext'
 import ActionIcon from '../components/ActionIcon.vue'
 import RiskSummary from '../components/RiskSummary.vue'
@@ -44,7 +47,10 @@ watch(test, () => {
 	historyRevision.value++
 })
 const missing = ref(false)
-const editing = ref(false)
+/** Formulaire ouvert dans le cadre de la fiche, un seul à la fois. */
+const action = ref<'none' | 'edit' | 'status'>('none')
+/** Historique des statuts : replié tant qu'on ne le demande pas, comme ChangeHistory. */
+const historyOpen = ref(false)
 const form = ref({
 	reference: '',
 	title: '',
@@ -88,6 +94,25 @@ function historyLine(change: StatusChange): string {
 }
 
 /**
+ * Ouvre un formulaire dans le cadre de la fiche ; les messages de l'action
+ * précédente ne le concernent pas.
+ *
+ * @param kind Modification de la fiche ou changement de statut.
+ */
+function openForm(kind: 'edit' | 'status'): void {
+	action.value = kind
+	message.value = null
+	error.value = null
+}
+
+/** Referme le formulaire ouvert et oublie sa saisie (edit() repart de la fiche enregistrée). */
+function closeForm(): void {
+	action.value = 'none'
+	transition.value = { status: '', comment: '' }
+	error.value = null
+}
+
+/**
  * Charge la fiche ; un test étranger ou inconnu donne « introuvable ».
  *
  * @param id Identifiant du test.
@@ -97,10 +122,9 @@ async function load(id: string): Promise<void> {
 	// ouvert, messages, saisie de statut).
 	test.value = null
 	missing.value = false
-	editing.value = false
 	message.value = null
-	error.value = null
-	transition.value = { status: '', comment: '' }
+	historyOpen.value = false
+	closeForm()
 	try {
 		const received = (await getJson<{ data: PenetrationTest }>(`/tests/${encodeURIComponent(id)}`)).data
 		// Réponse d'une fiche quittée entre-temps : ignorée.
@@ -127,13 +151,13 @@ function edit(): void {
 			planned_start: toLocalInput(test.value.planned_start),
 			planned_end: toLocalInput(test.value.planned_end),
 		}
-		editing.value = true
-		message.value = null
+		openForm('edit')
 	}
 }
 
 /**
- * Exécute une requête d'écriture, puis affiche la fiche renvoyée et un message.
+ * Exécute une requête d'écriture, puis referme le formulaire et affiche la fiche
+ * renvoyée et un message. En cas d'erreur, il reste ouvert, saisie à corriger.
  *
  * @param request Requête qui renvoie la fiche à jour.
  * @param done Message à annoncer en cas de succès.
@@ -149,7 +173,7 @@ async function write(request: () => Promise<{ data: PenetrationTest }>, done: st
 			return
 		}
 		test.value = received
-		editing.value = false
+		closeForm()
 		message.value = done
 		void context?.refresh()
 	} catch (caught) {
@@ -174,11 +198,6 @@ async function changeStatus(): Promise<void> {
 		status: transition.value.status,
 		comment: transition.value.comment || null,
 	}), t('tests.statusChanged'))
-	// La saisie n'est vidée qu'après un changement réussi : en cas d'erreur, elle
-	// reste à corriger.
-	if (!error.value) {
-		transition.value = { status: '', comment: '' }
-	}
 }
 
 /** Supprime le test après confirmation, puis revient à la liste. */
@@ -202,22 +221,15 @@ watch(() => props.id, load, { immediate: true })
 </script>
 
 <template>
+	<!-- Échec du chargement ; les messages de la fiche s'affichent dans son cadre. -->
 	<p
-		v-if="error"
+		v-if="error && !test"
 		role="alert"
 	>
 		{{ error }}
 	</p>
-	<p
-		v-if="message"
-		role="status"
-	>
-		{{ message }}
-	</p>
 	<template v-if="test">
-		<RiskSummary :test-id="test.id" />
-
-		<div class="grid-2">
+		<RiskSummary :test-id="test.id">
 			<section
 				class="panel"
 				aria-labelledby="test-fiche-titre"
@@ -226,79 +238,174 @@ watch(() => props.id, load, { immediate: true })
 					id="test-fiche-titre"
 					class="panel-title"
 				>
-					{{ t('tests.sheet') }}
+					{{ action === 'status' ? t('tests.changeStatus') : t('tests.sheet') }}
 				</h3>
+				<p
+					v-if="error"
+					role="alert"
+				>
+					{{ error }}
+				</p>
+				<p
+					v-if="message"
+					role="status"
+				>
+					{{ message }}
+				</p>
 				<form
-					v-if="editing"
+					v-if="action === 'edit'"
+					v-focus-first
 					@submit.prevent="save"
 				>
-					<label for="test-reference">{{ t('tests.reference') }}</label>
-					<input
-						id="test-reference"
-						v-model="form.reference"
-						required
-						maxlength="64"
-					>
-					<label for="test-titre">{{ t('tests.title') }}</label>
-					<input
-						id="test-titre"
-						v-model="form.title"
-						required
-						maxlength="255"
-					>
-					<label for="test-type">{{ t('tests.type') }}</label>
+					<div class="grid-2 fields">
+						<div class="wide">
+							<label for="test-reference">{{ t('tests.reference') }}</label>
+							<input
+								id="test-reference"
+								v-model="form.reference"
+								required
+								maxlength="64"
+							>
+						</div>
+						<div class="wide">
+							<label for="test-titre">{{ t('tests.title') }}</label>
+							<input
+								id="test-titre"
+								v-model="form.title"
+								required
+								maxlength="255"
+							>
+						</div>
+						<div>
+							<label for="test-type">{{ t('tests.type') }}</label>
+							<select
+								id="test-type"
+								v-model="form.type"
+							>
+								<option
+									v-for="type in TEST_TYPES"
+									:key="type"
+									:value="type"
+								>
+									{{ t(`tests.types.${type}`) }}
+								</option>
+							</select>
+						</div>
+						<div>
+							<label for="test-exposition">{{ t('tests.exposure') }}</label>
+							<select
+								id="test-exposition"
+								v-model="form.exposure"
+							>
+								<option
+									v-for="exposure in TEST_EXPOSURES"
+									:key="exposure"
+									:value="exposure"
+								>
+									{{ t(`tests.exposures.${exposure}`) }}
+								</option>
+							</select>
+						</div>
+						<div>
+							<label for="test-debut">{{ t('tests.plannedStart') }}</label>
+							<input
+								id="test-debut"
+								v-model="form.planned_start"
+								type="datetime-local"
+							>
+						</div>
+						<div>
+							<label for="test-fin">{{ t('tests.plannedEnd') }}</label>
+							<input
+								id="test-fin"
+								v-model="form.planned_end"
+								type="datetime-local"
+							>
+						</div>
+					</div>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="save"
+								:busy="busy"
+							/>{{ t('common.save') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							@click="closeForm"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
+				</form>
+				<form
+					v-else-if="action === 'status'"
+					v-focus-first
+					@submit.prevent="changeStatus"
+				>
+					<label for="test-nouveau-statut">{{ t('tests.newStatus') }}</label>
 					<select
-						id="test-type"
-						v-model="form.type"
+						id="test-nouveau-statut"
+						v-model="transition.status"
+						required
 					>
 						<option
-							v-for="type in TEST_TYPES"
-							:key="type"
-							:value="type"
+							value=""
+							disabled
 						>
-							{{ t(`tests.types.${type}`) }}
+							{{ t('tests.chooseStatus') }}
 						</option>
-					</select>
-					<label for="test-exposition">{{ t('tests.exposure') }}</label>
-					<select
-						id="test-exposition"
-						v-model="form.exposure"
-					>
 						<option
-							v-for="exposure in TEST_EXPOSURES"
-							:key="exposure"
-							:value="exposure"
+							v-for="status in targets"
+							:key="status"
+							:value="status"
 						>
-							{{ t(`tests.exposures.${exposure}`) }}
+							{{ t(`tests.statuses.${status}`) }}
 						</option>
 					</select>
-					<label for="test-debut">{{ t('tests.plannedStart') }}</label>
-					<input
-						id="test-debut"
-						v-model="form.planned_start"
-						type="datetime-local"
+					<label for="test-commentaire">{{ t('tests.comment') }}</label>
+					<textarea
+						id="test-commentaire"
+						v-model="transition.comment"
+						maxlength="2000"
+					/>
+					<div
+						v-if="transition.status === 'in_progress' && test.missing_authorizations.length > 0"
+						class="warn"
+						role="alert"
 					>
-					<label for="test-fin">{{ t('tests.plannedEnd') }}</label>
-					<input
-						id="test-fin"
-						v-model="form.planned_end"
-						type="datetime-local"
-					>
-					<button
-						type="submit"
-						:disabled="busy"
-					>
-						<ActionIcon
-							name="save"
-							:busy="busy"
-						/>{{ t('common.save') }}
-					</button>
-					<button
-						type="button"
-						@click="editing = false"
-					>
-						<ActionIcon name="cancel" />{{ t('common.cancel') }}
-					</button>
+						<p>{{ t('tests.missingAuthorizations') }}</p>
+						<ul>
+							<li
+								v-for="resource in test.missing_authorizations"
+								:key="resource.id"
+							>
+								{{ resource.label }}
+							</li>
+						</ul>
+					</div>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="status"
+								:busy="busy"
+							/>{{ t('tests.applyStatus') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							@click="closeForm"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
 				</form>
 				<template v-else>
 					<dl>
@@ -309,107 +416,75 @@ watch(() => props.id, load, { immediate: true })
 							</RouterLink>
 						</dd>
 						<dt>{{ t('tests.type') }}</dt>
-						<dd>{{ t(`tests.types.${test.type}`) }}</dd>
+						<dd class="sentence-case">
+							{{ t(`tests.types.${test.type}`) }}
+						</dd>
 						<dt>{{ t('tests.exposure') }}</dt>
-						<dd>{{ t(`tests.exposures.${test.exposure}`) }}</dd>
+						<dd class="sentence-case">
+							{{ t(`tests.exposures.${test.exposure}`) }}
+						</dd>
 						<dt>{{ t('tests.status') }}</dt>
 						<dd>{{ t(`tests.statuses.${test.status}`) }}</dd>
 						<dt>{{ t('tests.plannedStart') }}</dt>
-						<dd>{{ display(test.planned_start) }}</dd>
+						<dd class="sentence-case">
+							{{ display(test.planned_start) }}
+						</dd>
 						<dt>{{ t('tests.plannedEnd') }}</dt>
-						<dd>{{ display(test.planned_end) }}</dd>
+						<dd class="sentence-case">
+							{{ display(test.planned_end) }}
+						</dd>
 						<dt>{{ t('tests.createdBy') }}</dt>
-						<dd>{{ test.created_by ?? t('common.none') }}</dd>
+						<!-- Un nom garde la casse saisie par son titulaire. -->
+						<dd :class="{ 'sentence-case': test.created_by === null }">
+							{{ test.created_by ?? t('common.none') }}
+						</dd>
 					</dl>
-					<button
-						v-if="test.can_manage"
-						type="button"
-						@click="edit"
+					<div
+						v-if="test.can_manage || auth.user?.is_instance_admin"
+						class="form-actions"
 					>
-						<ActionIcon name="edit" />{{ t('common.edit') }}
-					</button>
-					<button
-						v-if="auth.user?.is_instance_admin"
-						type="button"
-						:disabled="busy"
-						@click="remove"
-					>
-						<ActionIcon
-							name="delete"
-							:busy="busy"
-						/>{{ t('tests.delete') }}
-					</button>
+						<template v-if="test.can_manage">
+							<button
+								type="button"
+								class="quiet"
+								@click="edit"
+							>
+								<ActionIcon name="edit" />{{ t('common.edit') }}
+							</button>
+							<button
+								type="button"
+								class="quiet"
+								@click="openForm('status')"
+							>
+								<ActionIcon name="status" />{{ t('tests.openStatus') }}
+							</button>
+						</template>
+						<button
+							v-if="auth.user?.is_instance_admin"
+							type="button"
+							class="danger"
+							:disabled="busy"
+							@click="remove"
+						>
+							<ActionIcon
+								name="delete"
+								:busy="busy"
+							/>{{ t('tests.delete') }}
+						</button>
+					</div>
 				</template>
 			</section>
-
-			<form
-				v-if="test.can_manage"
-				class="panel"
-				aria-labelledby="test-statut-titre"
-				@submit.prevent="changeStatus"
-			>
-				<h3
-					id="test-statut-titre"
-					class="panel-title"
-				>
-					{{ t('tests.changeStatus') }}
-				</h3>
-				<label for="test-nouveau-statut">{{ t('tests.newStatus') }}</label>
-				<select
-					id="test-nouveau-statut"
-					v-model="transition.status"
-					required
-				>
-					<option
-						value=""
-						disabled
-					>
-						{{ t('tests.chooseStatus') }}
-					</option>
-					<option
-						v-for="status in targets"
-						:key="status"
-						:value="status"
-					>
-						{{ t(`tests.statuses.${status}`) }}
-					</option>
-				</select>
-				<label for="test-commentaire">{{ t('tests.comment') }}</label>
-				<textarea
-					id="test-commentaire"
-					v-model="transition.comment"
-					maxlength="2000"
-				/>
-				<div
-					v-if="transition.status === 'in_progress' && test.missing_authorizations.length > 0"
-					class="warn"
-					role="alert"
-				>
-					<p>{{ t('tests.missingAuthorizations') }}</p>
-					<ul>
-						<li
-							v-for="resource in test.missing_authorizations"
-							:key="resource.id"
-						>
-							{{ resource.label }}
-						</li>
-					</ul>
-				</div>
-				<button
-					type="submit"
-					:disabled="busy"
-				>
-					<ActionIcon
-						name="status"
-						:busy="busy"
-					/>{{ t('tests.applyStatus') }}
-				</button>
-			</form>
-		</div>
+		</RiskSummary>
 
 		<TestTeam
 			:test-id="test.id"
 			:can-manage="test.can_manage"
+		/>
+
+		<TeamComments
+			:subject="{ kind: 'test', id: test.id }"
+			id-prefix="test-commentaires"
+			:level="3"
 		/>
 
 		<ChangeHistory
@@ -421,13 +496,8 @@ watch(() => props.id, load, { immediate: true })
 			:level="3"
 		/>
 
-		<TeamComments
-			:subject="{ kind: 'test', id: test.id }"
-			id-prefix="test-commentaires"
-			:level="3"
-		/>
-
 		<section
+			v-if="test.status_changes.length > 0"
 			class="panel soft"
 			aria-labelledby="test-historique-titre"
 		>
@@ -437,7 +507,19 @@ watch(() => props.id, load, { immediate: true })
 			>
 				{{ t('tests.history') }}
 			</h3>
-			<ul>
+			<button
+				type="button"
+				class="link-button"
+				:aria-expanded="historyOpen"
+				:aria-controls="historyOpen ? 'test-historique-liste' : undefined"
+				@click="historyOpen = !historyOpen"
+			>
+				{{ historyOpen ? t('tests.historyCollapse') : t('tests.historyExpand', test.status_changes.length) }}
+			</button>
+			<ul
+				v-if="historyOpen"
+				id="test-historique-liste"
+			>
 				<li
 					v-for="(change, index) in test.status_changes"
 					:key="index"
@@ -448,3 +530,20 @@ watch(() => props.id, load, { immediate: true })
 		</section>
 	</template>
 </template>
+
+<style scoped>
+/* Fiche en modification : champs courts deux par deux, chacun à la largeur de sa colonne. */
+.fields {
+	gap: 0.5lh 2ch;
+	width: 100%;
+}
+
+.fields > .wide {
+	grid-column: 1 / -1;
+}
+
+.fields input,
+.fields select {
+	width: 100%;
+}
+</style>

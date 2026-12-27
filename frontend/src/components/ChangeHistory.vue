@@ -36,6 +36,8 @@ const entries = ref<HistoryEntry[]>([])
 const loading = ref(true)
 const hidden = ref(false)
 const error = ref<string | null>(null)
+/** L'historique se lit à l'occasion : il reste replié tant qu'on ne le demande pas. */
+const open = ref(false)
 
 /** Clé de rechargement : l'entité et sa révision. */
 const key = computed(() => `${props.testId}/${props.type}/${props.subjectId}/${props.revision ?? ''}`)
@@ -146,7 +148,20 @@ watch(key, () => {
 		<p v-else-if="entries.length === 0">
 			{{ t('history.none') }}
 		</p>
-		<table v-else>
+		<button
+			v-if="!loading && entries.length > 0"
+			type="button"
+			class="link-button"
+			:aria-expanded="open"
+			:aria-controls="open ? `${idPrefix}-table` : undefined"
+			@click="open = !open"
+		>
+			{{ open ? t('history.collapse') : t('history.expand', entries.length) }}
+		</button>
+		<table
+			v-if="!loading && open && entries.length > 0"
+			:id="`${idPrefix}-table`"
+		>
 			<caption class="visually-hidden">
 				{{ t('history.caption') }}
 			</caption>

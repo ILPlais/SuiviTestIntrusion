@@ -18,6 +18,7 @@ import type { ScopeObject } from '../../src/api/scope'
 import { fetchLinkCandidates } from '../../src/api/tasks'
 import NmapImport from '../../src/components/NmapImport.vue'
 import { i18n } from '../../src/i18n'
+import fr from '../../src/i18n/locales/fr.json'
 
 vi.mock('../../src/api/executions', () => ({
 	createExecution: vi.fn(),
@@ -102,6 +103,17 @@ describe('NmapImport', () => {
 		expect(wrapper.text()).toContain('203.0.113.99 (<img src=x onerror=alert(1)>)')
 		expect(wrapper.find('img').exists()).toBe(false)
 		expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(2)
+	})
+
+	it('dit pour chaque hôte les services proposés et ce qui en sera fait', async () => {
+		const wrapper = await mountWithFile(SCAN)
+		const cells = wrapper.findAll('tbody tr').map((row) => row.findAll('td').map((cell) => cell.text()))
+
+		expect(cells.map((row) => row[2])).toEqual([fr.nmap.decisions.target, fr.nmap.decisions.reported, fr.nmap.decisions.ignored])
+		expect(cells[0]?.[1]).toContain('22/tcp ssh OpenSSH')
+		// Sans version reconnue, le libellé s'arrête au nom du service.
+		expect(wrapper.findAll('tbody label')[1]!.text()).toBe('80/tcp http')
+		expect(cells[1]?.[1]).toBe(fr.nmap.noNewService)
 	})
 
 	it('importe le fichier, crée les services validés et signale la machine exclue', async () => {

@@ -32,6 +32,7 @@ async function openNewTest(page: Page): Promise<string> {
 	await expect(page.getByText('Bonjour Admin Préparation.')).toBeVisible()
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -66,6 +67,7 @@ test('le diagramme du réseau se génère depuis le périmètre et s\'enregistre
 
 	await page.getByRole('tab', { name: fr.scope.tabs.diagram }).click()
 	await expect(page.getByText(fr.diagram.emptyManage)).toBeVisible()
+	await expect(page.getByLabel(fr.diagram.sourceLabel)).toHaveCount(0)
 	await page.getByRole('button', { name: fr.diagram.generate }).click()
 	await expect(page.getByLabel(fr.diagram.sourceLabel)).toHaveValue(/srv-web01<br\/>203\.0\.113\.10<br\/>443\/tcp https/)
 	const figure = page.getByRole('figure', { name: fr.diagram.heading })
@@ -75,18 +77,21 @@ test('le diagramme du réseau se génère depuis le périmètre et s\'enregistre
 	await expect(figure).not.toContainText('<br')
 	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
 	await expect(page.getByText(fr.common.saved)).toBeVisible()
+	await expect(page.getByLabel(fr.diagram.sourceLabel)).toHaveCount(0)
 	await expectNoAccessibilityViolations(page)
 
 	// Source invalide : message de Mermaid affiché comme du texte, rien d'enregistré.
+	await page.getByRole('button', { name: fr.diagram.edit }).click()
 	await page.getByLabel(fr.diagram.sourceLabel).fill('flowchart TB\n\ta --> ')
 	await page.getByRole('button', { name: fr.diagram.preview }).click()
 	await expect(page.getByRole('alert')).toContainText(fr.diagram.invalid.replace('{error}', '').trim())
 
-	// Après rechargement, la source enregistrée revient.
+	// Après rechargement, le diagramme enregistré s'affiche seul ; sa source s'ouvre à la demande.
 	await page.reload()
 	await page.getByRole('tab', { name: fr.scope.tabs.diagram }).click()
-	await expect(page.getByLabel(fr.diagram.sourceLabel)).toHaveValue(/srv-web01/)
 	await expect(page.getByRole('figure', { name: fr.diagram.heading }).locator('svg')).toBeVisible({ timeout: 30_000 })
+	await page.getByRole('button', { name: fr.diagram.edit }).click()
+	await expect(page.getByLabel(fr.diagram.sourceLabel)).toHaveValue(/srv-web01/)
 })
 
 test('les méthodologies signalent une méthodologie non maintenue et rattachent les phases', async ({ page }) => {
@@ -96,18 +101,26 @@ test('les méthodologies signalent une méthodologie non maintenue et rattachent
 	await page.getByRole('tab', { name: fr.engagement.tabs.methodologies }).click()
 	await expect(page.getByText(fr.methodologies.empty)).toBeVisible()
 
+	await page.getByRole('button', { name: fr.methodologies.declare }).click()
 	await page.getByLabel(fr.methodologies.choose).selectOption({ label: 'PTES' })
 	await expect(page.getByRole('alert')).toContainText(fr.methodologies.warnings.unmaintained.replace('{name}', 'PTES'))
-	await page.getByRole('button', { name: fr.methodologies.declareButton }).click()
+	await page.getByRole('button', { name: fr.methodologies.declareButton, exact: true }).click()
 	await expect(page.getByText(fr.methodologies.declared)).toBeVisible()
 	const row = page.getByRole('row').filter({ hasText: 'PTES' })
 	await expect(row.getByRole('cell', { name: 'v1.1' })).toBeVisible()
 	await expect(row.getByText(fr.methodologies.maintenances.unmaintained)).toBeVisible()
 	await expect(row.getByText('Énumération → Vulnerability Analysis')).toBeVisible()
 
-	// PTES ne se déclare qu'une fois ; la correspondance du nettoyage se complète.
-	await expect(page.getByLabel(fr.methodologies.choose).locator('option', { hasText: 'PTES' })).toHaveCount(0)
+	// PTES ne se déclare qu'une fois ; la modification remplace la déclaration ouverte.
+	const choice = page.getByLabel(fr.methodologies.choose)
+	await expect(choice).toHaveCount(0)
+	await page.getByRole('button', { name: fr.methodologies.declare }).click()
+	await expect(choice).toBeVisible()
+	await expect(choice.locator('option', { hasText: 'PTES' })).toHaveCount(0)
 	await row.getByRole('button', { name: fr.methodologies.editNamed.replace('{name}', 'PTES') }).click()
+	await expect(choice).toHaveCount(0)
+
+	// La correspondance du nettoyage se complète.
 	await page.getByRole('textbox', { name: 'Nettoyage' }).fill('Reporting')
 	await page.getByRole('button', { name: fr.common.save, exact: true }).click()
 	await expect(row.getByText('Nettoyage → Reporting')).toBeVisible()
@@ -121,9 +134,11 @@ test('les objectifs sont numérotés et un numéro supprimé n\'est pas réattri
 	await expect(page.getByText(fr.objectives.empty)).toBeVisible()
 
 	for (const title of ['Prendre la main sur le site vitrine', 'Lire les données d\'un autre client']) {
+		await page.getByRole('button', { name: fr.objectives.add }).click()
 		await page.getByLabel(fr.objectives.title).fill(title)
 		await page.getByRole('button', { name: fr.objectives.create, exact: true }).click()
 		await expect(page.getByRole('cell', { name: title })).toBeVisible()
+		await expect(page.getByLabel(fr.objectives.title)).toHaveCount(0)
 	}
 	await expect(page.getByRole('tab', { name: 'Objectifs (2)' })).toBeVisible()
 
@@ -131,6 +146,7 @@ test('les objectifs sont numérotés et un numéro supprimé n\'est pas réattri
 	await page.getByRole('button', { name: fr.objectives.deleteNamed.replace('{reference}', 'O-2') }).click()
 	await expect(page.getByText(fr.objectives.deleted)).toBeVisible()
 
+	await page.getByRole('button', { name: fr.objectives.add }).click()
 	await page.getByLabel(fr.objectives.title).fill('Atteindre le réseau interne')
 	await page.getByRole('button', { name: fr.objectives.create, exact: true }).click()
 	await expect(page.getByRole('row').filter({ hasText: 'Atteindre le réseau interne' }).getByRole('rowheader')).toHaveText('O-3')

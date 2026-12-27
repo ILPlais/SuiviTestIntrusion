@@ -15,6 +15,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
 import { deleteComment, fetchThread, postComment, threadPath, type CommentMember, type CommentSubject, type TeamComment } from '../api/comments'
 import { formatDateTime } from '../utils/dates'
+import { vFocusFirst } from '../utils/focusFirst'
 import { mentionedIds, mentionSegments } from '../utils/mentions'
 import ActionIcon from './ActionIcon.vue'
 import LoadingThrobber from './LoadingThrobber.vue'
@@ -34,6 +35,8 @@ const comments = ref<TeamComment[]>([])
 const mentionable = ref<CommentMember[]>([])
 /** Membres choisis dans la liste pendant la saisie. */
 const chosen = ref<CommentMember[]>([])
+/** Vrai pendant la saisie d'un commentaire, ouverte à la demande. */
+const writing = ref(false)
 const body = ref('')
 const pick = ref('')
 const loading = ref(true)
@@ -92,6 +95,19 @@ function mention(): void {
 	}
 }
 
+/** Referme la saisie et l'oublie. */
+function discard(): void {
+	writing.value = false
+	body.value = ''
+	chosen.value = []
+}
+
+/** Abandonne la saisie, avec l'erreur qu'elle a pu provoquer. */
+function cancel(): void {
+	discard()
+	error.value = null
+}
+
 /**
  * Envoie le commentaire saisi.
  */
@@ -108,8 +124,7 @@ async function send(): Promise<void> {
 		// Sujet quitté pendant l'envoi : le commentaire est enregistré, mais pas dans le fil affiché.
 		if (requested === path.value) {
 			comments.value.push(created)
-			body.value = ''
-			chosen.value = []
+			discard()
 		}
 	} catch (caught) {
 		if (requested === path.value) {
@@ -142,8 +157,7 @@ async function remove(comment: TeamComment): Promise<void> {
 }
 
 watch(path, () => {
-	body.value = ''
-	chosen.value = []
+	discard()
 	void load()
 }, { immediate: true })
 </script>
@@ -159,7 +173,7 @@ watch(path, () => {
 			:id="`${idPrefix}-titre`"
 			class="panel-title"
 		>
-			{{ t('comments.title') }}
+			{{ comments.length > 0 ? t('comments.titleCount', { count: comments.length }) : t('comments.title') }}
 		</component>
 		<LoadingThrobber
 			v-if="loading"
@@ -169,13 +183,26 @@ watch(path, () => {
 			<p v-if="comments.length === 0">
 				{{ t('comments.none') }}
 			</p>
-			<ul v-else>
+			<ul
+				v-else
+				class="comment-list"
+			>
 				<li
 					v-for="comment in comments"
 					:key="comment.id"
 				>
 					<strong>{{ comment.author ?? t('comments.unknownAuthor') }}</strong>
 					<small> · {{ formatDateTime(comment.created_at, locale) }}</small>
+					<button
+						v-if="comment.can_delete"
+						type="button"
+						class="link-button"
+						:disabled="busy"
+						:aria-label="t('comments.deleteOf', { author: comment.author ?? t('comments.unknownAuthor'), date: formatDateTime(comment.created_at, locale) })"
+						@click="remove(comment)"
+					>
+						{{ t('comments.delete') }}
+					</button>
 					<p class="comment-body">
 						<template
 							v-for="(segment, index) in mentionSegments(comment.body, comment.mentions.map((member) => member.name))"
@@ -190,16 +217,6 @@ watch(path, () => {
 							</template>
 						</template>
 					</p>
-					<button
-						v-if="comment.can_delete"
-						type="button"
-						class="link-button"
-						:disabled="busy"
-						:aria-label="t('comments.deleteOf', { author: comment.author ?? t('comments.unknownAuthor'), date: formatDateTime(comment.created_at, locale) })"
-						@click="remove(comment)"
-					>
-						{{ t('comments.delete') }}
-					</button>
 				</li>
 			</ul>
 		</template>
@@ -209,50 +226,97 @@ watch(path, () => {
 		>
 			{{ error }}
 		</p>
-		<form @submit.prevent="send">
+		<button
+			v-if="!writing && !loading"
+			type="button"
+			class="quiet"
+			@click="writing = true"
+		>
+			<ActionIcon name="create" />{{ t('comments.new') }}
+		</button>
+		<form
+			v-if="writing"
+			v-focus-first
+			@submit.prevent="send"
+		>
 			<label :for="`${idPrefix}-texte`">{{ t('comments.new') }}</label>
 			<textarea
 				:id="`${idPrefix}-texte`"
 				v-model="body"
 				maxlength="4000"
-				rows="3"
+				rows="2"
 				:aria-describedby="`${idPrefix}-aide`"
 			/>
 			<small :id="`${idPrefix}-aide`">{{ t('comments.help') }}</small>
-			<label :for="`${idPrefix}-mention`">{{ t('comments.mention') }}</label>
-			<select
-				:id="`${idPrefix}-mention`"
-				v-model="pick"
-				:disabled="mentionable.length === 0"
-				@change="mention"
-			>
-				<option value="">
-					{{ t('comments.chooseMember') }}
-				</option>
-				<option
-					v-for="member in mentionable"
-					:key="member.id"
-					:value="String(member.id)"
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="busy || body.trim() === ''"
 				>
-					{{ member.name }}
-				</option>
-			</select>
-			<button
-				type="submit"
-				:disabled="busy || body.trim() === ''"
-			>
-				<ActionIcon
-					name="create"
-					:busy="busy"
-				/>{{ t('comments.send') }}
-			</button>
+					<ActionIcon
+						name="create"
+						:busy="busy"
+					/>{{ t('comments.send') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="cancel"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+				<label
+					:for="`${idPrefix}-mention`"
+					class="visually-hidden"
+				>{{ t('comments.mention') }}</label>
+				<select
+					:id="`${idPrefix}-mention`"
+					v-model="pick"
+					class="comment-mention"
+					:disabled="mentionable.length === 0"
+					@change="mention"
+				>
+					<option value="">
+						{{ t('comments.chooseMember') }}
+					</option>
+					<option
+						v-for="member in mentionable"
+						:key="member.id"
+						:value="String(member.id)"
+					>
+						{{ member.name }}
+					</option>
+				</select>
+			</div>
 		</form>
 	</section>
 </template>
 
 <style scoped>
+.comment-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5lh;
+}
+
+/* Le tiret de liste de WebTUI ferait double emploi avec le nom en gras. */
+.comment-list li::before {
+	content: none;
+}
+
+.comment-list .link-button {
+	margin-inline-start: 2ch;
+	font-size: 0.9em;
+}
+
 .comment-body {
+	padding-inline-start: 1.5ch;
+	border-inline-start: 2px solid var(--surface1);
 	white-space: pre-wrap;
+}
+
+.comment-mention {
+	width: 34ch;
 }
 
 .mention {

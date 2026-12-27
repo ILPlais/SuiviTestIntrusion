@@ -101,6 +101,7 @@ test('diagramme Mermaid rendu sans violation, libellé hostile inerte (engagemen
 	await expect(page.getByText('Bonjour Admin Mermaid.')).toBeVisible()
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -159,6 +160,7 @@ test('fichier Nmap XML analysé sous Trusted Types, valeurs hostiles inertes (de
 	await expect(page.getByText('Bonjour Admin Nmap.')).toBeVisible()
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -177,7 +179,8 @@ test('fichier Nmap XML analysé sous Trusted Types, valeurs hostiles inertes (de
 	await addHost.getByLabel(fr.scope.address).fill('203.0.113.10')
 	await addHost.getByRole('button', { name: fr.scope.create }).click()
 	await expect(page.getByRole('rowheader', { name: /203\.0\.113\.10/ })).toBeVisible()
-	// Le formulaire reste ouvert après l'ajout.
+	// Le formulaire se referme après l'ajout : il se rouvre pour la seconde machine.
+	await page.getByRole('button', { name: fr.scope.addHost }).click()
 	await addHost.getByLabel(fr.scope.address).fill('203.0.113.30')
 	await addHost.getByLabel(fr.scope.includedField).uncheck()
 	await addHost.getByRole('button', { name: fr.scope.create }).click()

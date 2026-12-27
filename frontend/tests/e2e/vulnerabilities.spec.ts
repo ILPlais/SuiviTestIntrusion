@@ -35,10 +35,10 @@ async function signedInAdmin(page: Page): Promise<void> {
  *
  * @param page Page Playwright.
  * @param metric Métrique (AV, AC…).
- * @param label Libellé de la valeur, avec sa lettre : « Réseau (N) ».
+ * @param label Libellé de la valeur : « Réseau ».
  */
 async function chooseMetric(page: Page, metric: keyof typeof fr.vulnerabilities.metrics, label: string): Promise<void> {
-	await page.getByRole('group', { name: fr.vulnerabilities.metrics[metric] }).getByText(label).click()
+	await page.getByRole('group', { name: fr.vulnerabilities.metrics[metric] }).getByText(label, { exact: true }).click()
 }
 
 test('un administrateur cote une vulnérabilité, rédige sa remédiation et lit le risque du test', async ({ page }) => {
@@ -47,6 +47,7 @@ test('un administrateur cote une vulnérabilité, rédige sa remédiation et lit
 	const reference = `PT-${randomUUID().slice(0, 8)}`
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -60,32 +61,41 @@ test('un administrateur cote une vulnérabilité, rédige sa remédiation et lit
 	await expect(page.getByRole('heading', { name: `${reference} — Test externe du site vitrine` })).toBeVisible()
 	await expect(page.getByText(fr.risk.none).first()).toBeVisible()
 
-	// Constat : création rapide, puis la fiche s'ouvre.
+	// Constat : création rapide, puis la fiche s'ouvre, en lecture.
 	await page.getByRole('link', { name: fr.testMenu.vulnerabilities, exact: true }).click()
+	await page.getByRole('button', { name: fr.vulnerabilities.add }).click()
 	await page.getByLabel(fr.vulnerabilities.title).fill('Exécution de code à distance sur le CMS')
 	await page.getByRole('button', { name: fr.vulnerabilities.create }).click()
 	await expect(page.getByRole('heading', { name: 'V-001 — Exécution de code à distance sur le CMS' })).toBeVisible()
 
 	// Constat, puis cotation : AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H = 9,8, aperçu avant l'enregistrement.
+	await page.getByRole('button', { name: fr.vulnerabilities.edit }).click()
 	await page.getByLabel(fr.vulnerabilities.cveIds).fill('CVE-2026-0042')
 	await page.getByRole('tab', { name: fr.vulnerabilities.tabs.rating }).click()
-	await chooseMetric(page, 'AV', 'Réseau (N)')
-	await chooseMetric(page, 'AC', 'Faible (L)')
-	await chooseMetric(page, 'PR', 'Aucun (N)')
-	await chooseMetric(page, 'UI', 'Aucune (N)')
-	await chooseMetric(page, 'S', 'Inchangée (U)')
-	await chooseMetric(page, 'C', 'Élevé (H)')
-	await chooseMetric(page, 'I', 'Élevé (H)')
-	await chooseMetric(page, 'A', 'Élevé (H)')
-	await expect(page.getByText('Score calculé : 9,8 (Critique)')).toBeVisible()
+	await chooseMetric(page, 'AV', 'Réseau')
+	await chooseMetric(page, 'AC', 'Faible')
+	await chooseMetric(page, 'PR', 'Aucun')
+	await chooseMetric(page, 'UI', 'Aucune')
+	await chooseMetric(page, 'S', 'Inchangée')
+	await chooseMetric(page, 'C', 'Élevé')
+	await chooseMetric(page, 'I', 'Élevé')
+	await chooseMetric(page, 'A', 'Élevé')
+	const score = page.getByRole('region', { name: fr.vulnerabilities.score, exact: true })
+	await expect(score).toContainText('9,8')
+	await expect(score).toContainText(fr.vulnerabilities.severities.critical)
 	await page.getByLabel(fr.vulnerabilities.axes.operational).selectOption({ index: 3 })
 	await expectNoAccessibilityViolations(page)
 	await page.getByRole('button', { name: fr.vulnerabilities.save }).click()
 	await expect(page.getByText(fr.common.saved)).toBeVisible()
 	await expect(page.getByText('Critique 9,8 (CVSS 3.1)')).toBeVisible()
+	// Le formulaire s'est refermé : la cotation se lit.
+	await expect(page.getByRole('button', { name: fr.vulnerabilities.save })).toHaveCount(0)
+	await expect(score).toContainText('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H')
+	await expectNoAccessibilityViolations(page)
 
 	// Remédiation : recommandations et statut ; priorité suggérée P1.
 	await page.getByRole('tab', { name: fr.vulnerabilities.tabs.remediation }).click()
+	await page.getByRole('button', { name: fr.vulnerabilities.remediation.edit }).click()
 	await page.getByLabel(fr.vulnerabilities.remediation.recommendations).fill('Mettre à jour le CMS en 4.2.3.')
 	await page.getByLabel(fr.vulnerabilities.remediation.status).selectOption({ label: fr.vulnerabilities.remediation.statuses.in_progress })
 	await page.getByRole('button', { name: fr.vulnerabilities.remediation.save }).click()

@@ -39,6 +39,7 @@ test('un administrateur crée une organisation et rédige sa présentation en Ma
 	const name = `Banque ${randomUUID().slice(0, 8)}`
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(name)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name })).toBeVisible()
@@ -63,7 +64,8 @@ test('un administrateur remplit la fiche de l\'entreprise prestataire', async ({
 	await signedInAdmin(page)
 
 	await page.getByRole('link', { name: fr.nav.company }).click()
-	await page.getByRole('button', { name: fr.common.edit }).click()
+	// Fiche vide sur une base neuve, déjà remplie si le test a déjà tourné.
+	await page.getByRole('button', { name: fr.company.fill }).or(page.getByRole('button', { name: fr.common.edit })).click()
 	await page.getByLabel(fr.company.name).fill('Audit & Co')
 	await page.getByLabel(fr.company.presentation).fill('Tests d\'intrusion *depuis 2010*.')
 	await page.getByRole('button', { name: fr.common.save }).click()

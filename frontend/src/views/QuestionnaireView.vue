@@ -366,18 +366,6 @@ watch(() => props.id, (id) => {
 					>
 						{{ section.title }}
 					</h4>
-					<p
-						v-if="error"
-						role="alert"
-					>
-						{{ error }}
-					</p>
-					<p
-						v-if="message"
-						role="status"
-					>
-						{{ message }}
-					</p>
 					<p v-if="!questionnaire.can_manage && canAnswerSection">
 						<small>{{ t('questionnaire.clientNote') }}</small>
 					</p>
@@ -388,7 +376,10 @@ watch(() => props.id, (id) => {
 							class="question"
 						>
 							<template v-if="question.answer_type === 'yes_no' || question.answer_type === 'choice' || question.answer_type === 'multi_choice'">
-								<fieldset :aria-describedby="question.help ? `aide-${question.id}` : undefined">
+								<fieldset
+									class="checks"
+									:aria-describedby="question.help ? `aide-${question.id}` : undefined"
+								>
 									<legend>
 										{{ question.label }}
 										<span
@@ -509,7 +500,22 @@ watch(() => props.id, (id) => {
 								>{{ question.help }}</small>
 							</template>
 						</div>
-						<p v-if="canAnswerSection">
+						<p
+							v-if="error"
+							role="alert"
+						>
+							{{ error }}
+						</p>
+						<p
+							v-if="message"
+							role="status"
+						>
+							{{ message }}
+						</p>
+						<div
+							v-if="canAnswerSection"
+							class="form-actions"
+						>
 							<button
 								type="submit"
 								:disabled="busy"
@@ -522,20 +528,21 @@ watch(() => props.id, (id) => {
 							<button
 								v-if="nextSection"
 								type="button"
+								class="quiet"
 								:disabled="busy"
 								@click="save(true)"
 							>
 								{{ t('questionnaire.next', { title: nextSection.title }) }}
 							</button>
-						</p>
-						<p v-else-if="nextSection">
-							<button
-								type="button"
-								@click="current = nextSection.id"
-							>
-								{{ t('questionnaire.next', { title: nextSection.title }) }}
-							</button>
-						</p>
+						</div>
+						<button
+							v-else-if="nextSection"
+							type="button"
+							class="quiet"
+							@click="current = nextSection.id"
+						>
+							{{ t('questionnaire.next', { title: nextSection.title }) }}
+						</button>
 						<p v-if="lastSaved">
 							<small>{{ t('questionnaire.lastSaved', { name: lastSaved.answered_by ?? t('questionnaire.unknownAuthor'), date: formatDateTime(lastSaved.updated_at, locale) }) }}</small>
 						</p>
@@ -657,13 +664,38 @@ watch(() => props.id, (id) => {
 	margin-block-start: 1lh;
 }
 
+/* Une question prend la largeur du cadre, quelle que soit la longueur de son texte. */
 .question {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5lh;
+	min-width: 0;
 	margin-block-end: 1rem;
 }
 
 .question textarea,
 .question input[type='text'] {
 	inline-size: 100%;
+}
+
+/*
+ * Question à choix (maquette 03) : son texte en gras au-dessus, comme celui
+ * d'une question libre, et ses choix en ligne, sans cadre dans le cadre du thème.
+ */
+.question fieldset {
+	border: none;
+	padding: 0;
+}
+
+.question legend {
+	padding: 0;
+	font-weight: var(--font-weight-bold);
+}
+
+/* L'aide passe sous les choix. */
+.question fieldset small {
+	flex-basis: 100%;
 }
 
 .disclaimer {

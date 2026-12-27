@@ -1,7 +1,8 @@
 /**
  * Tests d'intrusion de bout en bout (engagement-2) : un administrateur crée une
  * organisation puis un test typé pour elle, retrouve ses cinq phases, change son
- * statut dans les deux sens et lit l'historique des transitions.
+ * statut dans les deux sens (formulaire ouvert à la demande) et déplie
+ * l'historique des transitions.
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -35,6 +36,7 @@ test('un administrateur crée un test, change son statut et lit l\'historique', 
 	const reference = `PT-${randomUUID().slice(0, 8)}`
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -53,19 +55,32 @@ test('un administrateur crée un test, change son statut et lit l\'historique', 
 
 	await expect(page.getByRole('heading', { name: `${reference} — Test externe du site vitrine` })).toBeVisible()
 	await expect(page.getByRole('definition').filter({ hasText: fr.tests.types.black_box })).toBeVisible()
-	await expect(page.getByText('1 décembre 2026 à 09:00:00')).toBeVisible()
+	await expect(page.getByText('1 décembre 2026 à 09:00', { exact: true })).toBeVisible()
 	await expect(page.getByText(fr.tests.phaseNames.reconnaissance, { exact: true })).toBeVisible()
 	await expect(page.getByText(fr.tests.phaseNames.cleanup, { exact: true })).toBeVisible()
 
+	// Le changement de statut s'ouvre à la demande ; Annuler le referme sans rien changer.
+	const openStatus = page.getByRole('button', { name: fr.tests.openStatus })
+	await expect(page.getByLabel(fr.tests.newStatus)).toHaveCount(0)
+	await openStatus.click()
+	await expect(page.getByLabel(fr.tests.newStatus)).toBeFocused()
+	await expectNoAccessibilityViolations(page)
+	await page.getByRole('button', { name: fr.common.cancel }).click()
+	await expect(page.getByLabel(fr.tests.newStatus)).toHaveCount(0)
+
+	await openStatus.click()
 	await page.getByLabel(fr.tests.newStatus).selectOption({ label: fr.tests.statuses.in_progress })
 	await page.getByRole('button', { name: fr.tests.applyStatus }).click()
 	await expect(page.getByText(fr.tests.statusChanged)).toBeVisible()
 
 	// Transitions libres : retour à « Planifié », motivé par un commentaire.
+	await openStatus.click()
 	await page.getByLabel(fr.tests.newStatus).selectOption({ label: fr.tests.statuses.planned })
 	await page.getByLabel(fr.tests.comment).fill('Report demandé par le client.')
 	await page.getByRole('button', { name: fr.tests.applyStatus }).click()
 
+	// Historique replié : la création et les deux changements.
+	await page.getByRole('button', { name: 'Afficher les 3 changements' }).click()
 	const history = page.getByRole('listitem')
 	await expect(history.filter({ hasText: 'de « En cours » à « Planifié » (Admin Tests)' }).filter({ hasText: 'Report demandé par le client.' })).toBeVisible()
 	await expect(history.filter({ hasText: 'de « Planifié » à « En cours » (Admin Tests)' })).toBeVisible()

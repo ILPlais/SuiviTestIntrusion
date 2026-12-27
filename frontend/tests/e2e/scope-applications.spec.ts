@@ -49,6 +49,7 @@ test('un administrateur déclare applications, ressources cloud et secret d\'un 
 	const reference = `PT-${randomUUID().slice(0, 8)}`
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name, { exact: true }).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -64,11 +65,13 @@ test('un administrateur déclare applications, ressources cloud et secret d\'un 
 	// Sous-modules : les onglets Applications et Cloud n'apparaissent qu'activés.
 	await page.getByRole('link', { name: fr.testMenu.scope, exact: true }).click()
 	await expect(page.getByRole('tab', { name: /^Applications/ })).toHaveCount(0)
+	await page.getByRole('button', { name: fr.scope.openModules }).click()
 	const modules = page.getByRole('group', { name: fr.scope.modules.legend })
 	await modules.getByLabel(fr.questionnaire.modules.applications, { exact: true }).check()
 	await modules.getByLabel(fr.questionnaire.modules.cloud, { exact: true }).check()
 	await page.getByRole('button', { name: fr.scope.modules.save }).click()
 	await expect(page.getByRole('status').filter({ hasText: fr.scope.modules.saved })).toBeVisible()
+	await expect(modules).toHaveCount(0)
 
 	// Ressource cloud sans autorisation tracée.
 	await page.getByRole('tab', { name: /^Cloud et SaaS/ }).click()
@@ -125,6 +128,7 @@ test('un administrateur déclare applications, ressources cloud et secret d\'un 
 
 	// Passage « En cours » : l'autorisation manquante est signalée.
 	await page.getByRole('link', { name: fr.testMenu.synthesis }).click()
+	await page.getByRole('button', { name: fr.tests.openStatus, exact: true }).click()
 	await page.getByLabel(fr.tests.newStatus, { exact: true }).selectOption({ label: fr.tests.statuses.in_progress })
 	const alert = page.getByRole('alert').filter({ hasText: fr.tests.missingAuthorizations })
 	await expect(alert.getByRole('listitem')).toHaveText(['123456789012'])
@@ -139,6 +143,7 @@ test('un administrateur déclare applications, ressources cloud et secret d\'un 
 	await editCloud.getByRole('button', { name: fr.common.save }).click()
 	await expect(resource.getByRole('cell', { name: 'AWS-PT-2026-42 du 18/12/2026' })).toBeVisible()
 	await page.getByRole('link', { name: fr.testMenu.synthesis }).click()
+	await page.getByRole('button', { name: fr.tests.openStatus, exact: true }).click()
 	await page.getByLabel(fr.tests.newStatus, { exact: true }).selectOption({ label: fr.tests.statuses.in_progress })
 	await expect(page.getByRole('alert').filter({ hasText: fr.tests.missingAuthorizations })).toHaveCount(0)
 })

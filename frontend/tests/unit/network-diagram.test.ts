@@ -1,11 +1,22 @@
 /**
- * Génération initiale du diagramme du réseau (engagement-6, 11.07) : une
- * source Mermaid tirée des machines du périmètre, aux libellés échappés pour
- * qu'une saisie hostile ne sorte pas de son nœud.
+ * Diagramme du réseau (engagement-6, 11.07) : génération initiale d'une source
+ * Mermaid tirée des machines du périmètre, aux libellés échappés pour qu'une
+ * saisie hostile ne sorte pas de son nœud ; éditeur de la source, ouvert à la
+ * demande sous le diagramme.
  */
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchNetworkDiagram, saveNetworkDiagram } from '../../src/api/diagram'
 import type { ScopeObject } from '../../src/api/scope'
+import NetworkDiagram from '../../src/components/NetworkDiagram.vue'
+import { i18n } from '../../src/i18n'
 import { escapeMermaidLabel, generateNetworkDiagram } from '../../src/utils/networkDiagram'
+
+vi.mock('../../src/api/diagram', async (importOriginal) => ({
+	...await importOriginal<typeof import('../../src/api/diagram')>(),
+	fetchNetworkDiagram: vi.fn(),
+	saveNetworkDiagram: vi.fn(),
+}))
 
 /** Textes du diagramme employés par les tests. */
 const LABELS = { comment: 'Généré depuis le périmètre', internet: 'Internet', excluded: 'exclu' }
@@ -128,5 +139,103 @@ describe('generateNetworkDiagram', () => {
 
 		expect(source).toContain('internet(("Internet"))')
 		expect(source).not.toContain('h1')
+	})
+})
+
+describe('NetworkDiagram', () => {
+	/** Source enregistrée au départ. */
+	const SAVED = 'flowchart TB\n\ta --> b'
+
+	/**
+	 * Monte le composant, une fois le diagramme chargé ; le rendu de Mermaid est remplacé.
+	 *
+	 * @returns Le composant monté.
+	 */
+	async function mountDiagram() {
+		const wrapper = mount(NetworkDiagram, {
+			props: { testId: 'T', objects: [object({ id: 'H1', type: 'host', label: 'srv-web01' })] },
+			global: { plugins: [i18n], stubs: { MermaidView: true } },
+		})
+		await flushPromises()
+
+		return wrapper
+	}
+
+	/**
+	 * Clique sur le bouton qui porte ce libellé.
+	 *
+	 * @param wrapper Composant monté.
+	 * @param key Clé du libellé.
+	 */
+	async function press(wrapper: Awaited<ReturnType<typeof mountDiagram>>, key: string): Promise<void> {
+		await wrapper.findAll('button').find((button) => button.text().includes(i18n.global.t(key)))?.trigger('click')
+	}
+
+	beforeEach(() => {
+		vi.mocked(fetchNetworkDiagram).mockReset().mockResolvedValue({ source: SAVED, can_manage: true })
+		vi.mocked(saveNetworkDiagram).mockReset()
+	})
+
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	it('ouvre la source à la demande et referme l\'éditeur après l\'enregistrement', async () => {
+		const edited = `${SAVED}\n\tb --> c`
+		vi.mocked(saveNetworkDiagram).mockResolvedValue({ source: edited, can_manage: true })
+		const wrapper = await mountDiagram()
+		expect(wrapper.find('form').exists()).toBe(false)
+
+		await press(wrapper, 'diagram.edit')
+		await wrapper.get('textarea').setValue(edited)
+		await wrapper.get('form').trigger('submit')
+		await flushPromises()
+
+		expect(saveNetworkDiagram).toHaveBeenCalledWith('T', edited)
+		expect(wrapper.find('form').exists()).toBe(false)
+		expect(wrapper.get('[role="status"]').text()).toBe(i18n.global.t('common.saved'))
+	})
+
+	it('demande confirmation avant d\'abandonner une source modifiée', async () => {
+		const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+		vi.stubGlobal('confirm', confirm)
+		const wrapper = await mountDiagram()
+		await press(wrapper, 'diagram.edit')
+		await wrapper.get('textarea').setValue('flowchart LR')
+
+		// Refus : la saisie reste.
+		await press(wrapper, 'common.cancel')
+		expect(wrapper.get('textarea').element.value).toBe('flowchart LR')
+
+		// Accord : l'éditeur se ferme, et se rouvre sur la source enregistrée.
+		await press(wrapper, 'common.cancel')
+		expect(wrapper.find('form').exists()).toBe(false)
+		await press(wrapper, 'diagram.edit')
+		expect(wrapper.get('textarea').element.value).toBe(SAVED)
+		expect(confirm).toHaveBeenCalledTimes(2)
+	})
+
+	it('garde l\'éditeur ouvert, avec la saisie, quand l\'enregistrement échoue', async () => {
+		vi.mocked(saveNetworkDiagram).mockRejectedValue(new Error('réseau'))
+		const wrapper = await mountDiagram()
+		await press(wrapper, 'diagram.edit')
+		await wrapper.get('textarea').setValue('flowchart LR')
+		await wrapper.get('form').trigger('submit')
+		await flushPromises()
+
+		expect(wrapper.get('textarea').element.value).toBe('flowchart LR')
+		expect(wrapper.get('form [role="alert"]').text()).toBe(i18n.global.t('auth.unexpected'))
+	})
+
+	it('propose de générer ou de saisir la source sans diagramme, et rien à un lecteur', async () => {
+		vi.mocked(fetchNetworkDiagram).mockResolvedValue({ source: null, can_manage: true })
+		const manager = await mountDiagram()
+		await press(manager, 'diagram.generate')
+		expect(manager.get('textarea').element.value).toContain('srv-web01')
+
+		vi.mocked(fetchNetworkDiagram).mockResolvedValue({ source: null, can_manage: false })
+		const reader = await mountDiagram()
+		expect(reader.find('button').exists()).toBe(false)
+		expect(reader.text()).toContain(i18n.global.t('diagram.empty'))
 	})
 })

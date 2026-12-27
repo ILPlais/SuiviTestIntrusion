@@ -11,7 +11,9 @@
 	  comme services : le testeur coche ceux qu'il valide.
 	- Un hôte rapproché d'une machine exclue est signalé au chef de projet ; un
 	  hôte inconnu est seulement listé, son ajout au périmètre revenant au chef
-	  de projet. Toutes les valeurs lues s'affichent comme du texte.
+	  de projet. Un même tableau réunit tous les hôtes : rapprochement, services à
+	  ajouter, décision (maquette 08 de 15.01). Toutes les valeurs lues
+	  s'affichent comme du texte.
 	- Une fois l'exécution créée et le fichier déposé, l'import est acquis : un
 	  signalement ou un service en échec est rapporté, sans tout annuler.
 -->
@@ -32,9 +34,11 @@ import {
 import type { Phase } from '../api/penetrationTests'
 import { fetchLinkCandidates, phaseLabel } from '../api/tasks'
 import { formatDateTime } from '../utils/dates'
-import { matchScan, NmapImportError, parseNmapXml, type NmapMatching, type NmapScan } from '../utils/nmapXml'
+import { vFocusFirst } from '../utils/focusFirst'
+import { matchScan, NmapImportError, parseNmapXml, type NmapMatching, type NmapPort, type NmapScan } from '../utils/nmapXml'
 import { formatSize } from '../utils/sizes'
 import ActionIcon from './ActionIcon.vue'
+import NfIcon from './NfIcon.vue'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -84,6 +88,16 @@ const excluded = computed(() => matching.value?.matched.filter((match) => !match
  */
 function serviceKey(hostId: string, protocol: string, port: number): string {
 	return `${hostId}/${protocol}/${port}`
+}
+
+/**
+ * Port ouvert en clair, avec ce que Nmap en a reconnu.
+ *
+ * @param port Port lu dans le fichier.
+ * @returns « 22/tcp ssh OpenSSH », par exemple.
+ */
+function portLabel(port: NmapPort): string {
+	return [`${port.port}/${port.protocol}`, port.name, port.version].filter((part) => part !== null).join(' ')
 }
 
 /**
@@ -205,6 +219,7 @@ async function confirm(): Promise<void> {
 
 <template>
 	<form
+		v-focus-first
 		class="nmap-import"
 		@submit.prevent="confirm"
 	>
@@ -218,14 +233,8 @@ async function confirm(): Promise<void> {
 				:disabled="busy"
 				@change="choose"
 			>
-			<p
-				v-if="error"
-				role="alert"
-			>
-				{{ error }}
-			</p>
 			<template v-if="scan && matching">
-				<dl class="nmap-meta">
+				<dl>
 					<dt>{{ t('nmap.version') }}</dt>
 					<dd>{{ scan.version ?? '—' }}</dd>
 					<dt>{{ t('nmap.command') }}</dt>
@@ -250,84 +259,144 @@ async function confirm(): Promise<void> {
 
 				<p
 					v-if="excluded.length > 0"
+					class="warn nmap-warning"
 					role="alert"
 				>
-					{{ t('nmap.excludedWarning', { targets: excluded.map((match) => match.host.label).join(', ') }) }}
+					<NfIcon name="warning" />{{ t('nmap.excludedWarning', { targets: excluded.map((match) => match.host.label).join(', ') }) }}
 				</p>
-
-				<h5>{{ t('nmap.matched', { count: matching.matched.length }) }}</h5>
 				<p v-if="matching.matched.length === 0">
 					{{ t('nmap.noMatch') }}
 				</p>
-				<div
-					v-for="match in matching.matched"
-					:key="match.host.id"
-					class="nmap-host"
-				>
-					<p>
-						{{ match.host.label }}<template v-if="!match.host.included">
-							{{ t('nmap.excludedTag') }}
+				<table v-if="matching.matched.length + matching.unknown.length > 0">
+					<caption>
+						{{ t('nmap.matched', { count: matching.matched.length }) }}<template v-if="matching.unknown.length > 0">
+							· {{ t('nmap.unknown', { count: matching.unknown.length }) }}
 						</template>
-					</p>
-					<p v-if="match.newPorts.length === 0">
-						{{ t('nmap.noNewService') }}
-					</p>
-					<label
-						v-for="port in match.newPorts"
-						:key="serviceKey(match.host.id, port.protocol, port.port)"
-					>
-						<input
-							v-model="accepted"
-							type="checkbox"
-							:value="serviceKey(match.host.id, port.protocol, port.port)"
+					</caption>
+					<thead>
+						<tr>
+							<th scope="col">
+								{{ t('nmap.columns.host') }}
+							</th>
+							<th scope="col">
+								{{ t('nmap.columns.match') }}
+							</th>
+							<th scope="col">
+								{{ t('nmap.columns.services') }}
+							</th>
+							<th scope="col">
+								{{ t('nmap.columns.decision') }}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr
+							v-for="match in matching.matched"
+							:key="match.host.id"
 						>
-						{{ t('nmap.service', { port: port.port, protocol: port.protocol, name: port.name ?? '?', version: port.version ?? '' }) }}
-					</label>
-				</div>
-
-				<template v-if="matching.unknown.length > 0">
-					<h5>{{ t('nmap.unknown', { count: matching.unknown.length }) }}</h5>
-					<p>{{ t('nmap.unknownHelp') }}</p>
-					<ul>
-						<li
+							<th scope="row">
+								{{ match.scanned.addresses.join(', ') }}
+								<small
+									v-if="match.scanned.hostname"
+									class="nmap-hostname"
+								>({{ match.scanned.hostname }})</small>
+							</th>
+							<td>
+								<span
+									class="tag"
+									:class="match.host.included ? 'tag-green' : 'tag-red'"
+								>{{ match.host.included ? match.host.label : t('nmap.excludedTag', { label: match.host.label }) }}</span>
+							</td>
+							<td>
+								<div
+									v-if="match.newPorts.length > 0"
+									class="checks-column"
+								>
+									<label
+										v-for="port in match.newPorts"
+										:key="serviceKey(match.host.id, port.protocol, port.port)"
+									>
+										<input
+											v-model="accepted"
+											type="checkbox"
+											:value="serviceKey(match.host.id, port.protocol, port.port)"
+										>
+										{{ portLabel(port) }}
+									</label>
+								</div>
+								<template v-else>
+									{{ t('nmap.noNewService') }}
+								</template>
+							</td>
+							<td>{{ match.host.included ? t('nmap.decisions.target') : t('nmap.decisions.reported') }}</td>
+						</tr>
+						<tr
 							v-for="(host, index) in matching.unknown"
-							:key="index"
+							:key="`inconnu-${index}`"
 						>
-							{{ host.addresses.join(', ') }}<template v-if="host.hostname">
-								({{ host.hostname }})
-							</template>
-						</li>
-					</ul>
-				</template>
+							<th scope="row">
+								{{ host.addresses.join(', ') }}
+								<small
+									v-if="host.hostname"
+									class="nmap-hostname"
+								>({{ host.hostname }})</small>
+							</th>
+							<td>
+								<span class="tag tag-yellow">{{ t('nmap.unknownTag') }}</span>
+							</td>
+							<td>{{ host.ports.map(portLabel).join(', ') || '—' }}</td>
+							<td>{{ t('nmap.decisions.ignored') }}</td>
+						</tr>
+					</tbody>
+				</table>
 			</template>
 		</fieldset>
-		<button
-			type="submit"
-			:disabled="busy || scan === null || phaseId === ''"
+		<p
+			v-if="error"
+			role="alert"
 		>
-			<ActionIcon
-				name="upload"
-				:busy="busy"
-			/>{{ t('nmap.import') }}
-		</button>
-		<button
-			type="button"
-			:disabled="busy"
-			@click="emit('cancel')"
-		>
-			<ActionIcon name="cancel" />{{ t('executions.cancel') }}
-		</button>
+			{{ error }}
+		</p>
+		<div class="form-actions">
+			<button
+				type="submit"
+				:disabled="busy || scan === null || phaseId === ''"
+			>
+				<ActionIcon
+					name="upload"
+					:busy="busy"
+				/>{{ t('nmap.import') }}
+			</button>
+			<button
+				type="button"
+				class="quiet"
+				:disabled="busy"
+				@click="emit('cancel')"
+			>
+				<ActionIcon name="cancel" />{{ t('common.cancel') }}
+			</button>
+		</div>
 	</form>
 </template>
 
 <style scoped>
-.nmap-meta {
-	display: grid;
-	grid-template-columns: max-content 1fr;
-	column-gap: 1ch;
+/* Les formulaires alignent leurs blocs à gauche : celui-ci prend la largeur du cadre. */
+.nmap-import fieldset {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5lh;
 }
 
-.nmap-host label {
+/* Le cadre et l'icône portent l'alerte ; le texte garde un contraste suffisant sur ce fond. */
+.nmap-warning {
+	color: var(--foreground0);
+}
+
+/* Nom d'hôte lu dans le fichier : sous l'adresse, coupé au besoin (il peut être long). */
+.nmap-hostname {
 	display: block;
+	font-weight: normal;
+	overflow-wrap: anywhere;
 }
 </style>

@@ -43,7 +43,14 @@ watch(() => [props.code, props.language], render)
 .code-view {
 	max-height: 40lh;
 	overflow: auto;
+	padding: 0.5lh 1.5ch;
+	border-inline-start: 4px solid var(--surface1);
 	white-space: pre;
+}
+
+/* Thème sombre seulement : en clair, ce fond ferait perdre au rouge des balises le contraste requis (4,5:1). */
+[data-webtui-theme='catppuccin-mocha'] .code-view {
+	background: var(--mantle);
 }
 
 /* Jetons PrismJS : couleurs du thème Catppuccin (variables de WebTUI). */

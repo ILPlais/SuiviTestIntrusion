@@ -61,14 +61,24 @@ const { t } = useI18n()
 						{{ t('departure.soleHolderItem', { name: document.name, test: document.test ?? '' }) }}
 					</li>
 				</ul>
-				<label>
-					<input
-						v-model="confirmed"
-						type="checkbox"
-					>
-					{{ t('departure.confirmLastHolder') }}
-				</label>
+				<div class="checks">
+					<label>
+						<input
+							v-model="confirmed"
+							type="checkbox"
+						>
+						{{ t('departure.confirmLastHolder') }}
+					</label>
+				</div>
 			</template>
 		</template>
 	</div>
 </template>
+
+<style scoped>
+.departure-impact {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5lh;
+}
+</style>
