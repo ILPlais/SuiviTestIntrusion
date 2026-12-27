@@ -26,7 +26,7 @@ Dépendances livrées avec SuiviTestIntrusion et leurs licences. Fichier génér
 | composer | laravel/sanctum | v4.5.0 | MIT |
 | composer | laravel/serializable-closure | v2.2.0 | MIT |
 | composer | laravel/tinker | v3.2.0 | MIT |
-| composer | league/commonmark | 2.10.15 | BSD-3-Clause |
+| composer | league/commonmark | 2.11.5 | BSD-3-Clause |
 | composer | league/config | v1.2.0 | BSD-3-Clause |
 | composer | league/flysystem | 3.36.0 | MIT |
 | composer | league/flysystem-aws-s3-v3 | 3.35.3 | MIT |
@@ -37,7 +37,7 @@ Dépendances livrées avec SuiviTestIntrusion et leurs licences. Fichier génér
 | composer | monolog/monolog | 3.14.0 | MIT |
 | composer | mtdowling/jmespath.php | 2.11.0 | MIT |
 | composer | myclabs/deep-copy | 1.14.0 | MIT |
-| composer | nesbot/carbon | 3.16.0 | MIT |
+| composer | nesbot/carbon | 3.17.0 | MIT |
 | composer | nette/schema | v1.4.0 | BSD-3-Clause ou GPL-2.0-only ou GPL-3.0-only |
 | composer | nette/utils | v4.1.6 | BSD-3-Clause ou GPL-2.0-only ou GPL-3.0-only |
 | composer | nikic/php-parser | v5.10.0 | BSD-3-Clause |
