@@ -1,7 +1,7 @@
 # Session: 2026-12-21
 
 **Started:** 2026-12-21 ~22:21
-**Last Updated:** 2026-12-21 ~23:55
+**Last Updated:** 2026-12-27 ~22:20 (essai de la version testable par Lionel)
 **Project:** SuiviTestIntrusion (worktree `.claude/worktrees/xenodochial-chaum-d59aea` : branches `feature/deroulement-4` à `7` et branche locale `claude/xenodochial-chaum-d59aea`, qui tient lieu de `main` en attendant la publication)
 **Topic:** Sprint 10 (« Lance le sprint 10. »), piloté à distance depuis le projet Claude. Suite de la note [[2026-12-21-sprint9-session.tmp]].
 
@@ -32,6 +32,17 @@ Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA V
 - **`erasableSyntaxOnly`** interdit les propriétés de paramètre (`constructor(public readonly x)`) : déclarer le champ puis l'affecter.
 - **Ajouter un membre à l'équipe change le trousseau attendu** : un dépôt de contenu échoue ensuite en 422 dans le même test ; placer ce cas en fin de test.
 - **`ledger-batch.js` n'écrit que le JSON** : lancer ensuite `ledger.js apply`, puis le script de mise en forme.
+
+---
+
+## Suite : essai par Lionel (22 et 27 décembre)
+
+- **Version testable** : copie `~/s10demo` dans WSL, servie sur http://localhost:8000 (`php artisan serve`), base à part remplie par `suivi:demo`.
+- **Import Nmap refusé dans le build** : la politique Trusted Types `default` assainissait le XML comme du HTML ; politique `sti-xml` ajoutée (13.04) et parcours dans `csp.spec.ts`.
+- **fix/affichage-panneaux** : titres de cadre qui recouvraient l'élément précédent ; `suivi:demo` copie le questionnaire et affecte le testeur au test.
+- **fix/ergonomie-ecrans** : revue de tous les écrans avec les maquettes de 15.01 ; formulaires à la demande (`v-focus-first`), menus déroulants à cases (`CheckMenu.vue`), boutons à trois niveaux (`base.css`), lecture avant saisie. 258 tests Vitest, 35 parcours sous Chromium. Validé par Lionel le 27 décembre.
+- Ces deux branches de correctif s'ajoutent à celles à publier ci-dessous.
+- Non fait : captures du guide 43.01 à régénérer (`npm run captures`), temps passé sur ces correctifs non noté dans 22.01.
 
 ---
 
