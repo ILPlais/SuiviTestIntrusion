@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Engagement\DefaultQuestionnaire;
 use App\Enums\PhaseCode;
 use App\Enums\RemediationStatus;
 use App\Enums\TenantRole;
@@ -10,6 +11,7 @@ use App\Models\PenetrationTest;
 use App\Models\Remediation;
 use App\Models\ScopeObject;
 use App\Models\Tenant;
+use App\Models\TestMember;
 use App\Models\User;
 use App\Models\Vulnerability;
 use App\Tenancy\TenantAccess;
@@ -91,6 +93,8 @@ class DemoData extends Command
 			'legal_name' => 'Banque Exemple SA (organisation fictive)',
 			'presentation' => 'Organisation **fictive** créée par `php artisan suivi:demo` pour essayer l\'application.',
 		])->save();
+		// Comme à la création par l'API : sans cette copie, l'écran Engagement est vide.
+		DefaultQuestionnaire::copyTo($tenant->id);
 
 		$links = [];
 		$manager = $this->account($tenant, 'chef.projet@demo.example.test', 'Camille Martin', TenantRole::ProjectManager, $links);
@@ -106,6 +110,12 @@ class DemoData extends Command
 			'planned_start' => now()->startOfDay()->addHours(9),
 			'planned_end' => now()->startOfDay()->addDays(4)->addHours(18),
 		], $manager);
+		// Le chef de projet, auteur du test, est déjà dans l'équipe ; le testeur doit y
+		// être affecté pour déposer des preuves et consigner des exécutions d'outils.
+		$member = new TestMember(['user_id' => $tester->id, 'role' => TenantRole::Tester]);
+		$member->tenant_id = $tenant->id;
+		$member->added_by = $manager->id;
+		$test->members()->save($member);
 		$test->changeStatus(TestStatus::InProgress, $manager, 'Accès VPN fourni par le client.');
 
 		$scope = $this->scope($test);

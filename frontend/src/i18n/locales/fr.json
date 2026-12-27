@@ -892,7 +892,8 @@
 			"physical": "Sites physiques (V2)",
 			"radio": "Radio : Wi-Fi, Bluetooth, RFID (V2)",
 			"social": "Ingénierie sociale (V2)"
-		}
+		},
+		"empty": "Aucun thème : le catalogue de questions de l’organisation est vide. Un administrateur ou un chef de projet peut le compléter depuis la fiche de l’organisation."
 	},
 	"engagement": {
 		"tabsLabel": "Volets de l’engagement",
@@ -1137,7 +1138,8 @@
 		"cancel": "Annuler",
 		"saved": "Exécution enregistrée, contenu chiffré dans la GED.",
 		"forbidden": "Seuls les membres de l’équipe du test consignent une exécution ; son auteur ou le chef de projet la modifie.",
-		"failed": "L’exécution n’a pas pu être enregistrée ou lue. Réessayez."
+		"failed": "L’exécution n’a pas pu être enregistrée ou lue. Réessayez.",
+		"teamOnly": "Seuls les membres de l’équipe du test consignent ou importent des exécutions. Le chef de projet peut vous y affecter depuis la synthèse du test."
 	},
 	"nmap": {
 		"open": "Importer un fichier Nmap XML",

@@ -651,7 +651,10 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 									<template v-if="!service.included">
 										— {{ t('scope.excluded') }}
 									</template>
-									<template v-if="canManage">
+									<span
+										v-if="canManage"
+										class="item-actions"
+									>
 										<button
 											type="button"
 											:disabled="busy"
@@ -668,7 +671,7 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 										>
 											<ActionIcon name="delete" />
 										</button>
-									</template>
+									</span>
 								</li>
 							</ul>
 						</td>
