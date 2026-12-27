@@ -3,7 +3,7 @@
 **ID:** deroulement-7
 **Epic:** deroulement
 **Sprint:** 10
-**Status:** review
+**Status:** done
 **Points:** 5
 
 ## Context

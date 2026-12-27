@@ -15,7 +15,7 @@ Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA V
 
 ## What WORKED (with evidence)
 
-- **Les 4 stories sont développées, revues, corrigées et fusionnées par `--no-ff` dans la branche locale** (rien n'est poussé, faute d'accord de Lionel pour ce sprint) :
+- **Les 4 stories sont développées, revues, corrigées et fusionnées par `--no-ff` dans la branche locale** :
   - deroulement-4 : commentaires d'équipe en fil (test, tâche, vulnérabilité, mesure), réponses, mentions ;
   - deroulement-5 : trait `RecordsChangeHistory` (champ, avant, après, secrets masqués), lecture par l'équipe ;
   - deroulement-6 : catalogue `tools` par organisation (9 par défaut), exécutions X-001, commande et sortie chiffrées dans la GED (enveloppe JSON bourrée à 1 Kio), PrismJS sous Trusted Types, sortie tronquée à l'affichage ;
@@ -41,14 +41,13 @@ Application Web de suivi de tests d'intrusion (Laravel 13 dans `backend/`, SPA V
 - **Import Nmap refusé dans le build** : la politique Trusted Types `default` assainissait le XML comme du HTML ; politique `sti-xml` ajoutée (13.04) et parcours dans `csp.spec.ts`.
 - **fix/affichage-panneaux** : titres de cadre qui recouvraient l'élément précédent ; `suivi:demo` copie le questionnaire et affecte le testeur au test.
 - **fix/ergonomie-ecrans** : revue de tous les écrans avec les maquettes de 15.01 ; formulaires à la demande (`v-focus-first`), menus déroulants à cases (`CheckMenu.vue`), boutons à trois niveaux (`base.css`), lecture avant saisie. 258 tests Vitest, 35 parcours sous Chromium. Validé par Lionel le 27 décembre.
-- Ces deux branches de correctif s'ajoutent à celles à publier ci-dessous.
 - Non fait : captures du guide 43.01 à régénérer (`npm run captures`), temps passé sur ces correctifs non noté dans 22.01.
 
 ---
 
 ## Notes for Next Session
 
-- **En attente de l'accord de Lionel** : pousser `feature/deroulement-4` à `7`, attendre la CI verte de chacune, avancer `main` (`git merge --ff-only claude/xenodochial-chaum-d59aea` dans le dépôt principal, sans toucher à `.obsidian/app.json` ni à `.claude/Administrateur.txt`), pousser `main`, supprimer les branches, puis passer les 4 stories à `done` dans le ledger.
+- Publié dans `main` le 2026-12-27 avec l'accord de Lionel : CI verte sur chaque branche, branches supprimées, 4 stories à `done`. Trois avis de sécurité parus entre-temps ont été corrigés au passage (fix/avis-dependances).
 - Non vérifié : les composants PrismJS dans le bundle de production, dans un vrai navigateur.
 - Reportés : mentions d'homonymes et membre rétrogradé (deroulement-4, LOW) ; notifications (exploitation-1).
 - Sprint 11 à planifier : resultats-2, resultats-3, exports-1, exports-2 (16 points).

@@ -31,10 +31,10 @@ Suivre l'exécution : phases, tâches, planning, collaboration et traces des out
 | [[deroulement-1]]  | Phases et modèle de tâche                  | done   |
 | [[deroulement-2]]  | Attribution des tâches et verrou optimiste | done   |
 | [[deroulement-3]]  | Planning et jalons                         | todo   |
-| [[deroulement-4]]  | Commentaires d'équipe et mentions          | review |
-| [[deroulement-5]]  | Historique des modifications               | review |
-| [[deroulement-6]]  | Catalogue d'outils et exécutions           | review |
-| [[deroulement-7]]  | Import Nmap XML                            | review |
+| [[deroulement-4]]  | Commentaires d'équipe et mentions          | done   |
+| [[deroulement-5]]  | Historique des modifications               | done   |
+| [[deroulement-6]]  | Catalogue d'outils et exécutions           | done   |
+| [[deroulement-7]]  | Import Nmap XML                            | done   |
 | [[deroulement-8]]  | Import d'enregistrements asciinema         | todo   |
 | [[deroulement-9]]  | Import Nessus, Burp Suite et OWASP ZAP     | todo   |
 | [[deroulement-10]] | Vue Gantt des phases et jalons             | todo   |

@@ -8,9 +8,9 @@
 
 | ID                | Title                             | Points | Status |
 | ----------------- | --------------------------------- | ------ | ------ |
-| [[deroulement-4]] | Commentaires d'équipe et mentions | 2      | review |
-| [[deroulement-5]] | Historique des modifications      | 2      | review |
-| [[deroulement-6]] | Catalogue d'outils et exécutions  | 5      | review |
-| [[deroulement-7]] | Import Nmap XML                   | 5      | review |
+| [[deroulement-4]] | Commentaires d'équipe et mentions | 2      | done   |
+| [[deroulement-5]] | Historique des modifications      | 2      | done   |
+| [[deroulement-6]] | Catalogue d'outils et exécutions  | 5      | done   |
+| [[deroulement-7]] | Import Nmap XML                   | 5      | done   |
 
 ## Total Points: 14

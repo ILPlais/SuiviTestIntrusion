@@ -62,4 +62,5 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ### Sécurité
 
+- `league/commonmark` 2.11.5 et `nesbot/carbon` 3.17.0 : trois avis de sécurité (épuisement de la mémoire ou du processeur). Une preuve ouverte se referme au verrouillage du coffre.
 - Dépendances PHP et de la SPA mises à jour dans leurs contraintes (dont laravel/framework 13.48, guzzle 8.8, composants symfony 7.4.27, dompurify 3.5) : plus aucun avis de sécurité connu sur les dépendances livrées ; la CI échoue désormais sur un avis (31.01) (socle-10).
