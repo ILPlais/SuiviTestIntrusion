@@ -893,6 +893,30 @@ watch(() => props.taskId, (taskId) => {
 						{{ task.description ?? t('common.none') }}
 					</p>
 				</section>
+
+				<!-- Colonne large : tableaux et sorties de commandes ne tiendraient pas à côté. -->
+				<ToolExecutions
+					v-if="test"
+					:test-id="task.test_id"
+					:phases="test.phases"
+					:filter="{ task_id: task.id }"
+					:can-create="test.can_upload_documents"
+					:default-phase-id="task.phase_id"
+					id-prefix="tache-executions"
+				/>
+
+				<TeamComments
+					:subject="{ kind: 'task', id: task.id }"
+					id-prefix="tache-commentaires"
+				/>
+
+				<ChangeHistory
+					:test-id="task.test_id"
+					type="task"
+					:subject-id="task.id"
+					:revision="task.version"
+					id-prefix="tache-modifications"
+				/>
 			</div>
 
 			<div class="grid-column">
@@ -1023,29 +1047,6 @@ watch(() => props.taskId, (taskId) => {
 						</li>
 					</ul>
 				</section>
-
-				<ChangeHistory
-					:test-id="task.test_id"
-					type="task"
-					:subject-id="task.id"
-					:revision="task.version"
-					id-prefix="tache-modifications"
-				/>
-
-				<ToolExecutions
-					v-if="test"
-					:test-id="task.test_id"
-					:phases="test.phases"
-					:filter="{ task_id: task.id }"
-					:can-create="test.can_upload_documents"
-					:default-phase-id="task.phase_id"
-					id-prefix="tache-executions"
-				/>
-
-				<TeamComments
-					:subject="{ kind: 'task', id: task.id }"
-					id-prefix="tache-commentaires"
-				/>
 			</div>
 		</div>
 	</template>

@@ -56,6 +56,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ### Corrections
 
+- Affichage : titres de cadre qui recouvraient l'élément précédent (questionnaire, déroulement, périmètre, vulnérabilité, tâche), fiches à deux colonnes rétablies, tableau du périmètre qui débordait, liste des thèmes, marges de l'en-tête ; message quand le questionnaire est vide ou que l'on n'est pas membre de l'équipe ; `suivi:demo` copie le questionnaire et affecte le testeur au test.
 - Session conservée au rechargement de la SPA compilée : les requêtes de l'API envoient un Referer de même origine malgré `Referrer-Policy: no-referrer`, sans lequel Sanctum ignorait la session des GET (401) (ged-chiffree-1).
 
 ### Sécurité

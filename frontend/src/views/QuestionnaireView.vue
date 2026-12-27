@@ -316,7 +316,16 @@ watch(() => props.id, (id) => {
 			<h3 class="questionnaire-heading">
 				{{ t('questionnaire.heading', progress) }}
 			</h3>
-			<div class="questionnaire">
+			<p
+				v-if="sections.length === 0"
+				class="note"
+			>
+				{{ t('questionnaire.empty') }}
+			</p>
+			<div
+				v-else
+				class="questionnaire"
+			>
 				<section
 					class="panel"
 					aria-labelledby="themes-titre"
@@ -579,7 +588,7 @@ watch(() => props.id, (id) => {
 				</dl>
 			</section>
 
-			<p>
+			<p class="note questionnaire-validation">
 				<small>{{ t('questionnaire.validation') }}</small>
 			</p>
 		</template>
@@ -621,8 +630,31 @@ watch(() => props.id, (id) => {
 
 .themes li {
 	display: flex;
+	align-items: center;
 	justify-content: space-between;
-	gap: 0.5rem;
+	gap: 1ch;
+	padding: 0.25lh 1ch;
+	border-block-end: 1px solid var(--surface1);
+}
+
+/* Le tiret de liste de WebTUI ferait double emploi avec l'icône d'avancement. */
+.themes li::before {
+	content: none;
+}
+
+/* Thème ouvert, comme l'entrée courante du menu du test. */
+.themes li:has([aria-current='step']) {
+	background: var(--surface0);
+	color: var(--foreground0);
+	font-weight: var(--font-weight-bold);
+}
+
+.theme-count {
+	white-space: nowrap;
+}
+
+.questionnaire-validation {
+	margin-block-start: 1lh;
 }
 
 .question {

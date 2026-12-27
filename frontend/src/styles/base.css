@@ -154,7 +154,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.5lh;
-		padding: 0.5lh 1ch;
+		padding: 1lh 2ch;
 	}
 
 	header .masthead {
@@ -171,6 +171,12 @@
 		gap: 2ch;
 		margin-inline-start: auto;
 		color: var(--foreground1);
+	}
+
+	header .vault-state > :is(a, span) {
+		display: inline-flex;
+		align-items: center;
+		gap: 1ch;
 	}
 
 	/* Emplacement du throbber global, réservé pour éviter tout décalage. */
@@ -219,6 +225,27 @@
 	/* Boutons voisins du contenu ; la navigation a déjà son espacement (gap). */
 	main button + button {
 		margin-inline-start: 1ch;
+	}
+
+	/* Actions d'une exécution : passent à la ligne sans décalage. */
+	main .execution-actions > button + button {
+		margin-inline-start: 0;
+	}
+
+	main textarea + button {
+		margin-inline-start: 1ch;
+	}
+
+	/* Action présentée comme un lien (choix d'un thème, d'un document, d'une version). */
+	.link-button {
+		height: auto;
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		text-align: start;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 
 	/* Formulaires : un champ par ligne, sous son libellé ; select aligné sur les champs WebTUI. */
@@ -402,6 +429,36 @@
 		font-weight: var(--font-weight-bold);
 	}
 
+	/*
+	 * Le titre dépasse le cadre de 0,7 ligne vers le haut : la marge lui réserve
+	 * cette place, sans quoi il recouvre l'élément qui précède. Les grilles ont
+	 * déjà un espacement (gap) suffisant.
+	 */
+	.panel:has(> .panel-title, > legend) {
+		margin-block-start: 1lh;
+	}
+
+	:is(.grid-2, .grid-3, .grid-column, .grid-wide-left, .test-content, .test-menu) > .panel {
+		margin-block-start: 0;
+	}
+
+	/* Groupes de cases ou de boutons radio hors cadre titré : bordure discrète. */
+	main fieldset:not(.panel, .metric-row) {
+		border: 1px solid var(--surface1);
+		border-radius: 6px;
+		padding: 0.25lh 1ch 0.5lh;
+		min-width: 0;
+	}
+
+	main fieldset:not(.panel, .metric-row) > legend {
+		padding: 0 0.5ch;
+	}
+
+	/* Titre d'une section qui suit un tableau, une note ou un paragraphe. */
+	main :is(table, .note, .warn, p, ul, dl) + :is(h3, h4):not(.panel-title) {
+		margin-block-start: 1lh;
+	}
+
 	/* Bandeau du test : titre, statut, type, risque, dates sur une ligne. */
 	.test-banner {
 		display: flex;
@@ -451,7 +508,8 @@
 
 	/* Grilles de cadres. */
 	.grid-2,
-	.grid-3 {
+	.grid-3,
+	.grid-wide-left {
 		display: grid;
 		gap: 1.5lh 2ch;
 		align-items: stretch;
@@ -460,6 +518,20 @@
 	.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	.grid-wide-left { grid-template-columns: minmax(0, 1fr) 46ch; }
+
+	/* Fiche et colonne latérale : l'une sous l'autre quand la place manque. */
+	@media (width < 100rem) {
+		.grid-wide-left { grid-template-columns: minmax(0, 1fr); }
+	}
+
+	/* Fenêtre étroite : une seule colonne, menu du test au-dessus de l'écran. */
+	@media (width < 60rem) {
+		.test-layout,
+		.grid-2,
+		.grid-3 {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 
 	:is(.grid-2, .grid-3) > table {
 		align-self: start;
@@ -579,9 +651,31 @@
 	 * Actions d'une ligne de tableau (périmètre) : boutons compacts sur une ligne ;
 	 * leur nom complet est lu par les lecteurs d'écran (texte masqué à l'écran).
 	 */
-	td.row-actions,
-	td li {
+	td.row-actions {
 		white-space: nowrap;
+	}
+
+	/* Boutons d'une ligne de liste : ensemble, détachés du texte qui précède. */
+	td li .item-actions {
+		margin-inline-start: 1ch;
+		white-space: nowrap;
+	}
+
+	/*
+	 * En-tête de ligne : WebTUI le prend pour la dernière cellule d'en-tête et lui
+	 * retire marge et séparateur ; son texte touchait alors la colonne suivante.
+	 */
+	main th[scope='row']:not(:last-child) {
+		padding-right: 1ch;
+	}
+
+	main th[scope='row']:not(:last-child)::before {
+		content: '';
+		position: absolute;
+		right: calc(0.5ch - var(--table-border-width) / 2);
+		bottom: 0;
+		height: 100%;
+		border-left: solid var(--table-border-width) var(--table-border-color);
 	}
 
 	/* Cellules : coupure aux espaces seulement (noms de machines, adresses IP). */

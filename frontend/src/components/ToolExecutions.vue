@@ -623,6 +623,9 @@ async function remove(execution: ToolExecution): Promise<void> {
 				</template>
 			</article>
 
+			<p v-if="!canCreate">
+				<small>{{ t('executions.teamOnly') }}</small>
+			</p>
 			<div
 				v-if="canCreate && editing === null && !importing"
 				class="execution-actions"

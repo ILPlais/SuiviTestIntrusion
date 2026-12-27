@@ -1106,16 +1106,6 @@ watch(() => props.id, (id) => {
 	align-items: baseline;
 }
 
-.link-button {
-	padding: 0;
-	border: none;
-	background: none;
-	color: inherit;
-	text-align: start;
-	text-decoration: underline;
-	cursor: pointer;
-}
-
 .evidence-image {
 	max-inline-size: 100%;
 	max-block-size: 60vh;

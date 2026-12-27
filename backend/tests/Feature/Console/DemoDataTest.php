@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\Vulnerability;
 use App\Tenancy\TenantAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -49,6 +50,12 @@ class DemoDataTest extends TestCase
 
 			$test = PenetrationTest::query()->where('tenant_id', $tenant->id)->firstOrFail();
 			$this->assertSame(5, $test->phases()->count());
+			// Équipe complète et questionnaire copié : sans eux, des écrans restent vides ou sans bouton.
+			$this->assertEqualsCanonicalizing(
+				['chef.projet@demo.example.test', 'testeur@demo.example.test'],
+				User::query()->whereIn('id', $test->members()->select('user_id'))->pluck('email')->all(),
+			);
+			$this->assertGreaterThan(0, DB::table('questionnaire_sections')->where('tenant_id', $tenant->id)->count());
 			$this->assertGreaterThanOrEqual(5, ScopeObject::query()->where('test_id', $test->id)->count());
 			$this->assertTrue(ScopeObject::query()->where('test_id', $test->id)->where('included', false)->exists());
 
