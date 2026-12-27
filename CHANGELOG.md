@@ -54,6 +54,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 - Lien d'activation valable 72 heures par défaut au lieu de 24 (`AUTH_ACTIVATION_HOURS`, 11.06) ; nouveau réglage `AUTH_RESET_HOURS` (identite-7).
 - Documentation du code rendue obligatoire en CI : DocBlock décrit et typé sur chaque élément PHP (règle Larastan du projet, règles phpdoc_* de PHP-CS-Fixer), JSDoc sur chaque fonction JavaScript et TypeScript (eslint-plugin-jsdoc) ; code existant mis en conformité (21.01).
 - Licences des dépendances : exceptions nommées à la liste autorisée de 13.07 pour la police Cascadia Code (OFL-1.1, socle-8) et pour les dépendances de Mermaid (elkjs sous EPL-2.0, robust-predicates sous Unlicense, khroma sans licence déclarée mais MIT d'après son fichier) (engagement-6).
+- Fichier de mentions des dépendances : la licence de chaque paquet s'affiche en badge Shields.io lié à sa version sur Packagist ou npm, la licence retenue restant dans l'infobulle ; badges produits par `scripts/licenses/licenses.mjs`.
 
 ### Corrections
 
