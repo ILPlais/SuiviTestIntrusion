@@ -1,7 +1,9 @@
 <!--
 	Objectifs d'un test (engagement-6, 11.08, maquette 05 de 15.01) : liste
 	numérotée O-1, O-2…, déclaration, modification et suppression par
-	l'équipe du test ; lecture pour les autres membres de l'organisation.
+	l'équipe du test ; lecture pour les autres membres de l'organisation. Le
+	formulaire, commun à la déclaration et à la modification, s'ouvre à la
+	demande au-dessus de la liste.
 	Un numéro supprimé n'est jamais réattribué : les tâches et le rapport
 	peuvent le citer.
 -->
@@ -10,6 +12,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
 import { createObjective, deleteObjective, fetchObjectives, updateObjective, type Objective } from '../api/objectives'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 import LoadingThrobber from './LoadingThrobber.vue'
 
@@ -33,6 +36,8 @@ const busy = ref(false)
 const message = ref<string | null>(null)
 const error = ref<string | null>(null)
 
+/** Vrai pendant une saisie : déclaration ou modification. */
+const open = ref(false)
 /** Objectif en cours de modification ; null pour une déclaration. */
 const editing = ref<Objective | null>(null)
 const form = ref({ title: '', description: '' })
@@ -83,23 +88,30 @@ async function write(change: () => Promise<unknown>, done: string): Promise<bool
 	}
 }
 
-/** Vide le formulaire et revient à la déclaration. */
-function reset(): void {
+/** Referme le formulaire. */
+function close(): void {
+	open.value = false
 	editing.value = null
-	form.value = { title: '', description: '' }
+}
+
+/** Abandonne la saisie, avec l'erreur qu'elle a pu provoquer. */
+function cancel(): void {
+	close()
+	error.value = null
 }
 
 /**
- * Ouvre la modification d'un objectif.
+ * Ouvre le formulaire, vide ou prérempli.
  *
- * @param objective Objectif à modifier.
+ * @param objective Objectif à modifier, ou null pour une déclaration.
  */
-function edit(objective: Objective): void {
+function start(objective: Objective | null): void {
 	editing.value = objective
-	form.value = { title: objective.title, description: objective.description ?? '' }
+	form.value = { title: objective?.title ?? '', description: objective?.description ?? '' }
+	open.value = true
 }
 
-/** Déclare un objectif, ou enregistre celui en cours de modification. */
+/** Déclare un objectif, ou enregistre celui en cours de modification ; le formulaire se referme. */
 async function submit(): Promise<void> {
 	const fields = { title: form.value.title.trim(), description: form.value.description.trim() || null }
 	const current = editing.value
@@ -107,7 +119,7 @@ async function submit(): Promise<void> {
 		? await write(() => updateObjective(current.id, fields), t('common.saved'))
 		: await write(() => createObjective(props.testId, fields), t('objectives.created'))
 	if (done) {
-		reset()
+		close()
 	}
 }
 
@@ -122,15 +134,14 @@ async function remove(objective: Objective): Promise<void> {
 	}
 
 	if (await write(() => deleteObjective(objective.id), t('objectives.deleted')) && editing.value?.id === objective.id) {
-		reset()
+		close()
 	}
 }
 
 watch(() => props.testId, (testId) => {
 	loading.value = true
 	message.value = null
-	error.value = null
-	reset()
+	cancel()
 	void load(testId)
 }, { immediate: true })
 </script>
@@ -153,7 +164,64 @@ watch(() => props.testId, (testId) => {
 		>
 			{{ message }}
 		</p>
-		<p>{{ t('objectives.intro') }}</p>
+		<div class="toolbar">
+			<p class="intro">
+				{{ t('objectives.intro') }}
+			</p>
+			<button
+				v-if="canManage"
+				type="button"
+				:class="{ quiet: open }"
+				:aria-expanded="open && editing === null"
+				@click="open && editing === null ? cancel() : start(null)"
+			>
+				<ActionIcon name="create" />{{ t('objectives.add') }}
+			</button>
+		</div>
+		<form
+			v-if="canManage && open"
+			:key="editing?.id ?? 'declaration'"
+			v-focus-first
+			@submit.prevent="submit"
+		>
+			<fieldset class="panel">
+				<legend>
+					{{ editing ? t('objectives.editing', { reference: editing.reference }) : t('objectives.add') }}
+				</legend>
+				<label for="objectif-titre">{{ t('objectives.title') }}</label>
+				<input
+					id="objectif-titre"
+					v-model="form.title"
+					required
+					maxlength="255"
+				>
+				<label for="objectif-description">{{ t('objectives.description') }}</label>
+				<textarea
+					id="objectif-description"
+					v-model="form.description"
+					rows="3"
+					maxlength="5000"
+				/>
+				<div class="form-actions">
+					<button
+						type="submit"
+						:disabled="busy"
+					>
+						<ActionIcon
+							:name="editing ? 'save' : 'create'"
+							:busy="busy"
+						/>{{ editing ? t('common.save') : t('objectives.create') }}
+					</button>
+					<button
+						type="button"
+						class="quiet"
+						@click="cancel"
+					>
+						<ActionIcon name="cancel" />{{ t('common.cancel') }}
+					</button>
+				</div>
+			</fieldset>
+		</form>
 		<p v-if="objectives.length === 0">
 			{{ t('objectives.empty') }}
 		</p>
@@ -201,7 +269,7 @@ watch(() => props.testId, (testId) => {
 						<button
 							type="button"
 							:aria-label="t('objectives.editNamed', { reference: objective.reference })"
-							@click="edit(objective)"
+							@click="start(objective)"
 						>
 							<ActionIcon name="edit" />{{ t('common.edit') }}
 						</button>
@@ -217,48 +285,12 @@ watch(() => props.testId, (testId) => {
 				</tr>
 			</tbody>
 		</table>
-
-		<form
-			v-if="canManage"
-			@submit.prevent="submit"
-		>
-			<fieldset class="panel">
-				<legend>
-					{{ editing ? t('objectives.editing', { reference: editing.reference }) : t('objectives.add') }}
-				</legend>
-				<label for="objectif-titre">{{ t('objectives.title') }}</label>
-				<input
-					id="objectif-titre"
-					v-model="form.title"
-					required
-					maxlength="255"
-				>
-				<label for="objectif-description">{{ t('objectives.description') }}</label>
-				<textarea
-					id="objectif-description"
-					v-model="form.description"
-					rows="3"
-					maxlength="5000"
-				/>
-				<div class="toolbar">
-					<button
-						type="submit"
-						:disabled="busy"
-					>
-						<ActionIcon
-							:name="editing ? 'save' : 'create'"
-							:busy="busy"
-						/>{{ editing ? t('common.save') : t('objectives.create') }}
-					</button>
-					<button
-						v-if="editing"
-						type="button"
-						@click="reset"
-					>
-						<ActionIcon name="cancel" />{{ t('common.cancel') }}
-					</button>
-				</div>
-			</fieldset>
-		</form>
 	</template>
 </template>
+
+<style scoped>
+/* L'introduction occupe la place libre et passe à la ligne, le bouton reste à sa droite. */
+.intro {
+	flex: 1 1 40ch;
+}
+</style>

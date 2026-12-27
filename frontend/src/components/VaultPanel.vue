@@ -35,32 +35,40 @@ async function unlock(): Promise<void> {
 </script>
 
 <template>
-	<h3>{{ t('vault.heading') }}</h3>
-	<p v-if="!auth.user?.key_fingerprint">
-		{{ t('vault.none') }}
-	</p>
-	<template v-else>
-		<p>
-			{{ t('vault.fingerprint') }} <code data-testid="key-fingerprint">{{ fingerprint }}</code>
-		</p>
-		<p
-			v-if="auth.vaultUnlocked"
-			role="status"
+	<section
+		class="panel"
+		aria-labelledby="coffre-titre"
+	>
+		<h3
+			id="coffre-titre"
+			class="panel-title"
 		>
-			{{ t('vault.unlocked') }}
+			{{ t('vault.heading') }}
+		</h3>
+		<p v-if="!auth.user?.key_fingerprint">
+			{{ t('vault.none') }}
 		</p>
-		<form
-			v-else
-			@submit.prevent="unlock"
-		>
+		<template v-else>
+			<p>
+				{{ t('vault.fingerprint') }} <code data-testid="key-fingerprint">{{ fingerprint }}</code>
+			</p>
 			<p
-				v-if="auth.vaultLockReason"
+				v-if="auth.vaultUnlocked"
 				role="status"
 			>
-				{{ t(`vault.lockReasons.${auth.vaultLockReason}`) }}
+				{{ t('vault.unlocked') }}
 			</p>
-			<p>{{ t('vault.locked') }}</p>
-			<p>
+			<form
+				v-else
+				@submit.prevent="unlock"
+			>
+				<p
+					v-if="auth.vaultLockReason"
+					role="status"
+				>
+					{{ t(`vault.lockReasons.${auth.vaultLockReason}`) }}
+				</p>
+				<p>{{ t('vault.locked') }}</p>
 				<label for="vault-password">{{ t('auth.password') }}</label>
 				<input
 					id="vault-password"
@@ -69,31 +77,31 @@ async function unlock(): Promise<void> {
 					autocomplete="current-password"
 					required
 				>
-			</p>
-			<p
-				v-if="failed"
-				role="alert"
-			>
-				{{ t('vault.unlockFailed') }}
-			</p>
-			<button
-				type="submit"
-				:disabled="busy || !password"
-			>
-				<ActionIcon
-					name="key"
-					:busy="busy"
-				/>{{ t('vault.unlock') }}
-			</button>
-		</form>
-		<details>
-			<summary>{{ t('vault.limitsHeading') }}</summary>
-			<ul>
-				<li>{{ t('vault.limits.idle') }}</li>
-				<li>{{ t('vault.limits.sleep') }}</li>
-				<li>{{ t('vault.limits.memory') }}</li>
-				<li>{{ t('vault.limits.reload') }}</li>
-			</ul>
-		</details>
-	</template>
+				<p
+					v-if="failed"
+					role="alert"
+				>
+					{{ t('vault.unlockFailed') }}
+				</p>
+				<button
+					type="submit"
+					:disabled="busy || !password"
+				>
+					<ActionIcon
+						name="key"
+						:busy="busy"
+					/>{{ t('vault.unlock') }}
+				</button>
+			</form>
+			<details>
+				<summary>{{ t('vault.limitsHeading') }}</summary>
+				<ul>
+					<li>{{ t('vault.limits.idle') }}</li>
+					<li>{{ t('vault.limits.sleep') }}</li>
+					<li>{{ t('vault.limits.memory') }}</li>
+					<li>{{ t('vault.limits.reload') }}</li>
+				</ul>
+			</details>
+		</template>
+	</section>
 </template>

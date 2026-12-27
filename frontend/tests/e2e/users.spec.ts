@@ -60,6 +60,7 @@ test('un administrateur invite, réinitialise, désactive puis supprime un compt
 
 	// Invitation d'un administrateur d'instance : le lien s'affiche, aucun e-mail n'est envoyé.
 	await page.getByRole('tab', { name: /Invitations/ }).click()
+	await page.getByRole('button', { name: fr.accounts.openInvite }).click()
 	await page.getByLabel(fr.auth.email).fill(userEmail)
 	await page.getByLabel(fr.accounts.nameOptional).fill('Camille E2E')
 	await page.getByLabel(fr.accounts.inviteAdmin).check()
@@ -102,8 +103,12 @@ test('un administrateur invite, réinitialise, désactive puis supprime un compt
 	await userPage.getByRole('link', { name: fr.auth.security }).click()
 	await expect(userPage.getByText(fr.vault.unlocked)).toBeVisible({ timeout: 30_000 })
 
-	// Désactivation : la session ouverte est fermée, la connexion refusée.
+	// Désactivation simple (choix par défaut) : la session ouverte est fermée, la connexion refusée.
 	await row.getByRole('button', { name: fr.accounts.deactivate, exact: true }).click()
+	const departure = page.getByRole('alertdialog')
+	await expect(departure.getByLabel(fr.accounts.deactivateSimple)).toBeChecked()
+	await expectNoAccessibilityViolations(page)
+	await departure.getByRole('button', { name: fr.accounts.deactivateConfirm }).click()
 	await expect(row).toContainText(fr.accounts.statuses.deactivated)
 	await login(userPage, userEmail, NEW_PASSWORD)
 	await expect(userPage.getByText('Ce compte est désactivé. Adressez-vous à un administrateur.')).toBeVisible()

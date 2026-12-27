@@ -24,10 +24,18 @@ const preview = ref(false)
 
 <template>
 	<div class="markdown-field">
-		<label :for="id">{{ label }}</label>
-		<p :id="`${id}-aide`">
-			{{ t('markdown.help') }}
-		</p>
+		<div class="toolbar">
+			<label :for="id"><strong>{{ label }}</strong></label>
+			<button
+				type="button"
+				class="link-button"
+				:aria-pressed="preview"
+				@click="preview = !preview"
+			>
+				{{ preview ? t('markdown.edit') : t('markdown.preview') }}
+			</button>
+		</div>
+		<small :id="`${id}-aide`">{{ t('markdown.help') }}</small>
 		<textarea
 			v-if="!preview"
 			:id="id"
@@ -40,12 +48,15 @@ const preview = ref(false)
 			v-else
 			:source="model"
 		/>
-		<button
-			type="button"
-			:aria-pressed="preview"
-			@click="preview = !preview"
-		>
-			{{ preview ? t('markdown.edit') : t('markdown.preview') }}
-		</button>
 	</div>
 </template>
+
+<style scoped>
+.markdown-field {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.3lh;
+	max-width: 100%;
+}
+</style>

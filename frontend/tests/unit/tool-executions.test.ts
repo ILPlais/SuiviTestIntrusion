@@ -2,7 +2,8 @@
  * Exécutions d'outils d'une tâche (deroulement-6) : métadonnées listées,
  * contenu déchiffré à la demande et tronqué au-delà de la taille d'affichage,
  * saisie chiffrée après la déclaration, exécution retirée si son contenu n'a
- * pas pu être déposé, section masquée au client final.
+ * pas pu être déposé, modification ouverte sous l'exécution concernée, section
+ * masquée au client final.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -20,6 +21,7 @@ import {
 import type { Phase } from '../../src/api/penetrationTests'
 import ToolExecutions from '../../src/components/ToolExecutions.vue'
 import { i18n } from '../../src/i18n'
+import fr from '../../src/i18n/locales/fr.json'
 
 vi.mock('../../src/api/executions', () => ({
 	createExecution: vi.fn(),
@@ -158,6 +160,31 @@ describe('ToolExecutions', () => {
 
 		expect(deleteExecution).toHaveBeenCalledWith('E1')
 		expect(wrapper.get('[role="alert"]').text()).toContain('n’a pas pu être enregistrée')
+		wrapper.unmount()
+	})
+
+	it('ouvre la modification sous l’exécution, une fois l’import refermé', async () => {
+		vi.mocked(fetchExecutions).mockResolvedValue({ executions: [execution(), execution({ id: 'E2', reference: 'X-002' })], displayLimit: 8 })
+		vi.mocked(openExecutionContent).mockResolvedValue({ command: null, output: '22/tcp open ssh', plain: new Blob() })
+		const wrapper = await mountExecutions()
+		await wrapper.findAll('button').find((button) => button.text() === fr.nmap.open)!.trigger('click')
+		expect(wrapper.find('#exec-nmap-fichier').exists()).toBe(true)
+
+		// Un import ouvert n'est pas abandonné par « Modifier » : son résultat se perdrait.
+		const first = wrapper.findAll('article')[0]!
+		const edit = first.findAll('button').find((button) => button.text().startsWith(fr.executions.edit))!
+		expect(edit.attributes('disabled')).toBeDefined()
+		await wrapper.findAll('button').find((button) => button.text() === fr.common.cancel)!.trigger('click')
+		expect(wrapper.find('#exec-nmap-fichier').exists()).toBe(false)
+
+		await edit.trigger('click')
+		await flushPromises()
+		expect(wrapper.findAll('form')).toHaveLength(1)
+		expect(first.element.nextElementSibling).toBe(wrapper.get('form').element)
+		expect((wrapper.get('#exec-sortie').element as HTMLTextAreaElement).value).toBe('22/tcp open ssh')
+
+		await wrapper.findAll('button').find((button) => button.text() === fr.common.cancel)!.trigger('click')
+		expect(wrapper.find('form').exists()).toBe(false)
 		wrapper.unmount()
 	})
 

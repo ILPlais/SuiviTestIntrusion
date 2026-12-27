@@ -1,7 +1,11 @@
 <!--
-	Documents d'un test (ged-chiffree-3, 11.11, maquette 11 de 15.01) : dépôt
-	d'une preuve chiffrée dans le navigateur pour l'équipe du test, puis liste
-	des documents avec leurs liens et leur accès.
+	Documents d'un test (ged-chiffree-3, 11.11, maquette 11 de 15.01) : liste
+	des documents avec leurs liens et leur accès ; le dépôt d'une preuve,
+	chiffrée dans le navigateur pour l'équipe du test, s'ouvre à la demande.
+
+	Sous la liste, un seul panneau à la fois : aperçu, détails ou accès du
+	document dont la ligne est marquée. Seule exception : une version ouverte
+	depuis les détails s'affiche au-dessus d'eux.
 
 	Le fichier est chiffré dans un Worker (13.04) et envoyé par parties de
 	16 Mio pendant le chiffrement (13.01) ; il n'est visible qu'une fois que le
@@ -38,7 +42,7 @@
 	et peut le purger depuis son panneau d'accès.
 -->
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, getJson } from '../api/client'
 import {
@@ -66,14 +70,18 @@ import { phaseLabel } from '../api/tasks'
 import { TEST_CONTEXT } from '../api/testContext'
 import type { Vulnerability } from '../api/vulnerabilities'
 import { purgeDocument, transferOwnership } from '../api/departures'
+import ActionIcon from '../components/ActionIcon.vue'
+import CheckMenu from '../components/CheckMenu.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import ReencryptionPanel from '../components/ReencryptionPanel.vue'
 import DocumentDetails from '../components/DocumentDetails.vue'
 import NfIcon from '../components/NfIcon.vue'
 import { CryptoError } from '../crypto'
+import { useAuthStore } from '../stores/auth'
 import { formatDateTime } from '../utils/dates'
 import { previewOf, type EvidencePreview } from '../utils/evidencePreview'
 import { checkFile, type FileCheck, type UploadPolicy } from '../utils/fileCheck'
+import { vFocusFirst } from '../utils/focusFirst'
 import { formatSize } from '../utils/sizes'
 
 const props = defineProps<{
@@ -82,6 +90,7 @@ const props = defineProps<{
 }>()
 
 const { t, locale } = useI18n()
+const auth = useAuthStore()
 /** Contexte du gabarit : test chargé (phases). */
 const context = inject(TEST_CONTEXT, null)
 const test = computed(() => context?.test.value ?? null)
@@ -92,6 +101,9 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const message = ref<string | null>(null)
 
+/** Vrai quand le formulaire de dépôt est ouvert ; son erreur s'affiche avec lui. */
+const depositing = ref(false)
+const uploadError = ref<string | null>(null)
 /** Fichier choisi et liens retenus (le test entier par défaut). */
 const file = ref<File | null>(null)
 const selectedLinks = ref<string[]>([])
@@ -122,21 +134,22 @@ const linkOptions = computed(() => {
 	}
 
 	return [
-		{ key: linkKey({ type: 'test', id: current.id }), short: t('documents.wholeTest'), label: t('documents.wholeTest') },
+		{ value: linkKey({ type: 'test', id: current.id }), short: t('documents.wholeTest'), label: t('documents.wholeTest') },
 		...current.phases.map((phase) => {
-			const label = t('documents.phase', { phase: phaseLabel(phase, t) })
-			return { key: linkKey({ type: 'phase', id: phase.id }), short: label, label }
+			const label = phaseLabel(phase, t)
+			return { value: linkKey({ type: 'phase', id: phase.id }), short: t('documents.phase', { phase: label }), label, group: t('documents.linkPhases') }
 		}),
 		...vulnerabilities.value.map((vulnerability) => ({
-			key: linkKey({ type: 'vulnerability', id: vulnerability.id }),
+			value: linkKey({ type: 'vulnerability', id: vulnerability.id }),
 			short: vulnerability.reference,
 			label: `${vulnerability.reference} — ${vulnerability.title}`,
+			group: t('documents.linkVulnerabilities'),
 		})),
 	]
 })
 
 /** Libellé court de chaque lien, pour la liste. */
-const linkLabels = computed(() => new Map(linkOptions.value.map((option) => [option.key, option.short])))
+const linkLabels = computed(() => new Map(linkOptions.value.map((option) => [option.value, option.short])))
 
 /**
  * Libellés des liens d'un document.
@@ -187,38 +200,62 @@ async function load(id: string): Promise<void> {
 	}
 }
 
+/** Referme le formulaire de dépôt et oublie la saisie. */
+function closeUpload(): void {
+	depositing.value = false
+	file.value = null
+	fileCheck.value = null
+	confirmMalicious.value = false
+	selectedLinks.value = [linkKey({ type: 'test', id: props.id })]
+	uploadError.value = null
+}
+
+/** Ouvre le formulaire de dépôt, ou le referme s'il est ouvert. */
+function toggleUpload(): void {
+	if (depositing.value) {
+		closeUpload()
+		return
+	}
+	message.value = null
+	depositing.value = true
+}
+
 /**
  * Retient le fichier choisi.
  *
  * @param event Changement du champ de fichier.
  */
 async function choose(event: Event): Promise<void> {
-	const chosen = (event.target as HTMLInputElement).files?.[0] ?? null
+	const input = event.target as HTMLInputElement
+	const chosen = input.files?.[0] ?? null
 	file.value = null
 	fileCheck.value = null
 	confirmMalicious.value = false
-	message.value = null
-	error.value = null
+	uploadError.value = null
 	if (chosen === null || policy.value === null) {
 		return
 	}
 	// Contrôle avant tout chiffrement (13.08) : vrai type, exécutable, taille.
 	const check = await checkFile(chosen, policy.value)
+	// Formulaire refermé pendant le contrôle : le fichier est oublié, mais un refus reste signalé.
+	const abandoned = fileInput.value !== input
 	if (check.rejection !== null) {
-		error.value = t(`documents.rejections.${check.rejection}`, {
-			name: chosen.name,
-			type: check.type,
-			max: formatSize(policy.value.max_file_size, locale.value),
-		})
-		if (fileInput.value) {
-			fileInput.value.value = ''
+		if (!abandoned) {
+			uploadError.value = t(`documents.rejections.${check.rejection}`, {
+				name: chosen.name,
+				type: check.type,
+				max: formatSize(policy.value.max_file_size, locale.value),
+			})
+			input.value = ''
 		}
 		// Signalé pour l'audit ; un échec du signalement ne change rien au refus.
 		await reportRejection(props.id, chosen, check.type, check.rejection).catch(() => null)
 		return
 	}
-	file.value = chosen
-	fileCheck.value = check
+	if (!abandoned) {
+		file.value = chosen
+		fileCheck.value = check
+	}
 }
 
 /** Vrai si le dépôt attend encore la confirmation d'un contenu potentiellement malveillant. */
@@ -244,14 +281,14 @@ function failureMessage(caught: unknown): string {
 	return t('documents.failed')
 }
 
-/** Chiffre et dépose le fichier choisi, puis recharge la liste. */
+/** Chiffre et dépose le fichier choisi, referme le formulaire, puis recharge la liste. */
 async function upload(): Promise<void> {
 	const chosen = file.value
 	const check = fileCheck.value
 	if (chosen === null || check === null || awaitingConfirmation.value || selectedLinks.value.length === 0 || sent.value !== null) {
 		return
 	}
-	error.value = null
+	uploadError.value = null
 	message.value = null
 	sent.value = 0
 	const links = selectedLinks.value.map((key): DocumentLink => {
@@ -263,20 +300,16 @@ async function upload(): Promise<void> {
 			sent.value = bytes
 		})
 		message.value = t('documents.uploaded', { name: document.name })
-		file.value = null
-		fileCheck.value = null
-		confirmMalicious.value = false
-		if (fileInput.value) {
-			fileInput.value.value = ''
-		}
-		await refreshDocuments()
-		// Un nouveau document peut n'avoir qu'un détenteur (équipe sans autre clé).
-		await reencryptions.value?.reload()
+		closeUpload()
 	} catch (caught) {
-		error.value = failureMessage(caught)
+		uploadError.value = failureMessage(caught)
+		return
 	} finally {
 		sent.value = null
 	}
+	await runSearch()
+	// Un nouveau document peut n'avoir qu'un détenteur (équipe sans autre clé).
+	await reencryptions.value?.reload()
 }
 
 /** Avancement du dépôt, en pourcentage (le blob dépasse à peine le clair). */
@@ -294,16 +327,48 @@ interface OpenedEvidence {
 }
 
 const opened = ref<OpenedEvidence | null>(null)
+/** Document en cours de déchiffrement ; null si l'ouverture est abandonnée. */
 const opening = ref<string | null>(null)
 const openError = ref<string | null>(null)
 
-/** Ferme le document ouvert et libère l'URL de son aperçu. */
+/** Ferme le document ouvert, ou en cours d'ouverture, et libère l'URL de son aperçu. */
 function closeEvidence(): void {
 	if (opened.value?.imageUrl) {
 		URL.revokeObjectURL(opened.value.imageUrl)
 	}
 	opened.value = null
+	opening.value = null
 	openError.value = null
+}
+
+/** Envoi d'une nouvelle version en cours dans le panneau de détails. */
+const sendingVersion = ref(false)
+/**
+ * Vrai pendant une opération longue d'un panneau (nouvelle version, révocation) :
+ * le fermer, ou en ouvrir un autre, perdrait son résultat ou son échec.
+ */
+const panelBusy = computed(() => sendingVersion.value || revocationBusy.value || granting.value)
+
+/** Ferme le panneau ouvert sous la liste : un seul à la fois. */
+function closePanels(): void {
+	closeEvidence()
+	closeAccess()
+	details.value = null
+}
+
+/**
+ * Amène à l'écran un panneau ouvert sous la liste, souvent hors de la vue, et
+ * donne le focus à son titre.
+ *
+ * @param id Identifiant HTML du titre du panneau, ou d'un message.
+ */
+async function reveal(id: string): Promise<void> {
+	await nextTick()
+	const target = globalThis.document.getElementById(id)
+	target?.focus({ preventScroll: true })
+	// scrollIntoView est absent de jsdom (tests unitaires).
+	const panel = target?.closest('.panel') ?? target
+	panel?.scrollIntoView?.({ block: 'start' })
 }
 
 /**
@@ -326,7 +391,7 @@ function openFailure(caught: unknown): string {
 /**
  * Déchiffre et ouvre un document : aperçu s'il est permis (13.04).
  *
- * @param document Document de la liste.
+ * @param document Document de la liste, ou version ouverte depuis les détails.
  */
 async function open(document: EvidenceDocument): Promise<void> {
 	closeEvidence()
@@ -335,14 +400,38 @@ async function open(document: EvidenceDocument): Promise<void> {
 		const { plain } = await openEvidence(document.id)
 		// Jamais d'aperçu pour un contenu potentiellement malveillant (13.08).
 		const preview: EvidencePreview = document.potentially_malicious ? { kind: 'none' } : await previewOf(plain, document.mime)
+		// Un autre panneau a été ouvert entre-temps : le clair est abandonné.
+		if (opening.value !== document.id) {
+			return
+		}
 		// L'image affichée porte le type reconnu à sa signature, jamais le type déclaré.
 		const imageUrl = preview.kind === 'image' ? URL.createObjectURL(new Blob([plain], { type: preview.type })) : null
 		opened.value = { document, plain, preview, imageUrl }
 	} catch (caught) {
-		openError.value = openFailure(caught)
+		if (opening.value === document.id) {
+			openError.value = openFailure(caught)
+		}
 	} finally {
-		opening.value = null
+		if (opening.value === document.id) {
+			opening.value = null
+			await reveal(openError.value === null ? 'document-ouvert-titre' : 'document-erreur')
+		}
 	}
+}
+
+/**
+ * Ouvre un document depuis la liste : son aperçu remplace le panneau ouvert,
+ * sauf ses propres détails, où un commentaire peut être en cours de saisie.
+ *
+ * @param document Document de la liste.
+ */
+async function openFromList(document: EvidenceDocument): Promise<void> {
+	if (details.value?.group_id === document.group_id) {
+		closeEvidence()
+	} else {
+		closePanels()
+	}
+	await open(document)
 }
 
 /** Demandes de partage que l'utilisateur peut servir (ged-chiffree-5). */
@@ -397,24 +486,77 @@ async function serve(request: ShareRequest): Promise<void> {
 const canManage = computed(() => test.value?.can_manage === true)
 /** Document dont l'accès est affiché, avec ses ACL. */
 const access = ref<{ document: EvidenceDocument, list: DocumentAccessList } | null>(null)
+/** Document dont le panneau d'accès est demandé : une réponse arrivée après sa fermeture est ignorée. */
+let accessId: string | null = null
+/** Formulaire ouvert dans le panneau d'accès : un seul à la fois, révocation comprise. */
+const accessForm = ref<'grant' | 'owner' | null>(null)
+/** Messages du panneau d'accès, affichés dans ce panneau. */
+const accessError = ref<string | null>(null)
+const accessMessage = ref<string | null>(null)
 const grantee = ref<number | null>(null)
 const granting = ref(false)
 
+/** Referme le formulaire ouvert dans le panneau d'accès. */
+function closeAccessForm(): void {
+	accessForm.value = null
+	revoking.value = null
+	accessError.value = null
+}
+
+/** Ferme le panneau d'accès. */
+function closeAccess(): void {
+	closeAccessForm()
+	accessMessage.value = null
+	access.value = null
+	accessId = null
+}
+
 /**
- * Affiche les accès d'un document et les comptes auxquels l'ouvrir.
+ * Lit les accès d'un document et les comptes auxquels l'ouvrir.
+ *
+ * @param document Document dont le panneau d'accès est ouvert.
+ */
+async function loadAccess(document: EvidenceDocument): Promise<void> {
+	try {
+		const list = await fetchDocumentAccess(document.id)
+		if (accessId === document.id) {
+			// Fiche relue avec la liste : le propriétaire a pu changer.
+			access.value = { document: documents.value.find((entry) => entry.id === document.id) ?? document, list }
+		}
+	} catch {
+		if (accessId === document.id) {
+			closeAccess()
+			error.value = t('auth.unexpected')
+		}
+	}
+}
+
+/**
+ * Ouvre le panneau d'accès d'un document.
  *
  * @param document Document de la liste.
  */
 async function showAccess(document: EvidenceDocument): Promise<void> {
+	closePanels()
 	error.value = null
-	try {
-		access.value = { document, list: await fetchDocumentAccess(document.id) }
-		grantee.value = access.value.list.candidates[0]?.user_id ?? null
-		newOwner.value = ownerCandidates.value[0]?.user_id ?? null
-	} catch {
-		access.value = null
-		error.value = t('auth.unexpected')
+	accessId = document.id
+	await loadAccess(document)
+	if (accessId === document.id) {
+		await reveal('acces-titre')
 	}
+}
+
+/**
+ * Ouvre un formulaire du panneau d'accès, sur son premier choix.
+ *
+ * @param form Ouverture à un autre compte, ou transfert de propriété.
+ */
+function openAccessForm(form: 'grant' | 'owner'): void {
+	closeAccessForm()
+	accessMessage.value = null
+	grantee.value = access.value?.list.candidates[0]?.user_id ?? null
+	newOwner.value = ownerCandidates.value[0]?.user_id ?? null
+	accessForm.value = form
 }
 
 /** Ouvre le document au compte choisi : une demande de partage part aux détenteurs. */
@@ -424,15 +566,17 @@ async function grant(): Promise<void> {
 		return
 	}
 	granting.value = true
-	error.value = null
+	accessError.value = null
+	accessMessage.value = null
 	try {
 		const granted = await grantDocumentAccess(current.document.id, grantee.value)
-		message.value = t('documents.shares.granted', { name: granted.name ?? '' })
-		await showAccess(current.document)
+		accessMessage.value = t('documents.shares.granted', { name: granted.name ?? '' })
+		accessForm.value = null
+		await loadAccess(current.document)
 		shares.value = await fetchShareRequests(props.id)
 		await context?.refreshShares()
 	} catch (caught) {
-		error.value = caught instanceof ApiError && caught.status === 422
+		accessError.value = caught instanceof ApiError && caught.status === 422
 			? Object.values(caught.details).flat()[0] ?? caught.message
 			: t('auth.unexpected')
 	} finally {
@@ -455,15 +599,16 @@ async function transfer(): Promise<void> {
 	if (current === null || target === undefined) {
 		return
 	}
-	error.value = null
-	message.value = null
+	accessError.value = null
+	accessMessage.value = null
 	try {
 		await transferOwnership(current.document.id, target.user_id)
-		message.value = t('documents.ownership.transferred', { document: current.document.name, name: target.name })
+		accessMessage.value = t('documents.ownership.transferred', { document: current.document.name, name: target.name })
+		accessForm.value = null
 		await refreshDocuments()
-		await showAccess(current.document)
+		await loadAccess(current.document)
 	} catch (caught) {
-		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+		accessError.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
 	}
 }
 
@@ -473,17 +618,19 @@ async function purge(): Promise<void> {
 	if (current === null || !globalThis.confirm(t('documents.purge.confirm', { name: current.document.name }))) {
 		return
 	}
-	error.value = null
+	accessError.value = null
+	accessMessage.value = null
 	message.value = null
 	try {
 		await purgeDocument(current.document.id)
-		message.value = t('documents.purge.done', { name: current.document.name })
-		access.value = null
-		await refreshDocuments()
-		await reencryptions.value?.reload()
 	} catch (caught) {
-		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+		accessError.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
+		return
 	}
+	message.value = t('documents.purge.done', { name: current.document.name })
+	closeAccess()
+	await runSearch()
+	await reencryptions.value?.reload()
 }
 
 /** Relit la liste des documents après un rechiffrement ou une purge du panneau. */
@@ -510,6 +657,20 @@ async function runSearch(): Promise<void> {
 /** Document dont le panneau de détails est ouvert (mots-clés, commentaires, versions). */
 const details = ref<EvidenceDocument | null>(null)
 
+/** Document affiché sous la liste, toutes versions confondues : sa ligne est marquée. */
+const currentGroup = computed(() => opened.value?.document.group_id ?? details.value?.group_id ?? access.value?.document.group_id ?? null)
+
+/**
+ * Ouvre le panneau de détails d'un document.
+ *
+ * @param document Document de la liste.
+ */
+async function showDetails(document: EvidenceDocument): Promise<void> {
+	closePanels()
+	details.value = document
+	await reveal('details-titre')
+}
+
 /**
  * Après une modification dans le panneau de détails : relit la liste et,
  * après une nouvelle version, ouvre le panneau sur celle-ci.
@@ -534,6 +695,8 @@ const revocationBusy = ref(false)
  * @param userId Compte visé.
  */
 function prepareRevocation(userId: number): void {
+	closeAccessForm()
+	accessMessage.value = null
 	revoking.value = userId
 	revocationMode.value = 'strong'
 }
@@ -546,24 +709,26 @@ async function revoke(): Promise<void> {
 		return
 	}
 	revocationBusy.value = true
-	error.value = null
-	message.value = null
+	accessError.value = null
+	accessMessage.value = null
 	const name = current.list.granted.find((granted) => granted.user_id === userId)?.name ?? ''
 	try {
 		await revokeAccess(current.document.id, userId, revocationMode.value)
-		message.value = t(revocationMode.value === 'strong' ? 'documents.revocation.strongDone' : 'documents.revocation.softDone', { name })
+		accessMessage.value = t(revocationMode.value === 'strong' ? 'documents.revocation.strongDone' : 'documents.revocation.softDone', { name })
+		revoking.value = null
 	} catch (caught) {
 		if (caught instanceof RekeyFailedError) {
-			error.value = t('documents.revocation.rekeyFailed', { name })
+			// L'accès est retiré : seul le rechiffrement reste à faire.
+			accessError.value = t('documents.revocation.rekeyFailed', { name })
+			revoking.value = null
 		} else if (caught instanceof ApiError && caught.status === 422) {
-			error.value = Object.values(caught.details).flat()[0] ?? caught.message
+			accessError.value = Object.values(caught.details).flat()[0] ?? caught.message
 		} else {
-			error.value = t('auth.unexpected')
+			accessError.value = t('auth.unexpected')
 		}
 	} finally {
 		revocationBusy.value = false
-		revoking.value = null
-		await showAccess(current.document)
+		await loadAccess(current.document)
 		await refreshDocuments()
 		shares.value = await fetchShareRequests(props.id)
 		await context?.refreshShares()
@@ -574,12 +739,18 @@ async function revoke(): Promise<void> {
 
 onBeforeUnmount(closeEvidence)
 
+// Le clair d'une preuve ouverte ne survit pas au verrouillage du coffre.
+watch(() => auth.vaultUnlocked, (unlocked) => {
+	if (!unlocked) {
+		closeEvidence()
+	}
+})
+
 watch(() => props.id, (id) => {
-	closeEvidence()
+	closePanels()
+	closeUpload()
 	documents.value = []
 	shares.value = []
-	access.value = null
-	details.value = null
 	search.value = ''
 	void load(id)
 }, { immediate: true })
@@ -643,6 +814,37 @@ watch(() => props.id, (id) => {
 		>
 			{{ t('documents.heading') }}
 		</h3>
+		<div class="toolbar">
+			<button
+				type="button"
+				:class="{ quiet: depositing }"
+				:aria-expanded="depositing"
+				:disabled="policy === null || sent !== null"
+				@click="toggleUpload"
+			>
+				<NfIcon name="upload" />{{ t('documents.openUpload') }}
+			</button>
+			<span class="spacer" />
+			<form
+				role="search"
+				class="toolbar documents-search"
+				@submit.prevent="runSearch"
+			>
+				<label for="document-recherche">{{ t('documents.search') }}</label>
+				<input
+					id="document-recherche"
+					v-model="search"
+					type="search"
+					maxlength="100"
+				>
+				<button
+					type="submit"
+					class="quiet"
+				>
+					<NfIcon name="search" />{{ t('documents.searchButton') }}
+				</button>
+			</form>
+		</div>
 		<p
 			v-if="error"
 			role="alert"
@@ -657,6 +859,8 @@ watch(() => props.id, (id) => {
 		</p>
 
 		<form
+			v-if="depositing"
+			v-focus-first
 			class="documents-upload"
 			@submit.prevent="upload"
 		>
@@ -668,31 +872,17 @@ watch(() => props.id, (id) => {
 				:disabled="sent !== null"
 				@change="choose"
 			>
-			<label for="document-liens">{{ t('documents.linkedTo') }}</label>
-			<select
-				id="document-liens"
-				v-model="selectedLinks"
-				multiple
-				:size="Math.min(6, Math.max(2, linkOptions.length))"
-				:disabled="sent !== null"
-			>
-				<option
-					v-for="option in linkOptions"
-					:key="option.key"
-					:value="option.key"
-				>
-					{{ option.label }}
-				</option>
-			</select>
-			<p
+			<div
 				v-if="fileCheck?.executable"
-				class="documents-malicious"
+				class="warn checks-column"
 			>
-				<span
-					role="alert"
-					class="tag tag-red"
-				><NfIcon name="warning" />{{ t('documents.malicious.label') }}</span>
-				{{ t('documents.malicious.detected') }}
+				<p>
+					<span
+						role="alert"
+						class="tag tag-red"
+					><NfIcon name="warning" />{{ t('documents.malicious.label') }}</span>
+					{{ t('documents.malicious.detected') }}
+				</p>
 				<label>
 					<input
 						v-model="confirmMalicious"
@@ -701,16 +891,16 @@ watch(() => props.id, (id) => {
 					>
 					{{ t('documents.malicious.confirm') }}
 				</label>
-			</p>
-			<p>
-				<button
-					type="submit"
-					:disabled="file === null || awaitingConfirmation || selectedLinks.length === 0 || sent !== null"
-				>
-					<NfIcon name="upload" />{{ t('documents.upload') }}
-				</button>
-				<small><NfIcon name="key" />{{ t('documents.encryptedForTeam') }}</small>
-			</p>
+			</div>
+			<CheckMenu
+				id="document-liens"
+				v-model="selectedLinks"
+				:label="t('documents.linkedTo')"
+				:options="linkOptions"
+				:exclusive="linkKey({ type: 'test', id })"
+				:disabled="sent !== null"
+			/>
+			<small><NfIcon name="key" />{{ t('documents.encryptedForTeam') }}</small>
 			<p v-if="sent !== null">
 				<label for="document-avancement">{{ t('documents.progress') }}</label>
 				<progress
@@ -721,26 +911,28 @@ watch(() => props.id, (id) => {
 					{{ progress }} %
 				</progress>
 			</p>
-		</form>
-
-		<p v-if="retentionUntil">
-			<small>{{ t('documents.retentionUntil', { date: formatDateTime(retentionUntil, locale) }) }}</small>
-		</p>
-		<form
-			role="search"
-			class="documents-search"
-			@submit.prevent="runSearch"
-		>
-			<label for="document-recherche">{{ t('documents.search') }}</label>
-			<input
-				id="document-recherche"
-				v-model="search"
-				type="search"
-				maxlength="100"
+			<p
+				v-if="uploadError"
+				role="alert"
 			>
-			<button type="submit">
-				<NfIcon name="search" />{{ t('documents.searchButton') }}
-			</button>
+				{{ uploadError }}
+			</p>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="file === null || awaitingConfirmation || selectedLinks.length === 0 || sent !== null"
+				>
+					<NfIcon name="upload" />{{ t('documents.upload') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					:disabled="sent !== null"
+					@click="closeUpload"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
 		</form>
 
 		<LoadingThrobber
@@ -774,45 +966,50 @@ watch(() => props.id, (id) => {
 					<th scope="col">
 						{{ t('documents.access') }}
 					</th>
+					<th scope="col">
+						{{ t('documents.actions') }}
+					</th>
 				</tr>
 			</thead>
 			<tbody>
 				<tr
 					v-for="document in documents"
 					:key="document.id"
+					:aria-current="document.group_id === currentGroup ? 'true' : undefined"
 				>
 					<td>
 						<button
 							v-if="document.has_key"
 							type="button"
 							class="link-button"
-							:disabled="opening !== null"
+							:disabled="opening !== null || panelBusy"
 							:aria-busy="opening === document.id"
-							@click="open(document)"
+							@click="openFromList(document)"
 						>
 							{{ document.name }}
 						</button>
 						<template v-else>
 							{{ document.name }}
 						</template>
-						<span
-							v-if="document.potentially_malicious"
-							class="tag tag-red"
-						><NfIcon name="warning" />{{ t('documents.malicious.label') }}</span>
-						<span
-							v-if="document.version > 1"
-							class="tag tag-blue"
-						>{{ t('documents.details.versionNumber', { version: document.version }) }}</span>
-						<br>
-						<small v-if="document.keywords.length > 0">{{ document.keywords.join(', ') }}</small>
-						<button
-							type="button"
-							class="link-button"
-							:aria-label="t('documents.details.openFor', { name: document.name })"
-							@click="details = document"
+						<div
+							v-if="document.potentially_malicious || document.version > 1 || document.keywords.length > 0 || document.comments_count > 0"
+							class="document-marks"
 						>
-							{{ t('documents.details.open', document.comments_count) }}
-						</button>
+							<span
+								v-if="document.potentially_malicious"
+								class="tag tag-red"
+							><NfIcon name="warning" />{{ t('documents.malicious.label') }}</span>
+							<span
+								v-if="document.version > 1"
+								class="tag tag-blue"
+							>{{ t('documents.details.versionNumber', { version: document.version }) }}</span>
+							<span
+								v-for="keyword in document.keywords"
+								:key="keyword"
+								class="tag tag-outline"
+							>{{ keyword }}</span>
+							<small v-if="document.comments_count > 0">{{ t('documents.details.commentCount', document.comments_count) }}</small>
+						</div>
 					</td>
 					<td><code>{{ document.mime }}</code></td>
 					<td>{{ formatSize(document.plain_size, locale) }}</td>
@@ -827,10 +1024,20 @@ watch(() => props.id, (id) => {
 							v-else
 							class="tag tag-yellow"
 						><NfIcon name="in_progress" />{{ t('documents.shareRequested') }}</span>
+					</td>
+					<td class="row-actions">
+						<button
+							type="button"
+							:disabled="panelBusy"
+							:aria-label="t('documents.details.openFor', { name: document.name })"
+							@click="showDetails(document)"
+						>
+							{{ t('documents.details.open') }}
+						</button>
 						<button
 							v-if="canManage"
 							type="button"
-							class="link-button"
+							:disabled="panelBusy"
 							:aria-label="t('documents.shares.manageFor', { name: document.name })"
 							@click="showAccess(document)"
 						>
@@ -840,179 +1047,19 @@ watch(() => props.id, (id) => {
 				</tr>
 			</tbody>
 		</table>
+		<p v-if="retentionUntil">
+			<small>{{ t('documents.retentionUntil', { date: formatDateTime(retentionUntil, locale) }) }}</small>
+		</p>
 		<p>
 			<small>{{ t('documents.previewNote') }}</small>
 		</p>
 	</section>
 
-	<DocumentDetails
-		v-if="details"
-		:test-id="id"
-		:document="details"
-		:policy="policy"
-		@changed="detailsChanged"
-		@open="open"
-		@close="details = null"
-	/>
-
-	<section
-		v-if="access"
-		class="panel"
-		aria-labelledby="acces-titre"
-	>
-		<h3
-			id="acces-titre"
-			class="panel-title"
-		>
-			{{ t('documents.shares.accessHeading', { name: access.document.name }) }}
-		</h3>
-		<p>{{ t('documents.shares.accessIntro') }}</p>
-		<ul v-if="access.list.granted.length > 0">
-			<li
-				v-for="granted in access.list.granted"
-				:key="granted.user_id"
-			>
-				{{ granted.name }}
-				<span :class="['tag', granted.has_key ? 'tag-green' : 'tag-yellow']">
-					{{ granted.has_key ? t('documents.readable') : t('documents.shareRequested') }}
-				</span>
-				<button
-					v-if="revoking !== granted.user_id"
-					type="button"
-					class="link-button"
-					:aria-label="t('documents.revocation.revokeFor', { name: granted.name })"
-					@click="prepareRevocation(granted.user_id)"
-				>
-					{{ t('documents.revocation.revoke') }}
-				</button>
-				<form
-					v-else
-					class="revocation"
-					@submit.prevent="revoke"
-				>
-					<fieldset>
-						<legend>{{ t('documents.revocation.legend', { name: granted.name }) }}</legend>
-						<label>
-							<input
-								v-model="revocationMode"
-								type="radio"
-								value="strong"
-							>
-							{{ t('documents.revocation.strong') }}
-						</label>
-						<label>
-							<input
-								v-model="revocationMode"
-								type="radio"
-								value="soft"
-							>
-							{{ t('documents.revocation.soft') }}
-						</label>
-						<p
-							v-if="revocationMode === 'soft'"
-							class="revocation-warning"
-						>
-							<NfIcon name="warning" />{{ t('documents.revocation.softWarning') }}
-						</p>
-					</fieldset>
-					<button
-						type="submit"
-						:disabled="revocationBusy"
-						:aria-busy="revocationBusy"
-					>
-						{{ t('documents.revocation.confirm') }}
-					</button>
-					<button
-						type="button"
-						:disabled="revocationBusy"
-						@click="revoking = null"
-					>
-						{{ t('common.cancel') }}
-					</button>
-				</form>
-			</li>
-		</ul>
-		<p v-else>
-			{{ t('documents.shares.noGrant') }}
-		</p>
-		<h4>{{ t('documents.ownership.heading') }}</h4>
-		<p>{{ t('documents.ownership.owner', { name: access.document.owner ?? '' }) }}</p>
-		<form
-			v-if="ownerCandidates.length > 0"
-			class="documents-upload"
-			@submit.prevent="transfer"
-		>
-			<label for="acces-proprietaire">{{ t('documents.ownership.newOwner') }}</label>
-			<select
-				id="acces-proprietaire"
-				v-model="newOwner"
-			>
-				<option
-					v-for="holder in ownerCandidates"
-					:key="holder.user_id"
-					:value="holder.user_id"
-				>
-					{{ holder.name }}
-				</option>
-			</select>
-			<p>
-				<button
-					type="submit"
-					:disabled="newOwner === null"
-				>
-					{{ t('documents.ownership.transfer') }}
-				</button>
-			</p>
-		</form>
-		<p v-else>
-			{{ t('documents.ownership.noHolder') }}
-		</p>
-		<p>
-			<button
-				type="button"
-				@click="purge"
-			>
-				<NfIcon name="delete" />{{ t('documents.purge.button') }}
-			</button>
-		</p>
-		<form
-			v-if="access.list.candidates.length > 0"
-			class="documents-upload"
-			@submit.prevent="grant"
-		>
-			<label for="acces-compte">{{ t('documents.shares.account') }}</label>
-			<select
-				id="acces-compte"
-				v-model="grantee"
-			>
-				<option
-					v-for="candidate in access.list.candidates"
-					:key="candidate.user_id"
-					:value="candidate.user_id"
-				>
-					{{ candidate.name }}
-				</option>
-			</select>
-			<p>
-				<button
-					type="submit"
-					:disabled="grantee === null || granting"
-				>
-					{{ t('documents.shares.grant') }}
-				</button>
-				<button
-					type="button"
-					@click="access = null"
-				>
-					<NfIcon name="cancel" />{{ t('documents.close') }}
-				</button>
-			</p>
-		</form>
-	</section>
-
 	<p
 		v-if="openError"
+		id="document-erreur"
 		role="alert"
+		tabindex="-1"
 	>
 		{{ openError }}
 	</p>
@@ -1029,6 +1076,7 @@ watch(() => props.id, (id) => {
 		<h3
 			id="document-ouvert-titre"
 			class="panel-title"
+			tabindex="-1"
 		>
 			{{ opened.document.name }}
 		</h3>
@@ -1068,7 +1116,7 @@ watch(() => props.id, (id) => {
 			<dt>{{ t('documents.fingerprint') }}</dt>
 			<dd><code>{{ opened.document.cipher_hash }}</code></dd>
 		</dl>
-		<p>
+		<div class="form-actions">
 			<button
 				type="button"
 				@click="saveEvidence(opened.plain, opened.document.name)"
@@ -1077,33 +1125,268 @@ watch(() => props.id, (id) => {
 			</button>
 			<button
 				type="button"
+				class="quiet"
 				@click="closeEvidence"
 			>
 				<NfIcon name="cancel" />{{ t('documents.close') }}
 			</button>
+		</div>
+	</section>
+
+	<DocumentDetails
+		v-if="details"
+		:key="details.group_id"
+		:test-id="id"
+		:document="details"
+		:policy="policy"
+		@changed="detailsChanged"
+		@open="open"
+		@close="details = null"
+		@sending="sendingVersion = $event"
+	/>
+
+	<section
+		v-if="access"
+		class="panel"
+		aria-labelledby="acces-titre"
+	>
+		<h3
+			id="acces-titre"
+			class="panel-title"
+			tabindex="-1"
+		>
+			{{ t('documents.shares.accessHeading', { name: access.document.name }) }}
+		</h3>
+		<p
+			v-if="accessError"
+			role="alert"
+		>
+			{{ accessError }}
 		</p>
+		<p
+			v-if="accessMessage"
+			role="status"
+		>
+			{{ accessMessage }}
+		</p>
+		<p>{{ t('documents.shares.accessIntro') }}</p>
+		<ul v-if="access.list.granted.length > 0">
+			<li
+				v-for="granted in access.list.granted"
+				:key="granted.user_id"
+			>
+				{{ granted.name }}
+				<span :class="['tag', granted.has_key ? 'tag-green' : 'tag-yellow']">
+					{{ granted.has_key ? t('documents.readable') : t('documents.shareRequested') }}
+				</span>
+				<button
+					v-if="revoking !== granted.user_id"
+					type="button"
+					class="link-button"
+					:aria-label="t('documents.revocation.revokeFor', { name: granted.name })"
+					@click="prepareRevocation(granted.user_id)"
+				>
+					{{ t('documents.revocation.revoke') }}
+				</button>
+				<form
+					v-else
+					v-focus-first
+					@submit.prevent="revoke"
+				>
+					<fieldset>
+						<legend>{{ t('documents.revocation.legend', { name: granted.name }) }}</legend>
+						<div class="checks-column">
+							<label>
+								<input
+									v-model="revocationMode"
+									type="radio"
+									value="strong"
+								>
+								{{ t('documents.revocation.strong') }}
+							</label>
+							<label>
+								<input
+									v-model="revocationMode"
+									type="radio"
+									value="soft"
+								>
+								{{ t('documents.revocation.soft') }}
+							</label>
+							<p
+								v-if="revocationMode === 'soft'"
+								class="warn"
+							>
+								<NfIcon name="warning" />{{ t('documents.revocation.softWarning') }}
+							</p>
+						</div>
+					</fieldset>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:disabled="revocationBusy"
+							:aria-busy="revocationBusy"
+						>
+							{{ t('documents.revocation.confirm') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							:disabled="revocationBusy"
+							@click="closeAccessForm"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
+				</form>
+			</li>
+		</ul>
+		<p v-else>
+			{{ t('documents.shares.noGrant') }}
+		</p>
+		<p v-if="access.list.candidates.length === 0">
+			{{ t('documents.shares.noCandidate') }}
+		</p>
+		<button
+			v-else-if="accessForm !== 'grant'"
+			type="button"
+			class="quiet"
+			@click="openAccessForm('grant')"
+		>
+			<ActionIcon name="create" />{{ t('documents.shares.open') }}
+		</button>
+		<form
+			v-else
+			v-focus-first
+			@submit.prevent="grant"
+		>
+			<label for="acces-compte">{{ t('documents.shares.account') }}</label>
+			<select
+				id="acces-compte"
+				v-model="grantee"
+			>
+				<option
+					v-for="candidate in access.list.candidates"
+					:key="candidate.user_id"
+					:value="candidate.user_id"
+				>
+					{{ candidate.name }}
+				</option>
+			</select>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="grantee === null || granting"
+				>
+					{{ t('documents.shares.grant') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="closeAccessForm"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
+		</form>
+
+		<div class="toolbar access-owner">
+			<p>{{ t('documents.ownership.owner', { name: access.document.owner ?? t('documents.unknownOwner') }) }}</p>
+			<small v-if="ownerCandidates.length === 0">{{ t('documents.ownership.noHolder') }}</small>
+			<button
+				v-else-if="accessForm !== 'owner'"
+				type="button"
+				class="quiet"
+				@click="openAccessForm('owner')"
+			>
+				{{ t('documents.ownership.open') }}
+			</button>
+		</div>
+		<form
+			v-if="accessForm === 'owner' && ownerCandidates.length > 0"
+			v-focus-first
+			@submit.prevent="transfer"
+		>
+			<label for="acces-proprietaire">{{ t('documents.ownership.newOwner') }}</label>
+			<select
+				id="acces-proprietaire"
+				v-model="newOwner"
+			>
+				<option
+					v-for="holder in ownerCandidates"
+					:key="holder.user_id"
+					:value="holder.user_id"
+				>
+					{{ holder.name }}
+				</option>
+			</select>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="newOwner === null"
+				>
+					{{ t('documents.ownership.transfer') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="closeAccessForm"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
+		</form>
+
+		<div class="toolbar access-end">
+			<button
+				type="button"
+				class="quiet"
+				:disabled="panelBusy"
+				@click="closeAccess"
+			>
+				<ActionIcon name="cancel" />{{ t('documents.close') }}
+			</button>
+			<span class="spacer" />
+			<button
+				type="button"
+				class="danger"
+				:disabled="panelBusy"
+				@click="purge"
+			>
+				<ActionIcon name="delete" />{{ t('documents.purge.button') }}
+			</button>
+		</div>
 	</section>
 </template>
 
 <style scoped>
+/* Dépôt ouvert à la demande : un cadre discret le sépare de la liste. */
 .documents-upload {
-	display: grid;
-	grid-template-columns: max-content 1fr;
-	gap: 0.5lh 1ch;
-	align-items: start;
-	margin-block-end: 1lh;
+	padding: 0.5lh 1.5ch;
+	border: 1px solid var(--surface1);
+	border-radius: 6px;
 }
 
-.documents-upload p {
-	grid-column: 1 / -1;
-	margin: 0;
+/* Recherche sur la ligne du bouton de dépôt. */
+.documents-search input {
+	width: 30ch;
+	margin-block-start: 0;
 }
 
-/* Confirmation d'un contenu potentiellement malveillant (13.08). */
-.documents-malicious label {
+/* Ligne du document affiché sous la liste : fond et nom en gras. */
+tr[aria-current='true'] td {
+	background-color: var(--mantle);
+}
+
+tr[aria-current='true'] .link-button {
+	font-weight: var(--font-weight-bold);
+}
+
+/* Étiquettes, mots-clés et commentaires, sous le nom du document. */
+.document-marks {
 	display: flex;
-	gap: 1ch;
-	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.2lh 1ch;
+	margin-block-start: 0.2lh;
 }
 
 .evidence-image {
@@ -1118,34 +1401,27 @@ watch(() => props.id, (id) => {
 	overflow-wrap: anywhere;
 }
 
-.evidence-facts {
-	display: grid;
-	grid-template-columns: max-content 1fr;
-	gap: 0 2ch;
-}
-
 .evidence-facts dd {
 	margin: 0;
 	overflow-wrap: anywhere;
 }
 
-.revocation fieldset {
-	display: grid;
-	gap: 0.25lh;
-}
-
-.revocation-warning {
-	margin: 0;
-	color: var(--peach, inherit);
+/* Propriété et fin du panneau d'accès, détachées des accès accordés. */
+.access-owner,
+.access-end {
+	margin-block-start: 0.5lh;
 }
 
 .share-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1lh;
 	padding: 0;
-	list-style: none;
 }
 
-.share-list li + li {
-	margin-block-start: 1lh;
+/* Le tiret de liste de WebTUI occuperait seul une ligne au-dessus du nom. */
+.share-list li::before {
+	content: none;
 }
 
 .share-list p {
@@ -1154,9 +1430,5 @@ watch(() => props.id, (id) => {
 
 .share-fingerprint {
 	overflow-wrap: anywhere;
-}
-
-.documents-upload p button {
-	margin-inline-end: 1ch;
 }
 </style>

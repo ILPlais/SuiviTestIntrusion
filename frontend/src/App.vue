@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { activeRequests } from './api/activity'
 import HealthStatus from './components/HealthStatus.vue'
 import NfIcon from './components/NfIcon.vue'
@@ -21,6 +21,7 @@ import { useAuthStore } from './stores/auth'
 const { t } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 
 /** Délai avant d'afficher le throbber : une requête rapide ne fait rien clignoter. */
 const THROBBER_DELAY_MS = 300
@@ -37,6 +38,18 @@ watch(() => activeRequests.value > 0, (pending) => {
 		working.value = false
 	}
 })
+
+/**
+ * Vrai dans une rubrique, sous-pages comprises : la fiche d'un test reste dans
+ * « Tests », alors que sa route n'est pas une route enfant de la liste, et
+ * l'accueil montre cette liste.
+ *
+ * @param prefix Début du chemin de la rubrique.
+ * @returns Vrai si l'écran courant en fait partie.
+ */
+function within(prefix: string): boolean {
+	return route.path === prefix || route.path.startsWith(`${prefix}/`) || (prefix === '/tests' && route.path === '/')
+}
 
 /** Ferme la session puis revient à l'écran de connexion. */
 async function logout(): Promise<void> {
@@ -68,6 +81,7 @@ async function logout(): Promise<void> {
 					</span>
 					<button
 						type="button"
+						class="quiet"
 						@click="auth.lockVault()"
 					>
 						<NfIcon name="security" />{{ t('vault.lock') }}
@@ -85,10 +99,16 @@ async function logout(): Promise<void> {
 			v-if="auth.user"
 			:aria-label="t('auth.accountMenu')"
 		>
-			<RouterLink :to="{ name: 'tests' }">
+			<RouterLink
+				:to="{ name: 'tests' }"
+				:class="{ current: within('/tests') }"
+			>
 				<NfIcon name="tests" />{{ t('nav.tests') }}
 			</RouterLink>
-			<RouterLink :to="{ name: 'organisations' }">
+			<RouterLink
+				:to="{ name: 'organisations' }"
+				:class="{ current: within('/organisations') }"
+			>
 				<NfIcon name="organisations" />{{ t('nav.organisations') }}
 			</RouterLink>
 			<RouterLink :to="{ name: 'company' }">
@@ -114,6 +134,7 @@ async function logout(): Promise<void> {
 			</RouterLink>
 			<button
 				type="button"
+				class="quiet"
 				@click="logout"
 			>
 				<NfIcon name="logout" />{{ t('auth.logout') }}

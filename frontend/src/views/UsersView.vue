@@ -5,12 +5,16 @@
 	  (actif, invité, verrouillé, désactivé), désactivation et réactivation,
 	  déverrouillage anticipé, lien de réinitialisation du mot de passe,
 	  suppression d'un compte désactivé après saisie de « SUPPRIMER ».
+	- Désactivation, confirmée au-dessus du tableau : simple (départ, absence) ou
+	  pour incident, qui retire aussitôt les accès aux contenus chiffrés.
 	- Départ (ged-chiffree-9) : avant la suppression ou la désactivation pour
 	  incident, l'impact sur les contenus chiffrés est affiché (tests ouverts,
 	  tests validés, documents à détenteur unique, à confirmer explicitement).
 	- Onglet Invitations : invitations en attente, renvoi (nouveau lien) et
-	  annulation ; formulaire d'invitation. Un chef de projet n'y invite que des
-	  clients finaux de ses organisations, et ne voit que ses invitations.
+	  annulation. Un chef de projet n'a que cette liste, sans onglets, et n'y
+	  voit que ses invitations.
+	- Invitation : formulaire ouvert à la demande, au-dessus des listes. Un chef
+	  de projet n'invite que des clients finaux de ses organisations.
 
 	Aucun e-mail n'est envoyé en V1 : chaque lien émis s'affiche une seule fois,
 	à transmettre par un autre canal.
@@ -36,6 +40,7 @@ import { fetchUserDepartureImpact, type DepartureImpact as Impact } from '../api
 import type { Organisation, OrganisationRole } from '../api/organisations'
 import { useAuthStore } from '../stores/auth'
 import { formatDateTime } from '../utils/dates'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from '../components/ActionIcon.vue'
 import DepartureImpact from '../components/DepartureImpact.vue'
 import IssuedLink from '../components/IssuedLink.vue'
@@ -57,20 +62,26 @@ const error = ref<string | null>(null)
 /** Dernier lien émis, affiché une seule fois. */
 const issued = ref<{ link: string, intro: string } | null>(null)
 
-/** Formulaire d'invitation. */
+/** Formulaire d'invitation, ouvert à la demande. */
+const inviting = ref(false)
 const form = ref({ email: '', name: '', tenantId: '', role: 'client' as OrganisationRole, admin: false })
-/** Compte dont la suppression ou la désactivation pour incident est en cours de confirmation. */
-const deleting = ref<ManagedUser | null>(null)
-const departure = ref<'delete' | 'incident'>('delete')
+/** Compte dont la suppression ou la désactivation est en cours de confirmation. */
+const leaving = ref<ManagedUser | null>(null)
+const departure = ref<'delete' | 'deactivate'>('delete')
+/** Vrai pour une désactivation pour incident : accès aux contenus chiffrés retirés aussitôt. */
+const incident = ref(false)
 const confirmation = ref('')
 /** Impact du départ sur les contenus chiffrés (ged-chiffree-9) et confirmation du dernier détenteur. */
 const impact = ref<Impact | null>(null)
 const confirmLastHolder = ref(false)
 
+/** Vrai si le départ touche aux clés, donc aux contenus chiffrés : une désactivation simple les garde. */
+const losesKeys = computed(() => departure.value === 'delete' || incident.value)
+
 /** Vrai si le départ peut être confirmé : impact lu, mot saisi, dernier détenteur confirmé. */
-const canConfirmDeparture = computed(() => impact.value !== null
-	&& (departure.value === 'incident' || confirmation.value === CONFIRMATION_WORD)
-	&& (impact.value.sole_holder_documents.length === 0 || confirmLastHolder.value))
+const canConfirmDeparture = computed(() => !losesKeys.value || (impact.value !== null
+	&& (departure.value === 'deactivate' || confirmation.value === CONFIRMATION_WORD)
+	&& (impact.value.sole_holder_documents.length === 0 || confirmLastHolder.value)))
 
 /** Organisations où l'on peut inviter : toutes pour un administrateur, celles où l'on est chef de projet sinon. */
 const invitableOrganisations = computed(() => organisations.value.filter((organisation) => isAdmin.value || organisation.role === 'project_manager'))
@@ -121,8 +132,30 @@ async function load(): Promise<void> {
  * @param name Onglet à afficher.
  */
 async function selectTab(name: 'users' | 'invitations'): Promise<void> {
+	closeDeparture()
 	tab.value = name
 	await load()
+}
+
+/** Referme le formulaire d'invitation et oublie la saisie. */
+function closeInvitation(): void {
+	inviting.value = false
+	form.value = { email: '', name: '', tenantId: invitableOrganisations.value[0]?.id ?? '', role: 'client', admin: false }
+	error.value = null
+}
+
+/** Ouvre le formulaire d'invitation, à la place d'une confirmation de départ. */
+function openInvitation(): void {
+	closeDeparture()
+	issued.value = null
+	inviting.value = true
+}
+
+/** Referme la confirmation de départ. */
+function closeDeparture(): void {
+	leaving.value = null
+	confirmation.value = ''
+	error.value = null
 }
 
 /**
@@ -155,8 +188,7 @@ async function submitInvitation(): Promise<void> {
 		issued.value = result.link
 			? { link: result.link, intro: t('accounts.invitationLink', { email, date: when(result.data.expires_at) }) }
 			: { link: '', intro: t('accounts.attached', { email }) }
-		form.value.email = ''
-		form.value.name = ''
+		closeInvitation()
 	})
 }
 
@@ -185,40 +217,64 @@ async function reset(user: ManagedUser): Promise<void> {
 }
 
 /**
- * Prépare la suppression ou la désactivation pour incident : lit l'impact
- * sur les contenus chiffrés.
+ * Lit l'impact du départ sur les contenus chiffrés. En cas d'échec, un départ
+ * qui en dépend ne peut pas être confirmé : la suppression est refermée, la
+ * désactivation redevient simple.
  *
  * @param user Compte visé.
- * @param mode Suppression ou incident.
  */
-async function prepareDeparture(user: ManagedUser, mode: 'delete' | 'incident'): Promise<void> {
-	deleting.value = user
-	departure.value = mode
-	confirmation.value = ''
-	confirmLastHolder.value = false
+async function loadImpact(user: ManagedUser): Promise<void> {
 	impact.value = null
+	confirmLastHolder.value = false
 	try {
-		impact.value = await fetchUserDepartureImpact(user.id)
+		const received = await fetchUserDepartureImpact(user.id)
+		// Réponse d'une confirmation quittée entre-temps : ignorée.
+		if (leaving.value?.id === user.id) {
+			impact.value = received
+		}
 	} catch (caught) {
-		deleting.value = null
-		error.value = describe(caught)
+		if (leaving.value?.id === user.id) {
+			if (departure.value === 'delete') {
+				leaving.value = null
+			}
+			incident.value = false
+			error.value = describe(caught)
+		}
 	}
 }
 
-/** Supprime ou désactive pour incident le compte confirmé. */
-async function confirmDeletion(): Promise<void> {
-	const target = deleting.value
+/**
+ * Prépare la suppression ou la désactivation d'un compte, à confirmer.
+ *
+ * @param user Compte visé.
+ * @param mode Suppression ou désactivation.
+ */
+async function prepareDeparture(user: ManagedUser, mode: 'delete' | 'deactivate'): Promise<void> {
+	closeInvitation()
+	closeDeparture()
+	leaving.value = user
+	departure.value = mode
+	incident.value = false
+	if (mode === 'delete') {
+		await loadImpact(user)
+	}
+}
+
+/** Supprime ou désactive le compte confirmé. */
+async function confirmDeparture(): Promise<void> {
+	const target = leaving.value
 	if (!target || !canConfirmDeparture.value) {
 		return
 	}
 	await run(`${departure.value}-${target.id}`, async () => {
-		if (departure.value === 'incident') {
+		if (departure.value === 'delete') {
+			await deleteUser(target.id, confirmLastHolder.value)
+		} else if (incident.value) {
 			await deactivateForIncident(target.id, confirmLastHolder.value)
 		} else {
-			await deleteUser(target.id, confirmLastHolder.value)
+			await userAction(target.id, 'deactivate')
 		}
-		deleting.value = null
-		confirmation.value = ''
+		closeDeparture()
 	})
 }
 
@@ -226,14 +282,137 @@ onMounted(load)
 </script>
 
 <template>
-	<h2>{{ t('accounts.heading') }}</h2>
+	<div class="toolbar">
+		<h2>{{ isAdmin ? t('accounts.heading') : t('nav.invitations') }}</h2>
+		<span class="spacer" />
+		<button
+			v-if="!inviting"
+			type="button"
+			@click="openInvitation"
+		>
+			<ActionIcon name="create" />{{ t('accounts.openInvite') }}
+		</button>
+	</div>
+
+	<form
+		v-if="inviting"
+		v-focus-first
+		class="panel"
+		@submit.prevent="submitInvitation"
+	>
+		<h3 class="panel-title">
+			{{ t('accounts.invite') }}
+		</h3>
+		<label for="invitation-email">{{ t('auth.email') }}</label>
+		<input
+			id="invitation-email"
+			v-model="form.email"
+			type="email"
+			required
+			maxlength="255"
+			autocomplete="off"
+		>
+		<label for="invitation-nom">{{ t('accounts.nameOptional') }}</label>
+		<input
+			id="invitation-nom"
+			v-model="form.name"
+			maxlength="255"
+			autocomplete="off"
+		>
+		<div
+			v-if="isAdmin"
+			class="checks"
+		>
+			<label>
+				<input
+					v-model="form.admin"
+					type="checkbox"
+				>
+				{{ t('accounts.inviteAdmin') }}
+			</label>
+		</div>
+		<template v-if="!form.admin">
+			<label for="invitation-organisation">{{ t('accounts.organisation') }}</label>
+			<select
+				id="invitation-organisation"
+				v-model="form.tenantId"
+				required
+			>
+				<option
+					v-for="organisation in invitableOrganisations"
+					:key="organisation.id"
+					:value="organisation.id"
+				>
+					{{ organisation.name }}
+				</option>
+			</select>
+			<label for="invitation-role">{{ t('accounts.role') }}</label>
+			<select
+				id="invitation-role"
+				v-model="form.role"
+			>
+				<option
+					v-for="role in roles"
+					:key="role"
+					:value="role"
+				>
+					{{ t(`roles.${role}`) }}
+				</option>
+			</select>
+		</template>
+		<p
+			v-if="error"
+			role="alert"
+		>
+			{{ error }}
+		</p>
+		<div class="form-actions">
+			<button
+				type="submit"
+				:disabled="busy !== null"
+			>
+				<ActionIcon
+					name="create"
+					:busy="busy === 'invite'"
+				/>{{ t('accounts.sendInvitation') }}
+			</button>
+			<button
+				type="button"
+				class="quiet"
+				@click="closeInvitation"
+			>
+				<ActionIcon name="cancel" />{{ t('common.cancel') }}
+			</button>
+		</div>
+	</form>
+
+	<p
+		v-if="error && !inviting && !leaving"
+		role="alert"
+	>
+		{{ error }}
+	</p>
+	<IssuedLink
+		v-if="issued?.link"
+		:key="issued.link"
+		v-focus-first
+		:link="issued.link"
+		:intro="issued.intro"
+	/>
+	<p
+		v-else-if="issued"
+		role="status"
+	>
+		{{ issued.intro }}
+	</p>
+
 	<div
+		v-if="isAdmin"
 		class="tabs"
 		role="tablist"
 		:aria-label="t('accounts.tabsLabel')"
 	>
 		<button
-			v-if="isAdmin"
 			type="button"
 			role="tab"
 			:aria-selected="tab === 'users'"
@@ -251,28 +430,92 @@ onMounted(load)
 		</button>
 	</div>
 
-	<p
-		v-if="error"
-		role="alert"
-	>
-		{{ error }}
-	</p>
-	<IssuedLink
-		v-if="issued?.link"
-		:link="issued.link"
-		:intro="issued.intro"
-	/>
-	<p
-		v-else-if="issued"
-		role="status"
-	>
-		{{ issued.intro }}
-	</p>
-
 	<section
 		v-if="tab === 'users' && isAdmin"
+		role="tabpanel"
 		:aria-label="t('accounts.usersHeading')"
 	>
+		<form
+			v-if="leaving"
+			:key="`${departure}-${leaving.id}`"
+			v-focus-first
+			class="panel"
+			role="alertdialog"
+			aria-labelledby="depart-titre"
+			@submit.prevent="confirmDeparture"
+		>
+			<h3
+				id="depart-titre"
+				class="panel-title"
+			>
+				{{ t(departure === 'delete' ? 'accounts.deleteHeading' : 'accounts.deactivateHeading', { name: leaving.name }) }}
+			</h3>
+			<fieldset v-if="departure === 'deactivate'">
+				<legend>{{ t('accounts.deactivateReason') }}</legend>
+				<div class="checks">
+					<label>
+						<input
+							v-model="incident"
+							type="radio"
+							name="depart-motif"
+							:value="false"
+						>
+						{{ t('accounts.deactivateSimple') }}
+					</label>
+					<label>
+						<input
+							v-model="incident"
+							type="radio"
+							name="depart-motif"
+							:value="true"
+							@change="loadImpact(leaving)"
+						>
+						{{ t('accounts.deactivateIncident') }}
+					</label>
+				</div>
+			</fieldset>
+			<p>{{ t(departure === 'delete' ? 'accounts.deleteWarning' : incident ? 'accounts.incidentWarning' : 'accounts.deactivateWarning') }}</p>
+			<DepartureImpact
+				v-if="losesKeys"
+				v-model="confirmLastHolder"
+				:impact="impact"
+				:incident="incident"
+			/>
+			<template v-if="departure === 'delete'">
+				<label for="suppression-confirmation">{{ t('accounts.deleteConfirm', { word: CONFIRMATION_WORD }) }}</label>
+				<input
+					id="suppression-confirmation"
+					v-model="confirmation"
+					autocomplete="off"
+				>
+			</template>
+			<p
+				v-if="error"
+				role="alert"
+			>
+				{{ error }}
+			</p>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:class="{ danger: losesKeys }"
+					:disabled="!canConfirmDeparture || busy !== null"
+				>
+					<ActionIcon
+						:name="departure === 'delete' ? 'delete' : 'cancel'"
+						:busy="busy === `${departure}-${leaving.id}`"
+					/>{{ t(departure === 'delete' ? 'accounts.deleteForever' : incident ? 'accounts.incidentConfirm' : 'accounts.deactivateConfirm') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="closeDeparture"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
+		</form>
+
 		<p v-if="users === null">
 			<LoadingThrobber
 				:label="t('common.loading')"
@@ -356,20 +599,9 @@ onMounted(load)
 								v-if="user.id !== auth.user?.id"
 								type="button"
 								:disabled="busy !== null"
-								@click="run(`deactivate-${user.id}`, async () => { await userAction(user.id, 'deactivate') })"
+								@click="prepareDeparture(user, 'deactivate')"
 							>
-								<ActionIcon
-									name="cancel"
-									:busy="busy === `deactivate-${user.id}`"
-								/>{{ t('accounts.deactivate') }}
-							</button>
-							<button
-								v-if="user.id !== auth.user?.id"
-								type="button"
-								:disabled="busy !== null"
-								@click="prepareDeparture(user, 'incident')"
-							>
-								<ActionIcon name="cancel" />{{ t('accounts.deactivateIncident') }}
+								<ActionIcon name="cancel" />{{ t('accounts.deactivate') }}
 							</button>
 						</template>
 						<template v-else-if="user.status === 'deactivated'">
@@ -396,53 +628,11 @@ onMounted(load)
 				</tr>
 			</tbody>
 		</table>
-
-		<form
-			v-if="deleting"
-			class="panel"
-			role="alertdialog"
-			aria-labelledby="suppression-titre"
-			@submit.prevent="confirmDeletion"
-		>
-			<h3 id="suppression-titre">
-				{{ t(departure === 'incident' ? 'accounts.incidentHeading' : 'accounts.deleteHeading', { name: deleting.name }) }}
-			</h3>
-			<p>{{ t(departure === 'incident' ? 'accounts.incidentWarning' : 'accounts.deleteWarning') }}</p>
-			<DepartureImpact
-				v-model="confirmLastHolder"
-				:impact="impact"
-				:incident="departure === 'incident'"
-			/>
-			<template v-if="departure === 'delete'">
-				<label for="suppression-confirmation">{{ t('accounts.deleteConfirm', { word: CONFIRMATION_WORD }) }}</label>
-				<input
-					id="suppression-confirmation"
-					v-model="confirmation"
-					autocomplete="off"
-				>
-			</template>
-			<div>
-				<button
-					type="button"
-					@click="deleting = null"
-				>
-					<ActionIcon name="cancel" />{{ t('accounts.cancel') }}
-				</button>
-				<button
-					type="submit"
-					:disabled="!canConfirmDeparture || busy !== null"
-				>
-					<ActionIcon
-						name="delete"
-						:busy="busy === `${departure}-${deleting.id}`"
-					/>{{ t(departure === 'incident' ? 'accounts.incidentConfirm' : 'accounts.deleteForever') }}
-				</button>
-			</div>
-		</form>
 	</section>
 
 	<section
 		v-if="tab === 'invitations'"
+		:role="isAdmin ? 'tabpanel' : undefined"
 		:aria-label="t('accounts.invitationsHeading')"
 	>
 		<p v-if="invitations === null">
@@ -516,73 +706,5 @@ onMounted(load)
 				</tr>
 			</tbody>
 		</table>
-
-		<form
-			class="panel"
-			@submit.prevent="submitInvitation"
-		>
-			<h3>{{ t('accounts.invite') }}</h3>
-			<label for="invitation-email">{{ t('auth.email') }}</label>
-			<input
-				id="invitation-email"
-				v-model="form.email"
-				type="email"
-				required
-				maxlength="255"
-				autocomplete="off"
-			>
-			<label for="invitation-nom">{{ t('accounts.nameOptional') }}</label>
-			<input
-				id="invitation-nom"
-				v-model="form.name"
-				maxlength="255"
-				autocomplete="off"
-			>
-			<label v-if="isAdmin">
-				<input
-					v-model="form.admin"
-					type="checkbox"
-				>
-				{{ t('accounts.inviteAdmin') }}
-			</label>
-			<template v-if="!form.admin">
-				<label for="invitation-organisation">{{ t('accounts.organisation') }}</label>
-				<select
-					id="invitation-organisation"
-					v-model="form.tenantId"
-					required
-				>
-					<option
-						v-for="organisation in invitableOrganisations"
-						:key="organisation.id"
-						:value="organisation.id"
-					>
-						{{ organisation.name }}
-					</option>
-				</select>
-				<label for="invitation-role">{{ t('accounts.role') }}</label>
-				<select
-					id="invitation-role"
-					v-model="form.role"
-				>
-					<option
-						v-for="role in roles"
-						:key="role"
-						:value="role"
-					>
-						{{ t(`roles.${role}`) }}
-					</option>
-				</select>
-			</template>
-			<button
-				type="submit"
-				:disabled="busy !== null"
-			>
-				<ActionIcon
-					name="create"
-					:busy="busy === 'invite'"
-				/>{{ t('accounts.sendInvitation') }}
-			</button>
-		</form>
 	</section>
 </template>

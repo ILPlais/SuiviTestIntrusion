@@ -6,7 +6,8 @@
 	- « Enregistrer un secret » chiffre la saisie et la dépose ; « Remplacer »
 	  dépose une nouvelle version du même document (historique de la GED). Avant
 	  un premier dépôt, la liste des documents est relue : un secret déposé
-	  entre-temps par un collègue est remplacé, jamais doublé.
+	  entre-temps par un collègue est remplacé, jamais doublé. La saisie s'ouvre
+	  dans la cellule du compte ; « Annuler » la referme et l'oublie.
 	- Le secret est enveloppé et complété jusqu'à une taille fixe avant le
 	  chiffrement (utils/accountSecret) : la taille visible ne livre pas sa
 	  longueur.
@@ -31,6 +32,7 @@ import type { ScopeObject } from '../api/scope'
 import { CryptoError } from '../crypto'
 import { useAuthStore } from '../stores/auth'
 import { decodeSecret, encodeSecret } from '../utils/accountSecret'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 
 const props = defineProps<{
@@ -65,6 +67,8 @@ const message = ref<string | null>(null)
 watch(() => auth.vaultUnlocked, (unlocked) => {
 	if (!unlocked) {
 		revealed.value = null
+		draft.value = ''
+		editing.value = false
 	}
 })
 watch(() => props.secret?.id, () => {
@@ -168,11 +172,12 @@ async function toggleReveal(): Promise<void> {
 	}
 }
 
-/** Ouvre ou ferme la saisie du secret. */
+/** Ouvre la saisie du secret, ou l'abandonne avec l'erreur qu'elle a pu provoquer. */
 function toggleEditing(): void {
 	editing.value = !editing.value
 	draft.value = ''
 	message.value = null
+	error.value = null
 }
 </script>
 
@@ -182,6 +187,7 @@ function toggleEditing(): void {
 		<button
 			v-if="secret !== null"
 			type="button"
+			class="quiet"
 			:disabled="busy"
 			:aria-pressed="revealed !== null"
 			@click="toggleReveal"
@@ -195,6 +201,7 @@ function toggleEditing(): void {
 		<button
 			v-if="canWrite"
 			type="button"
+			class="quiet"
 			:disabled="busy"
 			:aria-expanded="editing"
 			@click="toggleEditing"
@@ -208,6 +215,7 @@ function toggleEditing(): void {
 		>{{ revealed }}</code>
 		<form
 			v-if="editing"
+			v-focus-first
 			class="secret-form"
 			@submit.prevent="save"
 		>
@@ -220,15 +228,25 @@ function toggleEditing(): void {
 				required
 				maxlength="10000"
 			>
-			<button
-				type="submit"
-				:disabled="busy || draft === ''"
-			>
-				<ActionIcon
-					name="save"
-					:busy="busy"
-				/>{{ t('secrets.encrypt') }}
-			</button>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="busy || draft === ''"
+				>
+					<ActionIcon
+						name="save"
+						:busy="busy"
+					/>{{ t('secrets.encrypt') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					:disabled="busy"
+					@click="toggleEditing"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
 		</form>
 		<p
 			v-if="error"
@@ -244,3 +262,30 @@ function toggleEditing(): void {
 		</p>
 	</div>
 </template>
+
+<style scoped>
+.account-secret {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3lh 1ch;
+}
+
+/* Boutons compacts, comme ceux des autres cellules du tableau. */
+.account-secret button {
+	height: auto;
+	min-height: 24px;
+	margin-inline-start: 0;
+	padding: 0 1ch;
+}
+
+.secret-form {
+	flex-basis: 100%;
+}
+
+/* Le champ suit la largeur de la cellule : sa largeur habituelle élargirait toute la colonne. */
+.secret-form input {
+	width: 100%;
+	min-width: 24ch;
+}
+</style>

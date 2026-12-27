@@ -9,6 +9,8 @@
 	  dès sa sélection, puis tant qu'elle reste déclarée.
 	- La correspondance proposée par le catalogue (PTES, NIST SP 800-115)
 	  s'applique à la déclaration ; elle se modifie phase par phase.
+	- La déclaration et la modification s'ouvrent à la demande au-dessus du
+	  tableau, une seule à la fois.
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
@@ -29,6 +31,7 @@ import {
 } from '../api/methodologies'
 import type { Phase } from '../api/penetrationTests'
 import { phaseLabel } from '../api/tasks'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 import LoadingThrobber from './LoadingThrobber.vue'
 
@@ -57,6 +60,8 @@ const busy = ref(false)
 const message = ref<string | null>(null)
 const error = ref<string | null>(null)
 
+/** Vrai pendant la déclaration d'une méthodologie. */
+const declaring = ref(false)
 const chosen = ref<MethodologyCode | ''>('')
 const declaration = ref({ name: '', version: '', published: '' })
 
@@ -137,7 +142,28 @@ async function write(change: () => Promise<unknown>, done: string): Promise<bool
 	}
 }
 
-/** Déclare la méthodologie choisie. */
+/** Referme le formulaire ouvert, déclaration ou modification, et oublie la saisie. */
+function close(): void {
+	declaring.value = false
+	chosen.value = ''
+	declaration.value = { name: '', version: '', published: '' }
+	editing.value = null
+}
+
+/** Abandonne la saisie, avec l'erreur qu'elle a pu provoquer. */
+function cancel(): void {
+	close()
+	error.value = null
+}
+
+/** Ouvre la déclaration à la place d'une modification, ou l'abandonne si elle est ouverte. */
+function toggleDeclaring(): void {
+	const opening = !declaring.value
+	cancel()
+	declaring.value = opening
+}
+
+/** Déclare la méthodologie choisie, puis referme le formulaire. */
 async function declare(): Promise<void> {
 	if (chosen.value === '') {
 		return
@@ -148,17 +174,18 @@ async function declare(): Promise<void> {
 		? { code, name: declaration.value.name.trim(), version: optional(declaration.value.version), published: optional(declaration.value.published) }
 		: { code }
 	if (await write(() => declareMethodology(props.testId, body), t('methodologies.declared'))) {
-		chosen.value = ''
-		declaration.value = { name: '', version: '', published: '' }
+		close()
 	}
 }
 
 /**
- * Ouvre la modification d'une méthodologie : version, date, correspondance.
+ * Ouvre la modification d'une méthodologie (version, date, correspondance), à
+ * la place d'une déclaration ouverte.
  *
  * @param methodology Méthodologie déclarée.
  */
 function edit(methodology: TestMethodology): void {
+	cancel()
 	editing.value = methodology
 	editForm.value = {
 		name: methodology.name,
@@ -185,7 +212,7 @@ async function saveEdit(): Promise<void> {
 		changes.name = editForm.value.name.trim()
 	}
 	if (await write(() => updateMethodology(methodology.id, changes), t('common.saved'))) {
-		editing.value = null
+		close()
 	}
 }
 
@@ -200,7 +227,7 @@ async function remove(methodology: TestMethodology): Promise<void> {
 	}
 
 	if (await write(() => removeMethodology(methodology.id), t('methodologies.removed')) && editing.value?.id === methodology.id) {
-		editing.value = null
+		close()
 	}
 }
 
@@ -218,8 +245,7 @@ function mappingLines(methodology: TestMethodology): { phase: Phase, step: strin
 
 watch(() => props.testId, (testId) => {
 	message.value = null
-	editing.value = null
-	chosen.value = ''
+	close()
 	void load(testId)
 }, { immediate: true })
 </script>
@@ -240,6 +266,28 @@ watch(() => props.testId, (testId) => {
 			:label="t('common.loading')"
 		/>
 		<template v-else>
+			<div class="toolbar">
+				<p class="intro">
+					{{ t('methodologies.intro') }}
+				</p>
+				<button
+					v-if="canManage"
+					type="button"
+					:class="{ quiet: declaring || editing !== null }"
+					:aria-expanded="declaring"
+					:disabled="busy"
+					@click="toggleDeclaring"
+				>
+					<ActionIcon name="create" />{{ t('methodologies.declare') }}
+				</button>
+			</div>
+			<p
+				v-for="methodology in warnings"
+				:key="methodology.id"
+				class="warn"
+			>
+				{{ t(`methodologies.warnings.${methodology.maintenance}`, { name: methodology.name }) }}
+			</p>
 			<p
 				v-if="error"
 				role="alert"
@@ -252,15 +300,170 @@ watch(() => props.testId, (testId) => {
 			>
 				{{ message }}
 			</p>
-			<p>{{ t('methodologies.intro') }}</p>
-			<p
-				v-for="methodology in warnings"
-				:key="methodology.id"
-				class="warn"
+			<form
+				v-if="canManage && declaring"
+				v-focus-first
+				@submit.prevent="declare"
 			>
-				{{ t(`methodologies.warnings.${methodology.maintenance}`, { name: methodology.name }) }}
-			</p>
-
+				<fieldset class="panel soft">
+					<legend>{{ t('methodologies.declare') }}</legend>
+					<label for="methodologie-choix">{{ t('methodologies.choose') }}</label>
+					<select
+						id="methodologie-choix"
+						v-model="chosen"
+						required
+					>
+						<option value="">
+							{{ t('methodologies.chooseNone') }}
+						</option>
+						<option
+							v-for="entry in available"
+							:key="entry.code"
+							:value="entry.code"
+						>
+							{{ entry.code === 'other' ? t('methodologies.other') : entry.name }}
+						</option>
+					</select>
+					<template v-if="chosenEntry && chosenEntry.code !== 'other'">
+						<p>
+							{{ t('methodologies.catalogEntry', {
+								version: chosenEntry.version ?? t('common.none'),
+								published: chosenEntry.published ?? t('common.none'),
+							}) }}
+							<span
+								v-if="chosenEntry.maintenance"
+								class="tag"
+								:class="MAINTENANCE_TAGS[chosenEntry.maintenance]"
+							>{{ t(`methodologies.maintenances.${chosenEntry.maintenance}`) }}</span>
+						</p>
+						<p
+							v-if="needsMaintenanceWarning(chosenEntry)"
+							class="warn"
+							role="alert"
+						>
+							{{ t(`methodologies.warnings.${chosenEntry.maintenance}`, { name: chosenEntry.name }) }}
+						</p>
+					</template>
+					<template v-if="chosen === 'other'">
+						<label for="methodologie-autre-nom">{{ t('methodologies.otherName') }}</label>
+						<input
+							id="methodologie-autre-nom"
+							v-model="declaration.name"
+							required
+							maxlength="255"
+						>
+						<label for="methodologie-autre-version">{{ t('methodologies.version') }}</label>
+						<input
+							id="methodologie-autre-version"
+							v-model="declaration.version"
+							maxlength="64"
+						>
+						<label for="methodologie-autre-publication">{{ t('methodologies.published') }}</label>
+						<input
+							id="methodologie-autre-publication"
+							v-model="declaration.published"
+							maxlength="64"
+						>
+					</template>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:disabled="busy || chosen === ''"
+						>
+							<ActionIcon
+								name="create"
+								:busy="busy"
+							/>{{ t('methodologies.declareButton') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							@click="cancel"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
+				</fieldset>
+			</form>
+			<form
+				v-if="canManage && editing"
+				:key="editing.id"
+				v-focus-first
+				@submit.prevent="saveEdit"
+			>
+				<fieldset class="panel soft">
+					<legend>{{ t('methodologies.editing', { name: editing.name }) }}</legend>
+					<template v-if="editing.code === 'other'">
+						<label for="methodologie-nom">{{ t('methodologies.otherName') }}</label>
+						<input
+							id="methodologie-nom"
+							v-model="editForm.name"
+							required
+							maxlength="255"
+						>
+					</template>
+					<label for="methodologie-version">{{ t('methodologies.version') }}</label>
+					<input
+						id="methodologie-version"
+						v-model="editForm.version"
+						maxlength="64"
+					>
+					<label for="methodologie-publication">{{ t('methodologies.published') }}</label>
+					<input
+						id="methodologie-publication"
+						v-model="editForm.published"
+						maxlength="64"
+					>
+					<table>
+						<caption>{{ t('methodologies.mappingCaption', { name: editing.name }) }}</caption>
+						<thead>
+							<tr>
+								<th scope="col">
+									{{ t('methodologies.internalPhase') }}
+								</th>
+								<th scope="col">
+									{{ t('methodologies.step') }}
+								</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr
+								v-for="phase in orderedPhases"
+								:key="phase.id"
+							>
+								<th scope="row">
+									<label :for="`correspondance-${phase.id}`">{{ phaseLabel(phase, t) }}</label>
+								</th>
+								<td>
+									<input
+										:id="`correspondance-${phase.id}`"
+										v-model="editForm.mapping[phase.id]"
+										maxlength="255"
+									>
+								</td>
+							</tr>
+						</tbody>
+					</table>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="save"
+								:busy="busy"
+							/>{{ t('common.save') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							@click="cancel"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
+				</fieldset>
+			</form>
 			<p v-if="methodologies.length === 0">
 				{{ t('methodologies.empty') }}
 			</p>
@@ -340,6 +543,7 @@ watch(() => props.testId, (testId) => {
 						>
 							<button
 								type="button"
+								:disabled="busy"
 								:aria-label="t('methodologies.editNamed', { name: methodology.name })"
 								@click="edit(methodology)"
 							>
@@ -357,159 +561,18 @@ watch(() => props.testId, (testId) => {
 					</tr>
 				</tbody>
 			</table>
-
-			<form
-				v-if="canManage && editing"
-				@submit.prevent="saveEdit"
-			>
-				<fieldset class="panel">
-					<legend>{{ t('methodologies.editing', { name: editing.name }) }}</legend>
-					<template v-if="editing.code === 'other'">
-						<label for="methodologie-nom">{{ t('methodologies.otherName') }}</label>
-						<input
-							id="methodologie-nom"
-							v-model="editForm.name"
-							required
-							maxlength="255"
-						>
-					</template>
-					<label for="methodologie-version">{{ t('methodologies.version') }}</label>
-					<input
-						id="methodologie-version"
-						v-model="editForm.version"
-						maxlength="64"
-					>
-					<label for="methodologie-publication">{{ t('methodologies.published') }}</label>
-					<input
-						id="methodologie-publication"
-						v-model="editForm.published"
-						maxlength="64"
-					>
-					<table>
-						<caption>{{ t('methodologies.mappingCaption', { name: editing.name }) }}</caption>
-						<thead>
-							<tr>
-								<th scope="col">
-									{{ t('methodologies.internalPhase') }}
-								</th>
-								<th scope="col">
-									{{ t('methodologies.step') }}
-								</th>
-							</tr>
-						</thead>
-						<tbody>
-							<tr
-								v-for="phase in orderedPhases"
-								:key="phase.id"
-							>
-								<th scope="row">
-									<label :for="`correspondance-${phase.id}`">{{ phaseLabel(phase, t) }}</label>
-								</th>
-								<td>
-									<input
-										:id="`correspondance-${phase.id}`"
-										v-model="editForm.mapping[phase.id]"
-										maxlength="255"
-									>
-								</td>
-							</tr>
-						</tbody>
-					</table>
-					<div class="toolbar">
-						<button
-							type="submit"
-							:disabled="busy"
-						>
-							<ActionIcon
-								name="save"
-								:busy="busy"
-							/>{{ t('common.save') }}
-						</button>
-						<button
-							type="button"
-							@click="editing = null"
-						>
-							<ActionIcon name="cancel" />{{ t('common.cancel') }}
-						</button>
-					</div>
-				</fieldset>
-			</form>
-
-			<form
-				v-if="canManage"
-				@submit.prevent="declare"
-			>
-				<fieldset class="panel">
-					<legend>{{ t('methodologies.declare') }}</legend>
-					<label for="methodologie-choix">{{ t('methodologies.choose') }}</label>
-					<select
-						id="methodologie-choix"
-						v-model="chosen"
-						required
-					>
-						<option value="">
-							{{ t('methodologies.chooseNone') }}
-						</option>
-						<option
-							v-for="entry in available"
-							:key="entry.code"
-							:value="entry.code"
-						>
-							{{ entry.code === 'other' ? t('methodologies.other') : entry.name }}
-						</option>
-					</select>
-					<template v-if="chosenEntry && chosenEntry.code !== 'other'">
-						<p>
-							{{ t('methodologies.catalogEntry', {
-								version: chosenEntry.version ?? t('common.none'),
-								published: chosenEntry.published ?? t('common.none'),
-							}) }}
-							<span
-								v-if="chosenEntry.maintenance"
-								class="tag"
-								:class="MAINTENANCE_TAGS[chosenEntry.maintenance]"
-							>{{ t(`methodologies.maintenances.${chosenEntry.maintenance}`) }}</span>
-						</p>
-						<p
-							v-if="needsMaintenanceWarning(chosenEntry)"
-							class="warn"
-							role="alert"
-						>
-							{{ t(`methodologies.warnings.${chosenEntry.maintenance}`, { name: chosenEntry.name }) }}
-						</p>
-					</template>
-					<template v-if="chosen === 'other'">
-						<label for="methodologie-autre-nom">{{ t('methodologies.otherName') }}</label>
-						<input
-							id="methodologie-autre-nom"
-							v-model="declaration.name"
-							required
-							maxlength="255"
-						>
-						<label for="methodologie-autre-version">{{ t('methodologies.version') }}</label>
-						<input
-							id="methodologie-autre-version"
-							v-model="declaration.version"
-							maxlength="64"
-						>
-						<label for="methodologie-autre-publication">{{ t('methodologies.published') }}</label>
-						<input
-							id="methodologie-autre-publication"
-							v-model="declaration.published"
-							maxlength="64"
-						>
-					</template>
-					<button
-						type="submit"
-						:disabled="busy || chosen === ''"
-					>
-						<ActionIcon
-							name="create"
-							:busy="busy"
-						/>{{ t('methodologies.declareButton') }}
-					</button>
-				</fieldset>
-			</form>
 		</template>
 	</section>
 </template>
+
+<style scoped>
+/* L'introduction occupe la place libre et passe à la ligne, le bouton reste à sa droite. */
+.intro {
+	flex: 1 1 40ch;
+}
+
+/* Formulaire ouvert dans le cadre : toute la largeur. */
+form > .panel {
+	align-self: stretch;
+}
+</style>

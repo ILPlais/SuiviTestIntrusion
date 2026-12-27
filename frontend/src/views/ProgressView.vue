@@ -5,10 +5,11 @@
 	gardé.
 
 	Le chef de projet découpe le test : il désactive les phases dont le test n'a
-	pas besoin et en ajoute (formulaire « Phases du test ») ; une phase qui
-	contient des tâches ou des vulnérabilités reste active (refus de l'API,
-	affiché). L'équipe du test déclare les tâches. Les tâches dont plus aucun
-	assigné n'est disponible lui sont signalées en tête (deroulement-2).
+	pas besoin et en ajoute (cadre « Phases du test », ouvert à la demande par
+	« Gérer les phases ») ; une phase qui contient des tâches ou des
+	vulnérabilités reste active (refus de l'API, affiché). L'équipe du test
+	déclare les tâches. Les tâches dont plus aucun assigné n'est disponible lui
+	sont signalées en tête (deroulement-2).
 
 	Le test vient du gabarit TestLayout (TEST_CONTEXT), rechargé après un
 	changement des phases pour que les autres écrans (vulnérabilités,
@@ -25,6 +26,7 @@ import LoadingThrobber from '../components/LoadingThrobber.vue'
 import PhaseTasks from '../components/PhaseTasks.vue'
 import TestObjectives from '../components/TestObjectives.vue'
 import UnattendedTasks from '../components/UnattendedTasks.vue'
+import { vFocusFirst } from '../utils/focusFirst'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -44,6 +46,8 @@ const tab = ref<string>(OBJECTIVES)
 const opened = ref(new Set<string>([OBJECTIVES]))
 const objectiveCount = ref<number | null>(null)
 
+/** Vrai pendant le réglage des phases, ouvert à la demande par le chef de projet. */
+const managingPhases = ref(false)
 /** Phases cochées comme actives dans le formulaire du chef de projet. */
 const activeChoice = ref<string[]>([])
 const newPhase = ref('')
@@ -53,6 +57,8 @@ const message = ref<string | null>(null)
 
 const activePhases = computed(() => phases.value.filter((phase) => phase.active))
 const canManagePhases = computed(() => phases.value.some((phase) => phase.can_manage))
+/** Phases dont la case diffère de l'état enregistré. */
+const changedPhases = computed(() => phases.value.filter((phase) => phase.active !== activeChoice.value.includes(phase.id)))
 
 /**
  * Libellé de l'onglet des objectifs, avec leur nombre une fois connu.
@@ -132,13 +138,31 @@ async function reload(keepChoices: boolean): Promise<void> {
 	busy.value = false
 }
 
+/** Referme le réglage des phases : la saisie revient à l'état enregistré. */
+function closePhases(): void {
+	managingPhases.value = false
+	activeChoice.value = activePhases.value.map((phase) => phase.id)
+	newPhase.value = ''
+	error.value = null
+}
+
+/** Ouvre le réglage des phases, ou l'abandonne s'il est ouvert. */
+function togglePhases(): void {
+	if (managingPhases.value) {
+		closePhases()
+	} else {
+		managingPhases.value = true
+	}
+}
+
 /**
- * Enregistre l'activation des phases modifiées. Un refus (phase qui contient
- * des tâches ou des vulnérabilités) n'arrête pas les suivantes : les phases
- * refusées sont nommées et leur case revient à l'état enregistré.
+ * Enregistre l'activation des phases modifiées, puis referme le réglage. Un
+ * refus (phase qui contient des tâches ou des vulnérabilités) n'arrête pas les
+ * suivantes : les phases refusées sont nommées, leur case revient à l'état
+ * enregistré et le réglage reste ouvert.
  */
 async function savePhases(): Promise<void> {
-	const changed = phases.value.filter((phase) => phase.active !== activeChoice.value.includes(phase.id))
+	const changed = changedPhases.value
 	const refused: string[] = []
 	let reason = ''
 	busy.value = true
@@ -159,9 +183,16 @@ async function savePhases(): Promise<void> {
 		message.value = t('progress.phases.saved')
 	}
 	await reload(false)
+	// Un nom de phase saisi mais pas encore ajouté serait perdu à la fermeture.
+	if (error.value === null && newPhase.value.trim() === '') {
+		closePhases()
+	}
 }
 
-/** Ajoute une phase au test, après les autres. */
+/**
+ * Ajoute une phase au test, après les autres, puis referme le réglage ; il
+ * reste ouvert tant que des cases changées ne sont pas enregistrées.
+ */
 async function addPhase(): Promise<void> {
 	busy.value = true
 	error.value = null
@@ -174,10 +205,14 @@ async function addPhase(): Promise<void> {
 		error.value = reasonOf(caught)
 	}
 	await reload(true)
+	if (error.value === null && changedPhases.value.length === 0) {
+		closePhases()
+	}
 }
 
 watch(() => props.id, (id) => {
 	phases.value = []
+	managingPhases.value = false
 	activeChoice.value = []
 	newPhase.value = ''
 	busy.value = false
@@ -203,6 +238,49 @@ watch(activePhases, (active) => {
 		:label="t('common.loading')"
 	/>
 	<template v-else>
+		<UnattendedTasks
+			v-if="test.can_manage"
+			:test-id="id"
+		/>
+		<div class="tabs-bar">
+			<div
+				class="tabs"
+				role="tablist"
+				:aria-label="t('progress.tabsLabel')"
+			>
+				<button
+					id="deroulement-onglet-objectives"
+					type="button"
+					role="tab"
+					:aria-selected="tab === OBJECTIVES"
+					aria-controls="deroulement-panneau-objectives"
+					@click="selectTab(OBJECTIVES)"
+				>
+					{{ objectivesLabel() }}
+				</button>
+				<button
+					v-for="phase in activePhases"
+					:id="`deroulement-onglet-${phase.id}`"
+					:key="phase.id"
+					type="button"
+					role="tab"
+					:aria-selected="tab === phase.id"
+					:aria-controls="`deroulement-panneau-${phase.id}`"
+					@click="selectTab(phase.id)"
+				>
+					{{ phaseTabLabel(phase) }}
+				</button>
+			</div>
+			<button
+				v-if="canManagePhases"
+				type="button"
+				class="quiet"
+				:aria-expanded="managingPhases"
+				@click="togglePhases"
+			>
+				<ActionIcon name="phases" />{{ t('progress.phases.open') }}
+			</button>
+		</div>
 		<p
 			v-if="error"
 			role="alert"
@@ -215,20 +293,14 @@ watch(activePhases, (active) => {
 		>
 			{{ message }}
 		</p>
-		<UnattendedTasks
-			v-if="test.can_manage"
-			:test-id="id"
-		/>
-		<div
-			v-if="canManagePhases"
-			class="grid-2"
+		<fieldset
+			v-if="canManagePhases && managingPhases"
+			v-focus-first
+			class="panel"
 		>
-			<form
-				class="toolbar"
-				@submit.prevent="savePhases"
-			>
-				<fieldset class="checks">
-					<legend>{{ t('progress.phases.legend') }}</legend>
+			<legend>{{ t('progress.phases.legend') }}</legend>
+			<form @submit.prevent="savePhases">
+				<div class="checks">
 					<label
 						v-for="phase in phases"
 						:key="phase.id"
@@ -239,64 +311,47 @@ watch(activePhases, (active) => {
 							:value="phase.id"
 						> {{ phase.position }}. {{ phaseLabel(phase, t) }}
 					</label>
-				</fieldset>
-				<button
-					type="submit"
-					:disabled="busy"
-				>
-					<ActionIcon
-						name="save"
-						:busy="busy"
-					/>{{ t('progress.phases.save') }}
-				</button>
+				</div>
+				<div class="form-actions">
+					<button
+						type="submit"
+						:disabled="busy"
+					>
+						<ActionIcon
+							name="save"
+							:busy="busy"
+						/>{{ t('progress.phases.save') }}
+					</button>
+					<button
+						type="button"
+						class="quiet"
+						@click="closePhases"
+					>
+						<ActionIcon name="cancel" />{{ t('common.cancel') }}
+					</button>
+				</div>
 			</form>
 			<form
 				class="toolbar"
 				@submit.prevent="addPhase"
 			>
-				<label for="nouvelle-phase">{{ t('progress.phases.newName') }}</label>
-				<input
-					id="nouvelle-phase"
-					v-model="newPhase"
-					required
-					maxlength="100"
-				>
+				<label>
+					{{ t('progress.phases.newName') }}
+					<input
+						v-model="newPhase"
+						required
+						maxlength="100"
+					>
+				</label>
 				<button
 					type="submit"
+					class="quiet"
 					:disabled="busy"
 				>
 					<ActionIcon name="create" />{{ t('progress.phases.add') }}
 				</button>
 			</form>
-		</div>
-		<div
-			class="tabs"
-			role="tablist"
-			:aria-label="t('progress.tabsLabel')"
-		>
-			<button
-				id="deroulement-onglet-objectives"
-				type="button"
-				role="tab"
-				:aria-selected="tab === OBJECTIVES"
-				aria-controls="deroulement-panneau-objectives"
-				@click="selectTab(OBJECTIVES)"
-			>
-				{{ objectivesLabel() }}
-			</button>
-			<button
-				v-for="phase in activePhases"
-				:id="`deroulement-onglet-${phase.id}`"
-				:key="phase.id"
-				type="button"
-				role="tab"
-				:aria-selected="tab === phase.id"
-				:aria-controls="`deroulement-panneau-${phase.id}`"
-				@click="selectTab(phase.id)"
-			>
-				{{ phaseTabLabel(phase) }}
-			</button>
-		</div>
+		</fieldset>
 		<div
 			v-show="tab === OBJECTIVES"
 			id="deroulement-panneau-objectives"

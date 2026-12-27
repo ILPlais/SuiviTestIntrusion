@@ -12,6 +12,14 @@
 		"cancel": "Annuler",
 		"none": "non renseigné"
 	},
+	"checkMenu": {
+		"none": "Aucun",
+		"more": "{shown} et {count} autres",
+		"filter": "Filtrer : {label}",
+		"filterHint": "Filtrer…",
+		"empty": "Rien à lier dans ce test.",
+		"noMatch": "Aucun choix ne correspond."
+	},
 	"nav": {
 		"tests": "Tests",
 		"organisations": "Organisations",
@@ -49,7 +57,8 @@
 		"allowExecutablesHelp": "Refusés par défaut. Acceptés, ils exigent une confirmation au dépôt et portent l'étiquette « Contenu potentiellement malveillant » (13.08).",
 		"retention": "Rétention des preuves",
 		"retentionHelp": "En mois, comptés depuis la fin prévue du test, à défaut depuis son passage en Terminé. Les preuves sont ensuite purgées (toutes versions), avec une trace dans le journal.",
-		"retentionMonths": "{count} mois"
+		"retentionMonths": "{count} mois",
+		"open": "Nouvelle organisation"
 	},
 	"tests": {
 		"heading": "Tests d'intrusion",
@@ -120,7 +129,10 @@
 		"period": "Période prévue",
 		"risk": "Risque",
 		"noRisk": "aucun",
-		"missingAuthorizations": "Autorisation du fournisseur non tracée (référence et date) pour ces ressources cloud incluses : vérifiez-la avant de passer le test « En cours »."
+		"missingAuthorizations": "Autorisation du fournisseur non tracée (référence et date) pour ces ressources cloud incluses : vérifiez-la avant de passer le test « En cours ».",
+		"openStatus": "Changer le statut",
+		"historyExpand": "Afficher le changement | Afficher le changement | Afficher les {count} changements",
+		"historyCollapse": "Replier l’historique des statuts"
 	},
 	"testMenu": {
 		"label": "Sections du test",
@@ -215,7 +227,9 @@
 				"no_key": "Votre clé ne permet pas d'ouvrir l'un de ces documents.",
 				"unsupported": "Format de chiffrement inconnu : partage impossible.",
 				"failed": "Le partage a échoué."
-			}
+			},
+			"open": "Ouvrir à un autre compte…",
+			"noCandidate": "Aucun autre compte de l’organisation à qui ouvrir ce document."
 		},
 		"revocation": {
 			"revoke": "Révoquer",
@@ -257,12 +271,12 @@
 			"purgeFor": "Purger {name}"
 		},
 		"ownership": {
-			"heading": "Propriété",
 			"owner": "Propriétaire : {name}",
 			"newOwner": "Nouveau propriétaire (détenteur de la clé)",
 			"transfer": "Transférer la propriété",
 			"transferred": "Propriété de {document} transférée à {name}.",
-			"noHolder": "Aucun autre détenteur de la clé."
+			"noHolder": "Aucun autre détenteur de la clé.",
+			"open": "Transférer la propriété…"
 		},
 		"purge": {
 			"button": "Purger le document",
@@ -275,7 +289,7 @@
 		"retentionUntil": "Les preuves de ce test seront purgées le {date} (fin du test plus la durée de rétention de l’organisation).",
 		"details": {
 			"heading": "Détails de {name}",
-			"open": "Détails ({count} commentaire) | Détails ({count} commentaire) | Détails ({count} commentaires)",
+			"open": "Détails",
 			"openFor": "Détails de {name}",
 			"clearWarning": "Les mots-clés et les commentaires sont stockés en clair, comme le nom du fichier : n’y écrivez aucun secret (mot de passe, jeton, donnée personnelle).",
 			"keywords": "Mots-clés",
@@ -298,10 +312,19 @@
 			"versionUploaded": "Version {version} déposée ; les précédentes restent lisibles.",
 			"versionNeedsKey": "Seul un détenteur de la clé peut déposer une nouvelle version.",
 			"versionConflict": "Une version plus récente existe déjà : rechargez la liste.",
-			"close": "Fermer"
+			"close": "Fermer",
+			"commentCount": "{count} commentaire | {count} commentaire | {count} commentaires",
+			"noKeywords": "Aucun mot-clé.",
+			"editKeywords": "Modifier les mots-clés",
+			"openComment": "Commenter ce document",
+			"openVersion": "Nouvelle version…"
 		},
 		"accountSecret": "Secret d’un compte",
-		"executionContent": "Contenu d’une exécution d’outil"
+		"executionContent": "Contenu d’une exécution d’outil",
+		"linkPhases": "Phases",
+		"linkVulnerabilities": "Vulnérabilités",
+		"openUpload": "Déposer un document",
+		"actions": "Actions"
 	},
 	"team": {
 		"heading": "Équipe du test",
@@ -323,7 +346,7 @@
 		"remove": "Retirer {name} de l’équipe",
 		"removeHeading": "Retirer {name} de l’équipe ?",
 		"confirmRemoveButton": "Retirer de l’équipe",
-		"cancel": "Annuler"
+		"open": "Affecter un membre…"
 	},
 	"scope": {
 		"heading": "Périmètre — {test}",
@@ -390,7 +413,18 @@
 			"legend": "Sous-modules du périmètre",
 			"save": "Enregistrer les sous-modules",
 			"saved": "Sous-modules du périmètre enregistrés."
-		}
+		},
+		"optionOn": "{label} ({parent})",
+		"optionExcluded": "{label} — exclu du périmètre",
+		"optionGroups": {
+			"host": "Machines",
+			"service": "Services",
+			"account": "Comptes de test",
+			"application": "Applications",
+			"cloud_resource": "Ressources cloud et SaaS"
+		},
+		"openModules": "Sous-modules…",
+		"constraintsColumn": "Contraintes"
 	},
 	"diagram": {
 		"heading": "Diagramme du réseau",
@@ -410,7 +444,10 @@
 		"empty": "Aucun diagramme n’est enregistré pour ce test.",
 		"emptyManage": "Aucun diagramme : générez-le depuis le périmètre ou saisissez sa source.",
 		"invalid": "Le diagramme ne peut pas être affiché : {error}",
-		"rendering": "Rendu du diagramme…"
+		"rendering": "Rendu du diagramme…",
+		"edit": "Modifier la source",
+		"write": "Saisir la source",
+		"confirmDiscard": "Abandonner les modifications non enregistrées du diagramme ?"
 	},
 	"progress": {
 		"tabsLabel": "Vues du déroulement",
@@ -427,7 +464,8 @@
 			"add": "Ajouter la phase",
 			"added": "Phase ajoutée.",
 			"inactive": "désactivée",
-			"refused": "Phases non modifiées : {names}. {reason}"
+			"refused": "Phases non modifiées : {names}. {reason}",
+			"open": "Gérer les phases"
 		}
 	},
 	"objectives": {
@@ -478,11 +516,9 @@
 		"finding": "Constat",
 		"rating": "Cotation CVSS v3.1",
 		"unrated": "non cotée",
-		"vector": "Vecteur",
 		"pasteVector": "Coller un vecteur",
 		"applyVector": "Appliquer le vecteur",
 		"invalidVector": "Ce vecteur n'est pas un vecteur CVSS v3.1 complet.",
-		"previewScore": "Score calculé : {score} ({severity})",
 		"clearRating": "Retirer la cotation",
 		"serverScore": "Le score enregistré est recalculé par le serveur.",
 		"severities": {
@@ -610,7 +646,9 @@
 				"P4": "P4 — opportunité"
 			},
 			"overriddenNote": "(surchargée par le chef de projet ; suggestion depuis la cotation : {priority})",
-			"current": "État de la remédiation"
+			"current": "État de la remédiation",
+			"edit": "Modifier la remédiation",
+			"suggestedNote": "(suggestion tirée de la cotation)"
 		},
 		"partialRating": "La cotation est incomplète : choisissez une valeur pour les huit métriques, ou retirez la cotation.",
 		"tabsLabel": "Parties de la fiche",
@@ -620,7 +658,9 @@
 			"remediation": "Remédiation"
 		},
 		"remediationTag": "Remédiation : {status}",
-		"componentOf": "{label} ({host})"
+		"edit": "Modifier la fiche",
+		"details": "Détails",
+		"openPaste": "Coller un vecteur…"
 	},
 	"risk": {
 		"heading": "Synthèse du risque",
@@ -645,7 +685,8 @@
 		"empty": "La fiche de l'entreprise n'est pas encore remplie.",
 		"name": "Nom",
 		"legalName": "Raison sociale",
-		"presentation": "Présentation"
+		"presentation": "Présentation",
+		"fill": "Remplir la fiche"
 	},
 	"profile": {
 		"heading": "Mon profil",
@@ -724,7 +765,9 @@
 		"regenerate": "Renouveler les codes de secours",
 		"disable": "Désactiver la double authentification",
 		"codeForAction": "Code actuel de l'application",
-		"done": "J'ai conservé mes codes"
+		"done": "J'ai conservé mes codes",
+		"openRegenerate": "Nouveaux codes de secours…",
+		"openDisable": "Désactiver la double authentification…"
 	},
 	"enrollment": {
 		"stepsLabel": "Étapes de l'activation",
@@ -759,7 +802,7 @@
 		"fingerprint": "Empreinte de votre clé :",
 		"unlock": "Déverrouiller",
 		"unlockFailed": "Déverrouillage impossible : mot de passe incorrect, ou copie de la clé illisible.",
-		"passwordHeading": "Changer le mot de passe",
+		"passwordHeading": "Mot de passe",
 		"passwordIntro": "Seule votre clé privée est rechiffrée : vos fichiers et votre clé de récupération ne changent pas. Vos autres sessions seront fermées.",
 		"currentPassword": "Mot de passe actuel",
 		"change": "Changer le mot de passe",
@@ -780,7 +823,8 @@
 			"sleep": "La clé est aussi effacée dès que le navigateur met l'onglet en veille. Si l'ordinateur se met en veille sans que le navigateur le signale, elle l'est au réveil, une fois le délai dépassé.",
 			"memory": "Tant qu'elle est déverrouillée, la clé reste dans la mémoire de ce navigateur : rien ne la protège d'une personne qui a accès à l'ordinateur ouvert, d'une extension malveillante ou d'un logiciel qui lit la mémoire. Verrouillez le coffre avant de vous absenter.",
 			"reload": "Recharger la page ou ouvrir un autre onglet ne transmet pas la clé : il faut la déverrouiller à nouveau."
-		}
+		},
+		"openPassword": "Changer le mot de passe…"
 	},
 	"accounts": {
 		"heading": "Utilisateurs et invitations",
@@ -806,14 +850,13 @@
 		"invitedUntil": "lien valable jusqu'au {date}",
 		"unlock": "Déverrouiller",
 		"resetPassword": "Lien de réinitialisation",
-		"deactivate": "Désactiver",
+		"deactivate": "Désactiver…",
 		"reactivate": "Réactiver",
 		"delete": "Supprimer…",
 		"deleteHeading": "Supprimer le compte de {name} ?",
 		"deleteWarning": "La suppression est définitive : mot de passe, double authentification, clés et rattachements sont effacés ; le compte devient « Utilisateur supprimé » dans l'historique, et son adresse peut être invitée à nouveau.",
 		"deleteConfirm": "Pour confirmer, saisir {word}",
 		"deleteForever": "Supprimer définitivement",
-		"cancel": "Annuler",
 		"noInvitation": "Aucune invitation en attente.",
 		"target": "Organisation et rôle",
 		"expires": "Échéance du lien",
@@ -834,10 +877,15 @@
 		"copyLink": "Copier le lien",
 		"copied": "Lien copié",
 		"linkOnce": "Ce lien ne sera plus affiché : le serveur n'en garde qu'une empreinte. En cas de perte, émettez-en un nouveau.",
-		"deactivateIncident": "Désactiver (incident)…",
-		"incidentHeading": "Désactiver le compte de {name} pour incident ?",
+		"deactivateIncident": "Incident : ses accès aux contenus chiffrés sont retirés aussitôt",
 		"incidentWarning": "Le compte ne peut plus se connecter, ses accès aux contenus chiffrés sont retirés aussitôt et la révocation forte de tous ses contenus est demandée. La propriété de ses documents passe au chef de projet de chaque test.",
-		"incidentConfirm": "Désactiver pour incident"
+		"incidentConfirm": "Désactiver pour incident",
+		"openInvite": "Inviter un utilisateur…",
+		"deactivateHeading": "Désactiver le compte de {name} ?",
+		"deactivateReason": "Motif de la désactivation",
+		"deactivateSimple": "Départ ou absence : ses clés sont conservées",
+		"deactivateWarning": "Le compte ne peut plus se connecter : ses sessions sont fermées et les invitations qu’il a émises sont annulées. La propriété de ses documents passe au chef de projet de chaque test. Ses clés sont conservées : une réactivation ne demande aucun nouveau partage, mais ne lui rend pas la propriété de ses documents.",
+		"deactivateConfirm": "Désactiver le compte"
 	},
 	"reset": {
 		"heading": "Réinitialiser le mot de passe",
@@ -993,7 +1041,8 @@
 			"acknowledgement": "prise de connaissance"
 		},
 		"up": "↑",
-		"down": "↓"
+		"down": "↓",
+		"openSection": "Ajouter une rubrique"
 	},
 	"applications": {
 		"add": "Ajouter une application",
@@ -1135,11 +1184,13 @@
 		"encryptedForTeam": "La commande et la sortie sont chiffrées dans votre navigateur pour l’équipe du test.",
 		"contentLocked": "Le contenu n’est pas modifiable ici (exécution importée, ou contenu illisible avec votre clé) : seuls les métadonnées et les liens changent.",
 		"save": "Chiffrer et enregistrer",
-		"cancel": "Annuler",
 		"saved": "Exécution enregistrée, contenu chiffré dans la GED.",
 		"forbidden": "Seuls les membres de l’équipe du test consignent une exécution ; son auteur ou le chef de projet la modifie.",
 		"failed": "L’exécution n’a pas pu être enregistrée ou lue. Réessayez.",
-		"teamOnly": "Seuls les membres de l’équipe du test consignent ou importent des exécutions. Le chef de projet peut vous y affecter depuis la synthèse du test."
+		"teamOnly": "Seuls les membres de l’équipe du test consignent ou importent des exécutions. Le chef de projet peut vous y affecter depuis la synthèse du test.",
+		"commandHeading": "Commande",
+		"toolCommandLanguage": "Langage de ses commandes",
+		"toolOutputLanguage": "Langage de ses sorties"
 	},
 	"nmap": {
 		"open": "Importer un fichier Nmap XML",
@@ -1149,13 +1200,11 @@
 		"command": "Commande",
 		"period": "Début et fin",
 		"excludedWarning": "Le balayage a touché des machines exclues du périmètre ({targets}) : le chef de projet en sera averti.",
-		"excludedTag": " (exclue du périmètre)",
+		"excludedTag": "{label} — exclue",
 		"matched": "Machines du périmètre rapprochées ({count})",
 		"noMatch": "Aucun hôte actif ne correspond à une machine du périmètre.",
 		"noNewService": "Aucun nouveau port ouvert.",
-		"service": "Ajouter le service {port}/{protocol} ({name} {version})",
 		"unknown": "Hôtes hors périmètre ({count})",
-		"unknownHelp": "Ces hôtes ne figurent pas au périmètre : leur ajout revient au chef de projet.",
 		"import": "Chiffrer et importer",
 		"imported": "Balayage importé : exécution {reference}.",
 		"tooLarge": "Fichier trop volumineux : {max} au plus.",
@@ -1166,7 +1215,19 @@
 			"not_nmap": "Fichier refusé : ce n’est pas un balayage Nmap XML."
 		},
 		"reportFailed": "Le signalement des machines exclues a échoué : prévenez le chef de projet.",
-		"servicesFailed": "{count} service(s) n’ont pas pu être ajoutés au périmètre."
+		"servicesFailed": "{count} service(s) n’ont pas pu être ajoutés au périmètre.",
+		"columns": {
+			"host": "Hôte",
+			"match": "Rapprochement",
+			"services": "Nouveaux ports ouverts",
+			"decision": "Décision"
+		},
+		"unknownTag": "Inconnu",
+		"decisions": {
+			"target": "Cible de l’exécution ; les ports cochés deviennent des services",
+			"reported": "Cible signalée au chef de projet",
+			"ignored": "Non importé : son ajout au périmètre revient au chef de projet"
+		}
 	},
 	"history": {
 		"title": "Historique des modifications",
@@ -1225,7 +1286,9 @@
 			"tasks": "Tâches",
 			"vulnerabilities": "Vulnérabilités",
 			"scopeObjects": "Cibles"
-		}
+		},
+		"expand": "Afficher la modification | Afficher la modification | Afficher les {count} modifications",
+		"collapse": "Replier l’historique"
 	},
 	"tasks": {
 		"statuses": {
@@ -1297,7 +1360,6 @@
 		"confirmDelete": "Supprimer la tâche {reference} « {title} » ? Son numéro ne sera pas réattribué.",
 		"deleted": "Tâche supprimée.",
 		"linksLoading": "Chargement des objectifs, du périmètre et des vulnérabilités…",
-		"noCandidates": "Rien à lier pour l’instant.",
 		"verifiedLocked": "Tâche vérifiée : seul le chef de projet la modifie ou la rouvre.",
 		"historyComment": "— {comment}",
 		"linksFailed": "Les objectifs, le périmètre et les vulnérabilités n’ont pas pu être chargés. Les liens actuels de la tâche sont conservés.",
@@ -1325,7 +1387,10 @@
 			"failed": "Les tâches à réattribuer n’ont pas pu être chargées."
 		},
 		"chooseStatus": "Choisir un statut",
-		"conflictStatus": "Le statut que vous aviez choisi n’est plus possible : choisissez-en un autre."
+		"conflictStatus": "Le statut que vous aviez choisi n’est plus possible : choisissez-en un autre.",
+		"descriptionHeading": "Description",
+		"applyStatus": "Appliquer le statut",
+		"assignOpen": "Modifier l’attribution"
 	},
 	"comments": {
 		"title": "Commentaires de l'équipe",
@@ -1334,10 +1399,11 @@
 		"new": "Nouveau commentaire",
 		"help": "Visible de l'équipe du test seulement. N'y écrivez aucun secret : les identifiants vont dans les secrets du périmètre ou dans la GED.",
 		"mention": "Mentionner un membre de l'équipe",
-		"chooseMember": "Choisir un membre…",
+		"chooseMember": "Mentionner un membre…",
 		"send": "Commenter",
 		"delete": "Retirer",
 		"deleteOf": "Retirer le commentaire de {author} du {date}",
-		"confirmDelete": "Retirer ce commentaire ?"
+		"confirmDelete": "Retirer ce commentaire ?",
+		"titleCount": "Commentaires de l'équipe ({count})"
 	}
 }

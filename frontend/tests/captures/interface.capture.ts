@@ -11,6 +11,7 @@ import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import fr from '../../src/i18n/locales/fr.json' with { type: 'json' }
+import { activateAccount } from '../e2e/activation'
 
 /** Dossier des captures : catégorie 43 de la documentation. */
 const OUTPUT = fileURLToPath(new URL('../../../docs/40-49 Publication/43 Guide d\'utilisation/', import.meta.url))
@@ -46,10 +47,7 @@ test('captures de l\'interface pour la documentation', async ({ page }) => {
 	const output = execFileSync('php', ['artisan', 'suivi:create-admin', email, '--name=Camille Martin'], { cwd: '../backend', encoding: 'utf8' })
 	const token = /\/activation\/([A-Za-z0-9]{64})/.exec(output)?.[1] ?? ''
 
-	await page.goto(`/activation/${token}`)
-	await page.getByLabel(fr.auth.newPassword).fill(PASSWORD)
-	await page.getByLabel(fr.auth.confirmPassword).fill(PASSWORD)
-	await page.getByRole('button', { name: fr.auth.activate }).click()
+	await activateAccount(page, token, PASSWORD)
 	await page.getByLabel(fr.auth.email).fill(email)
 	await page.getByLabel(fr.auth.password).fill(PASSWORD)
 	await page.getByRole('button', { name: fr.auth.login }).click()
@@ -57,20 +55,23 @@ test('captures de l\'interface pour la documentation', async ({ page }) => {
 
 	const organisation = `Banque Exemple ${suffix}`
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
 
-	await page.getByRole('link', { name: fr.nav.tests, exact: true }).click()
-	await page.getByLabel(fr.tests.organisation).selectOption({ label: organisation })
-	await page.getByLabel(fr.tests.reference).fill(`PT-2026-${suffix}`)
-	await page.getByLabel(fr.tests.title).fill('Test externe du site vitrine')
+	await page.getByRole('banner').getByRole('link', { name: fr.nav.tests, exact: true }).click()
+	await page.getByRole('button', { name: fr.tests.newTest }).click()
+	await page.getByLabel(fr.tests.organisation, { exact: true }).selectOption({ label: organisation })
+	await page.getByLabel(fr.tests.reference, { exact: true }).fill(`PT-2026-${suffix}`)
+	await page.getByLabel(fr.tests.title, { exact: true }).fill('Test externe du site vitrine')
 	await page.getByLabel(fr.tests.type).selectOption({ label: fr.tests.types.grey_box })
 	await page.getByLabel(fr.tests.exposure).selectOption({ label: fr.tests.exposures.external })
 	await page.getByLabel(fr.tests.plannedStart).fill('2026-12-01T09:00')
 	await page.getByLabel(fr.tests.plannedEnd).fill('2026-12-05T18:00')
 	await page.getByRole('button', { name: fr.tests.create }).click()
 	await expect(page.getByRole('heading', { name: `PT-2026-${suffix} — Test externe du site vitrine` })).toBeVisible()
+	await page.getByRole('button', { name: fr.tests.openStatus }).click()
 	await page.getByLabel(fr.tests.newStatus).selectOption({ label: fr.tests.statuses.in_progress })
 	await page.getByLabel(fr.tests.comment).fill('Accès VPN fourni par le client.')
 	await page.getByRole('button', { name: fr.tests.applyStatus }).click()
@@ -82,7 +83,7 @@ test('captures de l\'interface pour la documentation', async ({ page }) => {
 		await new Promise((resolve) => setTimeout(resolve, 15_000))
 		await route.continue()
 	})
-	await page.getByRole('link', { name: fr.nav.tests, exact: true }).click()
+	await page.getByRole('banner').getByRole('link', { name: fr.nav.tests, exact: true }).click()
 	await expect(page.getByText(fr.common.working)).toBeVisible()
 	await expect(page.getByText(fr.common.loading)).toBeVisible()
 	await capture(page, 'Chargement en cours')

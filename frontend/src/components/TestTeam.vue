@@ -3,6 +3,7 @@
 	détenteurs des CEK des contenus chiffrés du test. Tous ceux qui voient le test
 	lisent l'équipe et les empreintes des clés (vérification hors bande, 11.11) ;
 	le chef de projet de l'organisation et l'administrateur affectent et retirent.
+	L'affectation s'ouvre à la demande, si un compte peut être affecté.
 
 	Retrait (ged-chiffree-9) : avant de confirmer, l'impact sur les contenus
 	chiffrés est affiché ; si le membre est le dernier détenteur de documents,
@@ -15,6 +16,7 @@ import { ApiError } from '../api/client'
 import { addMember, fetchCandidates, fetchMembers, groupFingerprint, removeMember, type TestMember, type TestMemberCandidate } from '../api/testMembers'
 import { TEST_CONTEXT } from '../api/testContext'
 import { fetchMemberDepartureImpact, type DepartureImpact as Impact } from '../api/departures'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 import DepartureImpact from './DepartureImpact.vue'
 
@@ -30,7 +32,10 @@ const { t } = useI18n()
 const context = inject(TEST_CONTEXT, null)
 
 const members = ref<TestMember[]>([])
-const candidates = ref<TestMemberCandidate[]>([])
+/** Comptes affectables ; null tant qu'ils ne sont pas lus, pour ne pas annoncer à tort qu'il n'y en a pas. */
+const candidates = ref<TestMemberCandidate[] | null>(null)
+/** Vrai pendant l'affectation d'un membre, ouverte à la demande. */
+const adding = ref(false)
 const chosen = ref<number | ''>('')
 const busy = ref(false)
 const message = ref<string | null>(null)
@@ -80,6 +85,20 @@ async function modify(change: () => Promise<unknown>, done: string): Promise<voi
 	}
 }
 
+/** Ouvre l'affectation ; les messages de l'action précédente ne la concernent pas. */
+function openAdding(): void {
+	adding.value = true
+	message.value = null
+	error.value = null
+}
+
+/** Referme l'affectation et oublie le compte choisi. */
+function closeAdding(): void {
+	adding.value = false
+	chosen.value = ''
+	error.value = null
+}
+
 /** Affecte le compte choisi. */
 async function add(): Promise<void> {
 	const userId = chosen.value
@@ -88,7 +107,7 @@ async function add(): Promise<void> {
 	}
 	await modify(() => addMember(props.testId, userId), t('team.added'))
 	if (!error.value) {
-		chosen.value = ''
+		closeAdding()
 	}
 }
 
@@ -107,16 +126,24 @@ const canConfirmRemoval = computed(() => impact.value !== null
  * @param member Membre à retirer.
  */
 async function remove(member: TestMember): Promise<void> {
+	// Un seul formulaire à la fois : l'affectation en cours est abandonnée.
+	closeAdding()
 	removing.value = member
 	impact.value = null
 	confirmLastHolder.value = false
-	error.value = null
+	message.value = null
 	try {
 		impact.value = await fetchMemberDepartureImpact(props.testId, member.user_id)
 	} catch {
 		removing.value = null
 		error.value = t('auth.unexpected')
 	}
+}
+
+/** Abandonne le retrait en préparation. */
+function cancelRemoval(): void {
+	removing.value = null
+	error.value = null
 }
 
 /** Retire le membre confirmé. */
@@ -145,18 +172,6 @@ watch(() => props.testId, load, { immediate: true })
 		>
 			{{ t('team.heading') }}
 		</h3>
-		<p
-			v-if="error"
-			role="alert"
-		>
-			{{ error }}
-		</p>
-		<p
-			v-if="message"
-			role="status"
-		>
-			{{ message }}
-		</p>
 		<p>{{ t('team.explanation') }}</p>
 		<table>
 			<caption class="visually-hidden">
@@ -187,14 +202,19 @@ watch(() => props.testId, load, { immediate: true })
 					:key="member.user_id"
 				>
 					<td>{{ member.name }}</td>
-					<td>{{ t(`roles.${member.role}`) }}</td>
+					<td class="sentence-case">
+						{{ t(`roles.${member.role}`) }}
+					</td>
 					<td>
 						<code v-if="member.key_fingerprint">{{ groupFingerprint(member.key_fingerprint) }}</code>
 						<template v-else>
 							{{ t('team.noKey') }}
 						</template>
 					</td>
-					<td v-if="canManage">
+					<td
+						v-if="canManage"
+						class="row-actions"
+					>
 						<button
 							type="button"
 							:disabled="busy"
@@ -207,8 +227,22 @@ watch(() => props.testId, load, { immediate: true })
 				</tr>
 			</tbody>
 		</table>
+		<!-- Sous le tableau : près des formulaires, même pour une équipe nombreuse. -->
+		<p
+			v-if="error"
+			role="alert"
+		>
+			{{ error }}
+		</p>
+		<p
+			v-if="message"
+			role="status"
+		>
+			{{ message }}
+		</p>
 		<form
 			v-if="removing"
+			v-focus-first
 			class="panel"
 			role="alertdialog"
 			aria-labelledby="test-equipe-retrait-titre"
@@ -221,15 +255,10 @@ watch(() => props.testId, load, { immediate: true })
 				v-model="confirmLastHolder"
 				:impact="impact"
 			/>
-			<div>
-				<button
-					type="button"
-					@click="removing = null"
-				>
-					<ActionIcon name="cancel" />{{ t('team.cancel') }}
-				</button>
+			<div class="form-actions">
 				<button
 					type="submit"
+					class="danger"
 					:disabled="busy || !canConfirmRemoval"
 				>
 					<ActionIcon
@@ -237,10 +266,29 @@ watch(() => props.testId, load, { immediate: true })
 						:busy="busy"
 					/>{{ t('team.confirmRemoveButton') }}
 				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="cancelRemoval"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
 			</div>
 		</form>
+		<p v-if="canManage && candidates?.length === 0">
+			{{ t('team.noCandidate') }}
+		</p>
+		<button
+			v-if="canManage && candidates?.length && !adding && !removing"
+			type="button"
+			class="quiet"
+			@click="openAdding"
+		>
+			<ActionIcon name="create" />{{ t('team.open') }}
+		</button>
 		<form
-			v-if="canManage"
+			v-if="canManage && adding"
+			v-focus-first
 			@submit.prevent="add"
 		>
 			<label for="test-equipe-ajout">{{ t('team.addLabel') }}</label>
@@ -253,7 +301,7 @@ watch(() => props.testId, load, { immediate: true })
 					value=""
 					disabled
 				>
-					{{ candidates.length ? t('team.choose') : t('team.noCandidate') }}
+					{{ t('team.choose') }}
 				</option>
 				<option
 					v-for="candidate in candidates"
@@ -263,15 +311,24 @@ watch(() => props.testId, load, { immediate: true })
 					{{ t('team.candidate', { name: candidate.name, role: t(`roles.${candidate.role}`) }) }}
 				</option>
 			</select>
-			<button
-				type="submit"
-				:disabled="busy || chosen === ''"
-			>
-				<ActionIcon
-					name="create"
-					:busy="busy"
-				/>{{ t('team.add') }}
-			</button>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="busy || chosen === ''"
+				>
+					<ActionIcon
+						name="create"
+						:busy="busy"
+					/>{{ t('team.add') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="closeAdding"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
 		</form>
 	</section>
 </template>

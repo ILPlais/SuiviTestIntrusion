@@ -252,7 +252,7 @@ watch(() => props.id, (id) => {
 					class="tag"
 					:class="statusTag(test.status)"
 				>{{ t(`tests.statuses.${test.status}`) }}</span>
-				<span class="tag tag-outline">{{ t(`tests.types.${test.type}`) }} · {{ t(`tests.exposures.${test.exposure}`) }}</span>
+				<span class="tag tag-outline sentence-case">{{ t(`tests.types.${test.type}`) }} · {{ t(`tests.exposures.${test.exposure}`) }}</span>
 				<span
 					class="tag"
 					:class="severityTag(test.risk.max_severity)"

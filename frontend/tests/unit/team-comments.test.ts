@@ -96,6 +96,9 @@ describe('TeamComments', () => {
 		vi.mocked(postComment).mockResolvedValue(comment({ id: 'C2', body: 'Regarde @Bob Leroy', mentions: [{ id: 3, name: 'Bob Leroy' }] }))
 		const wrapper = await mountThread()
 
+		// La saisie s'ouvre à la demande, et se referme après l'envoi.
+		expect(wrapper.find('form').exists()).toBe(false)
+		await wrapper.get('button').trigger('click')
 		await wrapper.find('textarea').setValue('Regarde')
 		await wrapper.find('select').setValue('3')
 		await wrapper.find('select').setValue('1')
@@ -107,7 +110,7 @@ describe('TeamComments', () => {
 
 		expect(postComment).toHaveBeenCalledWith({ kind: 'task', id: 'K' }, 'Regarde @Bob Leroy', [3])
 		expect(wrapper.findAll('li')).toHaveLength(1)
-		expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('')
+		expect(wrapper.find('form').exists()).toBe(false)
 	})
 
 	it('se masque pour qui n’a pas accès au fil', async () => {

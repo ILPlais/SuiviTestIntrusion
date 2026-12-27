@@ -1,10 +1,11 @@
 <!--
 	Détails d'un document de la GED (ged-chiffree-8, 11.11) : mots-clés,
-	commentaires et historique des versions.
+	commentaires et historique des versions. Le panneau se lit d'abord ; chaque
+	bouton ouvre son formulaire, un seul à la fois.
 
 	- Mots-clés et commentaires sont stockés en clair (comme le nom et le type)
-	  pour la recherche côté serveur : un avertissement rappelle de n'y écrire
-	  aucun secret.
+	  pour la recherche côté serveur : un avertissement, dans leurs formulaires,
+	  rappelle de n'y écrire aucun secret.
 	- Une nouvelle version est un nouveau dépôt chiffré dans le navigateur pour
 	  les détenteurs de la version courante ; elle reprend les liens et les
 	  accès. Les anciennes versions restent lisibles par leurs détenteurs.
@@ -29,6 +30,7 @@ import {
 } from '../api/documents'
 import { formatDateTime } from '../utils/dates'
 import { checkFile, type FileCheck, type UploadPolicy } from '../utils/fileCheck'
+import { vFocusFirst } from '../utils/focusFirst'
 import { formatSize } from '../utils/sizes'
 import ActionIcon from './ActionIcon.vue'
 import NfIcon from './NfIcon.vue'
@@ -49,12 +51,18 @@ const emit = defineEmits<{
 	open: [version: EvidenceDocument]
 	/** Fermer le panneau. */
 	close: []
+	/** Envoi d'une nouvelle version commencé ou terminé. */
+	sending: [active: boolean]
 }>()
 
 const { t, locale } = useI18n()
 
 const comments = ref<DocumentComment[]>([])
 const versions = ref<EvidenceDocument[]>([])
+/** Mots-clés enregistrés. */
+const keywords = ref<string[]>([])
+/** Formulaire ouvert, ou null en lecture. */
+const editing = ref<'keywords' | 'comment' | 'version' | null>(null)
 const keywordsText = ref('')
 const newComment = ref('')
 const busy = ref(false)
@@ -67,6 +75,9 @@ const versionCheck = ref<FileCheck | null>(null)
 const versionConfirm = ref(false)
 const versionSent = ref<number | null>(null)
 const versionInput = ref<HTMLInputElement | null>(null)
+
+// La vue parente garde le panneau ouvert tant que l'envoi dure.
+watch(() => versionSent.value !== null, (active) => emit('sending', active), { flush: 'sync' })
 
 /**
  * Message d'une erreur de l'API.
@@ -88,14 +99,36 @@ function failure(caught: unknown): string {
 	return t('auth.unexpected')
 }
 
+/** Referme le formulaire ouvert et oublie la saisie. */
+function closeForm(): void {
+	editing.value = null
+	keywordsText.value = keywords.value.join(', ')
+	newComment.value = ''
+	versionFile.value = null
+	versionCheck.value = null
+	versionConfirm.value = false
+	error.value = null
+}
+
+/**
+ * Ouvre un formulaire, à la place de celui qui serait ouvert.
+ *
+ * @param form Formulaire à ouvrir.
+ */
+function openForm(form: 'keywords' | 'comment' | 'version'): void {
+	closeForm()
+	message.value = null
+	editing.value = form
+}
+
 /**
  * Charge les commentaires et l'historique du document.
  *
  * @param document Version courante.
  */
 async function load(document: EvidenceDocument): Promise<void> {
-	error.value = null
-	keywordsText.value = document.keywords.join(', ')
+	keywords.value = document.keywords
+	closeForm()
 	try {
 		const [receivedComments, receivedVersions] = await Promise.all([fetchComments(document.id), fetchVersions(document.id)])
 		if (document.id === props.document.id) {
@@ -113,9 +146,9 @@ async function storeKeywords(): Promise<void> {
 	error.value = null
 	message.value = null
 	try {
-		const keywords = keywordsText.value.split(',').map((keyword) => keyword.trim()).filter((keyword) => keyword !== '')
-		const saved = await saveKeywords(props.document.id, keywords)
-		keywordsText.value = saved.join(', ')
+		const entered = keywordsText.value.split(',').map((keyword) => keyword.trim()).filter((keyword) => keyword !== '')
+		keywords.value = await saveKeywords(props.document.id, entered)
+		closeForm()
 		message.value = t('common.saved')
 		emit('changed')
 	} catch (caught) {
@@ -135,7 +168,7 @@ async function comment(): Promise<void> {
 	message.value = null
 	try {
 		comments.value.push(await addComment(props.document.id, newComment.value.trim()))
-		newComment.value = ''
+		closeForm()
 		emit('changed')
 	} catch (caught) {
 		error.value = failure(caught)
@@ -172,7 +205,8 @@ async function removeComment(entry: DocumentComment): Promise<void> {
  * @param event Changement du champ de fichier.
  */
 async function chooseVersion(event: Event): Promise<void> {
-	const chosen = (event.target as HTMLInputElement).files?.[0] ?? null
+	const input = event.target as HTMLInputElement
+	const chosen = input.files?.[0] ?? null
 	versionFile.value = null
 	versionCheck.value = null
 	versionConfirm.value = false
@@ -182,20 +216,24 @@ async function chooseVersion(event: Event): Promise<void> {
 		return
 	}
 	const check = await checkFile(chosen, props.policy)
+	// Formulaire refermé pendant le contrôle : le fichier est oublié, mais un refus reste signalé.
+	const abandoned = versionInput.value !== input
 	if (check.rejection !== null) {
-		error.value = t(`documents.rejections.${check.rejection}`, {
-			name: chosen.name,
-			type: check.type,
-			max: formatSize(props.policy.max_file_size, locale.value),
-		})
-		if (versionInput.value) {
-			versionInput.value.value = ''
+		if (!abandoned) {
+			error.value = t(`documents.rejections.${check.rejection}`, {
+				name: chosen.name,
+				type: check.type,
+				max: formatSize(props.policy.max_file_size, locale.value),
+			})
+			input.value = ''
 		}
 		await reportRejection(props.testId, chosen, check.type, check.rejection).catch(() => null)
 		return
 	}
-	versionFile.value = chosen
-	versionCheck.value = check
+	if (!abandoned) {
+		versionFile.value = chosen
+		versionCheck.value = check
+	}
 }
 
 /** Vrai si la nouvelle version attend la confirmation d'un contenu potentiellement malveillant. */
@@ -222,11 +260,7 @@ async function sendVersion(): Promise<void> {
 		const current = await uploadVersion(props.document.id, chosen, check, versionConfirm.value, (bytes) => {
 			versionSent.value = bytes
 		})
-		versionFile.value = null
-		versionCheck.value = null
-		if (versionInput.value) {
-			versionInput.value.value = ''
-		}
+		closeForm()
 		message.value = t('documents.details.versionUploaded', { version: current.version })
 		emit('changed', current)
 	} catch (caught) {
@@ -249,11 +283,12 @@ watch(() => props.document, (document) => {
 		<h3
 			id="details-titre"
 			class="panel-title"
+			tabindex="-1"
 		>
 			{{ t('documents.details.heading', { name: document.name }) }}
 		</h3>
 		<p
-			v-if="error"
+			v-if="error && editing === null"
 			role="alert"
 		>
 			{{ error }}
@@ -264,29 +299,90 @@ watch(() => props.document, (document) => {
 		>
 			{{ message }}
 		</p>
-		<p class="tag tag-yellow">
-			<NfIcon name="warning" />{{ t('documents.details.clearWarning') }}
-		</p>
 
-		<form @submit.prevent="storeKeywords">
+		<div class="toolbar">
+			<h4>{{ t('documents.details.keywords') }}</h4>
+			<button
+				v-if="editing !== 'keywords'"
+				type="button"
+				class="quiet"
+				:disabled="versionSent !== null"
+				@click="openForm('keywords')"
+			>
+				<ActionIcon name="edit" />{{ t('documents.details.editKeywords') }}
+			</button>
+		</div>
+		<form
+			v-if="editing === 'keywords'"
+			v-focus-first
+			@submit.prevent="storeKeywords"
+		>
+			<p
+				id="details-avertissement"
+				class="warn"
+			>
+				<NfIcon name="warning" />{{ t('documents.details.clearWarning') }}
+			</p>
 			<label for="details-mots-cles">{{ t('documents.details.keywords') }}</label>
 			<input
 				id="details-mots-cles"
 				v-model="keywordsText"
 				type="text"
 				maxlength="900"
-				:aria-describedby="'details-mots-cles-aide'"
+				aria-describedby="details-avertissement details-mots-cles-aide"
 			>
 			<small id="details-mots-cles-aide">{{ t('documents.details.keywordsHelp') }}</small>
-			<button
-				type="submit"
-				:disabled="busy"
+			<p
+				v-if="error"
+				role="alert"
 			>
-				<ActionIcon name="save" />{{ t('documents.details.saveKeywords') }}
-			</button>
+				{{ error }}
+			</p>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="busy"
+				>
+					<ActionIcon
+						name="save"
+						:busy="busy"
+					/>{{ t('documents.details.saveKeywords') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="closeForm"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
 		</form>
+		<p v-else-if="keywords.length === 0">
+			{{ t('documents.details.noKeywords') }}
+		</p>
+		<p
+			v-else
+			class="keywords"
+		>
+			<span
+				v-for="keyword in keywords"
+				:key="keyword"
+				class="tag tag-outline"
+			>{{ keyword }}</span>
+		</p>
 
-		<h4>{{ t('documents.details.comments') }}</h4>
+		<div class="toolbar">
+			<h4>{{ t('documents.details.comments') }}</h4>
+			<button
+				v-if="editing !== 'comment'"
+				type="button"
+				class="quiet"
+				:disabled="versionSent !== null"
+				@click="openForm('comment')"
+			>
+				<ActionIcon name="create" />{{ t('documents.details.openComment') }}
+			</button>
+		</div>
 		<p v-if="comments.length === 0">
 			{{ t('documents.details.noComments') }}
 		</p>
@@ -297,37 +393,137 @@ watch(() => props.document, (document) => {
 			>
 				<strong>{{ entry.author ?? t('documents.unknownOwner') }}</strong>
 				<small> · {{ formatDateTime(entry.created_at, locale) }}</small>
-				<p class="comment-body">
-					{{ entry.body }}
-				</p>
 				<button
 					v-if="entry.can_delete"
 					type="button"
 					class="link-button"
 					:disabled="busy"
+					:aria-label="t('comments.deleteOf', { author: entry.author ?? t('documents.unknownOwner'), date: formatDateTime(entry.created_at, locale) ?? '' })"
 					@click="removeComment(entry)"
 				>
 					{{ t('documents.details.deleteComment') }}
 				</button>
+				<p class="comment-body">
+					{{ entry.body }}
+				</p>
 			</li>
 		</ul>
-		<form @submit.prevent="comment">
+		<form
+			v-if="editing === 'comment'"
+			v-focus-first
+			@submit.prevent="comment"
+		>
+			<p
+				id="details-avertissement"
+				class="warn"
+			>
+				<NfIcon name="warning" />{{ t('documents.details.clearWarning') }}
+			</p>
 			<label for="details-commentaire">{{ t('documents.details.newComment') }}</label>
 			<textarea
 				id="details-commentaire"
 				v-model="newComment"
 				maxlength="2000"
 				rows="3"
+				aria-describedby="details-avertissement"
 			/>
-			<button
-				type="submit"
-				:disabled="busy || newComment.trim() === ''"
+			<p
+				v-if="error"
+				role="alert"
 			>
-				<ActionIcon name="create" />{{ t('documents.details.addComment') }}
-			</button>
+				{{ error }}
+			</p>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="busy || newComment.trim() === ''"
+				>
+					<ActionIcon
+						name="create"
+						:busy="busy"
+					/>{{ t('documents.details.addComment') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="closeForm"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
 		</form>
 
-		<h4>{{ t('documents.details.versions') }}</h4>
+		<div class="toolbar">
+			<h4>{{ t('documents.details.versions') }}</h4>
+			<button
+				v-if="document.has_key && editing !== 'version'"
+				type="button"
+				class="quiet"
+				@click="openForm('version')"
+			>
+				<ActionIcon name="create" />{{ t('documents.details.openVersion') }}
+			</button>
+			<small v-else-if="!document.has_key">{{ t('documents.details.versionNeedsKey') }}</small>
+		</div>
+		<form
+			v-if="editing === 'version'"
+			v-focus-first
+			@submit.prevent="sendVersion"
+		>
+			<label for="details-version">{{ t('documents.details.newVersion') }}</label>
+			<input
+				id="details-version"
+				ref="versionInput"
+				type="file"
+				:disabled="versionSent !== null"
+				@change="chooseVersion"
+			>
+			<div
+				v-if="versionCheck?.executable"
+				class="checks"
+			>
+				<label>
+					<input
+						v-model="versionConfirm"
+						type="checkbox"
+					>
+					{{ t('documents.malicious.confirm') }}
+				</label>
+			</div>
+			<progress
+				v-if="versionSent !== null"
+				max="100"
+				:value="versionProgress"
+				:aria-label="t('documents.progress')"
+			>
+				{{ versionProgress }} %
+			</progress>
+			<p
+				v-if="error"
+				role="alert"
+			>
+				{{ error }}
+			</p>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="versionFile === null || versionSent !== null || awaitingConfirmation"
+				>
+					<ActionIcon
+						name="create"
+						:busy="versionSent !== null"
+					/>{{ t('documents.details.uploadVersion') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					:disabled="versionSent !== null"
+					@click="closeForm"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
+		</form>
 		<table>
 			<caption class="visually-hidden">
 				{{ t('documents.details.versionsCaption', { name: document.name }) }}
@@ -379,44 +575,10 @@ watch(() => props.document, (document) => {
 			</tbody>
 		</table>
 
-		<form
-			v-if="document.has_key"
-			@submit.prevent="sendVersion"
-		>
-			<label for="details-version">{{ t('documents.details.newVersion') }}</label>
-			<input
-				id="details-version"
-				ref="versionInput"
-				type="file"
-				:disabled="versionSent !== null"
-				@change="chooseVersion"
-			>
-			<label v-if="versionCheck?.executable">
-				<input
-					v-model="versionConfirm"
-					type="checkbox"
-				>
-				{{ t('documents.malicious.confirm') }}
-			</label>
-			<button
-				type="submit"
-				:disabled="versionFile === null || versionSent !== null || awaitingConfirmation"
-			>
-				<ActionIcon name="create" />{{ t('documents.details.uploadVersion') }}
-			</button>
-			<progress
-				v-if="versionSent !== null"
-				max="100"
-				:value="versionProgress"
-			>
-				{{ versionProgress }} %
-			</progress>
-		</form>
-		<p v-else>
-			<small>{{ t('documents.details.versionNeedsKey') }}</small>
-		</p>
 		<button
 			type="button"
+			class="quiet details-close"
+			:disabled="versionSent !== null"
 			@click="emit('close')"
 		>
 			<ActionIcon name="cancel" />{{ t('documents.details.close') }}
@@ -425,6 +587,27 @@ watch(() => props.document, (document) => {
 </template>
 
 <style scoped>
+/* Titre de chaque partie et son action sur une ligne, détachés de la partie précédente. */
+.toolbar {
+	min-height: 1.7lh;
+}
+
+:is(p, ul, form) + .toolbar,
+.details-close {
+	margin-block-start: 0.5lh;
+}
+
+.keywords {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3lh 1ch;
+}
+
+/* Vue retire les blancs entre deux éléments : l'action se détache ici de la date. */
+li .link-button {
+	margin-inline-start: 1ch;
+}
+
 .comment-body {
 	white-space: pre-wrap;
 }

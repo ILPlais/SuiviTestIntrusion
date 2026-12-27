@@ -19,6 +19,7 @@ import {
 	type CloudResourceKind,
 	type ScopeObject,
 } from '../api/scope'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 
 const props = defineProps<{
@@ -194,6 +195,7 @@ function day(date: string): string {
 	>
 		<button
 			type="button"
+			:class="{ quiet: open }"
 			:aria-expanded="open && editing === null"
 			@click="open && editing === null ? close() : start(null)"
 		>
@@ -203,6 +205,8 @@ function day(date: string): string {
 
 	<form
 		v-if="open"
+		:key="editing?.id ?? 'ajout'"
+		v-focus-first
 		@submit.prevent="submit"
 	>
 		<fieldset class="panel">
@@ -309,7 +313,7 @@ function day(date: string): string {
 				v-model="form.constraints"
 				maxlength="2000"
 			/>
-			<p>
+			<div class="form-actions">
 				<button
 					type="submit"
 					:disabled="busy"
@@ -321,11 +325,12 @@ function day(date: string): string {
 				</button>
 				<button
 					type="button"
+					class="quiet"
 					@click="close"
 				>
 					<ActionIcon name="cancel" />{{ t('common.cancel') }}
 				</button>
-			</p>
+			</div>
 		</fieldset>
 	</form>
 
@@ -333,7 +338,9 @@ function day(date: string): string {
 		{{ t('scope.empty') }}
 	</p>
 	<table v-else>
-		<caption>{{ t('cloud.caption') }}</caption>
+		<caption class="visually-hidden">
+			{{ t('cloud.caption') }}
+		</caption>
 		<thead>
 			<tr>
 				<th scope="col">

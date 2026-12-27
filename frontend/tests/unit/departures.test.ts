@@ -3,9 +3,14 @@
  * une session de remplacement puis rechiffre le document dans le navigateur ;
  * un échec abandonne la session et lève RekeyFailedError (l'élément reste à
  * relancer) ; les suppressions et retraits portent la confirmation du dernier
- * détenteur.
+ * détenteur. Désactivation d'un compte : simple par défaut, ou pour incident
+ * après lecture de l'impact sur les contenus chiffrés.
  */
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '../../src/i18n'
+import type { CurrentUser } from '../../src/stores/auth'
 
 const client = vi.hoisted(() => ({
 	getJson: vi.fn(),
@@ -23,6 +28,8 @@ const documents = await import('../../src/api/documents')
 const { fetchReencryptions, reencryptItem } = await import('../../src/api/departures')
 const { deleteUser, deactivateForIncident } = await import('../../src/api/accounts')
 const { removeMember } = await import('../../src/api/testMembers')
+const { useAuthStore } = await import('../../src/stores/auth')
+const { default: UsersView } = await import('../../src/views/UsersView.vue')
 
 /** Élément à traiter, tel que le renvoie l'API. */
 const ITEM = {
@@ -97,5 +104,77 @@ describe('départs', () => {
 		expect(client.deleteJson).toHaveBeenNthCalledWith(1, '/users/3', { confirm_last_holder: true })
 		expect(client.deleteJson).toHaveBeenNthCalledWith(2, '/tests/TEST/members/3', { confirm_last_holder: false })
 		expect(client.postJson).toHaveBeenCalledWith('/users/3/deactivate', { incident: true, confirm_last_holder: true })
+	})
+})
+
+describe('désactivation d’un compte', () => {
+	/** Compte actif, sans coffre : la désactivation est sa seule action. */
+	const SAM = {
+		id: 3,
+		name: 'Sam',
+		email: 'sam@example.org',
+		status: 'active',
+		is_instance_admin: false,
+		two_factor_enabled: false,
+		has_vault: false,
+		locked_until: null,
+		deactivated_at: null,
+		activation_expires_at: null,
+		tenants: [],
+	}
+
+	beforeEach(() => {
+		vi.resetAllMocks()
+		client.postJson.mockResolvedValue({ data: SAM })
+		client.getJson.mockImplementation(async (path: string) => {
+			if (path === '/users/3/departure-impact') {
+				return { data: { sole_holder_documents: [{ id: 'DOC', name: 'preuve.png', test_id: 'TEST', test: 'PT-1' }], tests: { open: 1, validated: 0 } } }
+			}
+
+			return { data: path.startsWith('/users') ? [SAM] : [] }
+		})
+	})
+
+	/**
+	 * Monte l'écran des utilisateurs pour un administrateur et ouvre la
+	 * confirmation de désactivation de Sam.
+	 *
+	 * @returns L'écran monté.
+	 */
+	async function openDeactivation() {
+		const pinia = createPinia()
+		useAuthStore(pinia).user = { id: 1, is_instance_admin: true } as CurrentUser
+		const wrapper = mount(UsersView, { global: { plugins: [i18n, pinia] } })
+		await flushPromises()
+		await wrapper.get('td.row-actions button').trigger('click')
+
+		return wrapper
+	}
+
+	it('désactive simplement par défaut, sans lire l’impact, après confirmation', async () => {
+		const wrapper = await openDeactivation()
+		expect(client.postJson).not.toHaveBeenCalled()
+
+		await wrapper.get('[role="alertdialog"]').trigger('submit')
+		await flushPromises()
+
+		expect(client.postJson).toHaveBeenCalledExactlyOnceWith('/users/3/deactivate')
+		expect(client.getJson).not.toHaveBeenCalledWith('/users/3/departure-impact')
+		expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+	})
+
+	it('pour un incident, exige la confirmation du dernier détenteur', async () => {
+		const wrapper = await openDeactivation()
+		await wrapper.findAll('[role="alertdialog"] input[type="radio"]')[1]!.setValue(true)
+		await flushPromises()
+		const submit = wrapper.get('[role="alertdialog"] button[type="submit"]')
+		expect(submit.attributes('disabled')).toBeDefined()
+
+		await wrapper.get('[role="alertdialog"] input[type="checkbox"]').setValue(true)
+		expect(submit.attributes('disabled')).toBeUndefined()
+		await wrapper.get('[role="alertdialog"]').trigger('submit')
+		await flushPromises()
+
+		expect(client.postJson).toHaveBeenCalledExactlyOnceWith('/users/3/deactivate', { incident: true, confirm_last_holder: true })
 	})
 })

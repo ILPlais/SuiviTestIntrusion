@@ -2,6 +2,7 @@
 	Écran de connexion (identite-1, identite-3) : adresse et mot de passe, puis, si
 	la double authentification est active, code TOTP ou code de secours. Le mot de
 	passe est transmis au Worker crypto, qui en dérive `auth` ; il n'est jamais envoyé.
+	Seul cadre de la page, centré à la largeur de ses champs.
 -->
 <script setup lang="ts">
 import { ref } from 'vue'
@@ -10,6 +11,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api/client'
 import { CryptoError } from '../crypto'
 import { useAuthStore } from '../stores/auth'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from '../components/ActionIcon.vue'
 
 const { t } = useI18n()
@@ -88,8 +90,14 @@ async function submitCode(): Promise<void> {
 </script>
 
 <template>
-	<section aria-labelledby="login-heading">
-		<h2 id="login-heading">
+	<section
+		class="panel login"
+		aria-labelledby="login-heading"
+	>
+		<h2
+			id="login-heading"
+			class="panel-title"
+		>
 			{{ step === 'credentials' ? t('auth.loginHeading') : t('auth.twoFactorHeading') }}
 		</h2>
 		<p
@@ -146,6 +154,7 @@ async function submitCode(): Promise<void> {
 		</form>
 		<form
 			v-else
+			v-focus-first
 			@submit.prevent="submitCode"
 		>
 			<p v-if="!useRecovery">
@@ -167,21 +176,31 @@ async function submitCode(): Promise<void> {
 			>
 				{{ error }}
 			</p>
-			<button
-				type="submit"
-				:disabled="busy"
-			>
-				<ActionIcon
-					name="check"
-					:busy="busy"
-				/>{{ t('auth.verify') }}
-			</button>
-			<button
-				type="button"
-				@click="useRecovery = !useRecovery"
-			>
-				<ActionIcon name="recovery" />{{ useRecovery ? t('auth.useTotpCode') : t('auth.useRecoveryCode') }}
-			</button>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="busy"
+				>
+					<ActionIcon
+						name="check"
+						:busy="busy"
+					/>{{ t('auth.verify') }}
+				</button>
+				<button
+					type="button"
+					class="link-button"
+					@click="useRecovery = !useRecovery"
+				>
+					<ActionIcon name="recovery" />{{ useRecovery ? t('auth.useTotpCode') : t('auth.useRecoveryCode') }}
+				</button>
+			</div>
 		</form>
 	</section>
 </template>
+
+<style scoped>
+.login {
+	max-width: 64ch;
+	margin: 3lh auto 0;
+}
+</style>

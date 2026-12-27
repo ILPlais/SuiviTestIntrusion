@@ -56,6 +56,7 @@ test('le questionnaire d’engagement suit le catalogue de l’organisation et l
 
 	// Organisation créée : copie du catalogue initial, que l'administrateur complète.
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: fr.catalogue.heading })).toBeVisible()

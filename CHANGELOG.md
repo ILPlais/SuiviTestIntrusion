@@ -50,6 +50,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ### Modifications
 
+- Ergonomie des écrans, relus un par un avec les maquettes de 15.01 : les formulaires s'ouvrent à la demande et se referment après l'enregistrement (statut d'une tâche ou d'un test, attribution, équipe, phases, objectifs, méthodologies, périmètre, dépôt de documents, invitations, mot de passe…) ; fiches de vulnérabilité, de remédiation et de profil en lecture d'abord ; menus déroulants à cases pour les liens, les cibles et les composants (« Lié à », tâches, exécutions, vulnérabilités) ; import Nmap en tableau ; désactivation d'un compte confirmée dans un panneau ; historiques repliés ; boutons à trois niveaux, couleurs de sévérité dans la synthèse, pied de page sur une ligne ; liste des tests dès l'accueil ; dates à la minute.
 - Lien d'activation valable 72 heures par défaut au lieu de 24 (`AUTH_ACTIVATION_HOURS`, 11.06) ; nouveau réglage `AUTH_RESET_HOURS` (identite-7).
 - Documentation du code rendue obligatoire en CI : DocBlock décrit et typé sur chaque élément PHP (règle Larastan du projet, règles phpdoc_* de PHP-CS-Fixer), JSDoc sur chaque fonction JavaScript et TypeScript (eslint-plugin-jsdoc) ; code existant mis en conformité (21.01).
 - Licences des dépendances : exceptions nommées à la liste autorisée de 13.07 pour la police Cascadia Code (OFL-1.1, socle-8) et pour les dépendances de Mermaid (elkjs sous EPL-2.0, robust-predicates sous Unlicense, khroma sans licence déclarée mais MIT d'après son fichier) (engagement-6).

@@ -2,9 +2,15 @@
  * Dépôt d'une preuve chiffrée (ged-chiffree-3) : enchaînement des appels de la
  * session de téléversement (ouverture, parties pendant le chiffrement,
  * finalisation avec taille, hash et trousseau), abandon en cas d'échec, refus
- * sans clé d'équipe ; tailles lisibles.
+ * sans clé d'équipe ; tailles lisibles. Écran Documents : dépôt ouvert à la
+ * demande, un seul panneau à la fois sous la liste.
  */
+import { createPinia } from 'pinia'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import { i18n } from '../../src/i18n'
+import fr from '../../src/i18n/locales/fr.json'
 
 const client = vi.hoisted(() => ({
 	getJson: vi.fn(),
@@ -21,6 +27,8 @@ vi.mock('../../src/api/testMembers', () => members)
 
 const { NoTeamKeyError, uploadEvidence } = await import('../../src/api/documents')
 const { formatSize } = await import('../../src/utils/sizes')
+const { TEST_CONTEXT } = await import('../../src/api/testContext')
+const { default: DocumentsView } = await import('../../src/views/DocumentsView.vue')
 
 /** Équipe : un membre avec clé, un sans coffre (ignoré). */
 const TEAM = [
@@ -86,6 +94,95 @@ describe('uploadEvidence', () => {
 
 		await expect(uploadEvidence('TEST', new File(['x'], 'x.txt'), [], { type: 'text/plain', executable: false }, false)).rejects.toBeInstanceOf(NoTeamKeyError)
 		expect(client.postJson).not.toHaveBeenCalled()
+	})
+})
+
+describe('écran Documents', () => {
+	/** Document lisible de la liste. */
+	const EVIDENCE = {
+		id: 'DOC',
+		test_id: 'TEST',
+		name: 'preuve.png',
+		mime: 'image/png',
+		plain_size: 12,
+		cipher_size: 300,
+		cipher_hash: 'ab',
+		schema_crypto: 'openpgp-v6/seipd2-aes256-gcm',
+		status: 'ready',
+		owner: 'Camille',
+		links: [{ type: 'test', id: 'TEST' }],
+		has_key: true,
+		potentially_malicious: false,
+		group_id: 'DOC',
+		version: 1,
+		superseded: false,
+		keywords: ['scan'],
+		comments_count: 0,
+		created_at: '2026-12-15T10:00:00Z',
+	}
+
+	/** Réponses de l'API, par chemin sans paramètres. */
+	const RESPONSES: Record<string, unknown> = {
+		'/tests/TEST/documents': { data: [EVIDENCE], meta: { upload_policy: { max_file_size: 1024, allow_executables: false }, retention_until: null } },
+		'/tests/TEST/share-requests': { data: [] },
+		'/tests/TEST/vulnerabilities': { data: [], meta: { last_page: 1 } },
+		'/tests/TEST/reencryptions': { data: [], meta: { progress: [] } },
+		'/tests/TEST/sole-holder-documents': { data: [] },
+		'/documents/DOC/access': { data: { granted: [], candidates: [{ user_id: 9, name: 'Dominique' }], owner_id: 1, holders: [{ user_id: 1, name: 'Camille' }] } },
+		'/documents/DOC/comments': { data: [] },
+		'/documents/DOC/versions': { data: [EVIDENCE] },
+	}
+
+	beforeEach(() => {
+		vi.resetAllMocks()
+		client.getJson.mockImplementation(async (path: string) => RESPONSES[path.split('?')[0] ?? ''])
+	})
+
+	/**
+	 * Monte l'écran pour un chef de projet, une fois la liste chargée.
+	 *
+	 * @returns L'écran monté.
+	 */
+	async function mountView() {
+		const wrapper = mount(DocumentsView, {
+			props: { id: 'TEST' },
+			global: {
+				plugins: [i18n, createPinia()],
+				provide: { [TEST_CONTEXT as symbol]: { test: ref({ id: 'TEST', phases: [], can_manage: true }), refresh: vi.fn(), pendingShares: ref(0), refreshShares: vi.fn() } },
+			},
+		})
+		await flushPromises()
+
+		return wrapper
+	}
+
+	it('ouvre le dépôt à la demande, et le referme par « Annuler »', async () => {
+		const wrapper = await mountView()
+		expect(wrapper.find('#document-fichier').exists()).toBe(false)
+
+		await wrapper.get('button[aria-expanded="false"]').trigger('click')
+		expect(wrapper.find('#document-fichier').exists()).toBe(true)
+
+		await wrapper.get('.documents-upload .form-actions button[type="button"]').trigger('click')
+		expect(wrapper.find('#document-fichier').exists()).toBe(false)
+	})
+
+	it('n’affiche qu’un panneau à la fois, et marque la ligne du document', async () => {
+		const wrapper = await mountView()
+		const row = wrapper.get('tbody tr')
+		expect(row.attributes('aria-current')).toBeUndefined()
+
+		await wrapper.get(`[aria-label="${fr.documents.details.openFor.replace('{name}', 'preuve.png')}"]`).trigger('click')
+		await flushPromises()
+		expect(wrapper.find('#details-titre').exists()).toBe(true)
+		expect(row.attributes('aria-current')).toBe('true')
+
+		await wrapper.get(`[aria-label="${fr.documents.shares.manageFor.replace('{name}', 'preuve.png')}"]`).trigger('click')
+		await flushPromises()
+		expect(wrapper.find('#details-titre').exists()).toBe(false)
+		expect(wrapper.find('#acces-titre').exists()).toBe(true)
+		// Le choix du compte n'apparaît qu'à la demande.
+		expect(wrapper.find('#acces-compte').exists()).toBe(false)
 	})
 })
 

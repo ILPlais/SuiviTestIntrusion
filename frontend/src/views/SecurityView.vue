@@ -1,7 +1,8 @@
 <!--
 	Sécurité du compte (identite-3) : activation de la double authentification
 	(QR code dessiné localement dans un canvas, clé affichée pour une saisie à la
-	main), codes de secours affichés une seule fois, renouvellement et désactivation.
+	main), codes de secours affichés une seule fois, renouvellement et désactivation,
+	dont le code n'est demandé qu'une fois l'action choisie.
 	Le QR code n'utilise ni service tiers ni URL data: (CSP de 13.04).
 	Suivis du coffre de clés et du changement de mot de passe (ged-chiffree-1).
 -->
@@ -11,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import QRCode from 'qrcode'
 import { ApiError, deleteJson, postJson } from '../api/client'
 import { useAuthStore } from '../stores/auth'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from '../components/ActionIcon.vue'
 import PasswordChangeForm from '../components/PasswordChangeForm.vue'
 import VaultPanel from '../components/VaultPanel.vue'
@@ -20,21 +22,31 @@ const auth = useAuthStore()
 
 const enrollment = ref<{ secret: string, otpauth_url: string } | null>(null)
 const recoveryCodes = ref<string[] | null>(null)
+/** Action à confirmer par un code, ou null : un seul formulaire à la fois. */
+const action = ref<'regenerate' | 'disable' | null>(null)
 const code = ref('')
 const busy = ref(false)
 const error = ref<string | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 
+/** Referme le formulaire ouvert (activation, renouvellement ou désactivation) et oublie la saisie. */
+function cancel(): void {
+	enrollment.value = null
+	action.value = null
+	code.value = ''
+	error.value = null
+}
+
 /**
  * Exécute une action de l'API en gérant l'état d'attente et les erreurs.
  *
- * @param action Appel à l'API.
+ * @param call Appel à l'API.
  */
-async function run(action: () => Promise<void>): Promise<void> {
+async function run(call: () => Promise<void>): Promise<void> {
 	busy.value = true
 	error.value = null
 	try {
-		await action()
+		await call()
 	} catch (caught) {
 		error.value = caught instanceof ApiError ? caught.firstMessage() : t('auth.unexpected')
 	} finally {
@@ -80,6 +92,7 @@ function confirm(): Promise<void> {
 function regenerate(): Promise<void> {
 	return run(async () => {
 		recoveryCodes.value = (await postJson<{ recovery_codes: string[] }>('/user/two-factor/recovery-codes', { code: code.value })).recovery_codes
+		action.value = null
 	})
 }
 
@@ -91,103 +104,156 @@ function regenerate(): Promise<void> {
 function disable(): Promise<void> {
 	return run(async () => {
 		await deleteJson('/user/two-factor', { code: code.value })
+		action.value = null
 		await auth.fetchUser()
 	})
+}
+
+/**
+ * Confirme l'action choisie avec le code saisi.
+ *
+ * @returns La promesse de l'action.
+ */
+function submitAction(): Promise<void> {
+	return action.value === 'disable' ? disable() : regenerate()
 }
 </script>
 
 <template>
-	<section aria-labelledby="security-heading">
+	<section
+		class="security"
+		aria-labelledby="security-heading"
+	>
 		<h2 id="security-heading">
 			{{ t('security.heading') }}
 		</h2>
 		<p
 			v-if="auth.user?.two_factor_setup_required"
+			class="warn"
 			role="status"
 		>
 			{{ t('security.required') }}
 		</p>
 
-		<div v-if="recoveryCodes">
-			<h3>{{ t('security.recoveryHeading') }}</h3>
-			<p>{{ t('security.recoveryIntro') }}</p>
-			<ul data-testid="recovery-codes">
-				<li
-					v-for="recovery in recoveryCodes"
-					:key="recovery"
-				>
-					<code>{{ recovery }}</code>
-				</li>
-			</ul>
-			<button
-				type="button"
-				@click="recoveryCodes = null"
+		<section
+			class="panel"
+			aria-labelledby="double-authentification-titre"
+		>
+			<h3
+				id="double-authentification-titre"
+				class="panel-title"
 			>
-				<ActionIcon name="check" />{{ t('security.done') }}
-			</button>
-		</div>
+				{{ t('auth.twoFactorHeading') }}
+			</h3>
 
-		<template v-else-if="auth.user?.two_factor_enabled">
-			<p>{{ t('security.enabled') }}</p>
-			<p>
-				<label for="security-code">{{ t('security.codeForAction') }}</label>
-				<input
-					id="security-code"
-					v-model="code"
-					inputmode="numeric"
-					autocomplete="one-time-code"
+			<template v-if="recoveryCodes">
+				<h4>{{ t('security.recoveryHeading') }}</h4>
+				<p>{{ t('security.recoveryIntro') }}</p>
+				<ul data-testid="recovery-codes">
+					<li
+						v-for="recovery in recoveryCodes"
+						:key="recovery"
+					>
+						<code>{{ recovery }}</code>
+					</li>
+				</ul>
+				<button
+					type="button"
+					@click="recoveryCodes = null"
 				>
-			</p>
-			<button
-				type="button"
-				:disabled="busy || !code"
-				@click="regenerate"
-			>
-				<ActionIcon
-					name="refresh"
-					:busy="busy"
-				/>{{ t('security.regenerate') }}
-			</button>
-			<button
-				type="button"
-				:disabled="busy || !code"
-				@click="disable"
-			>
-				<ActionIcon
-					name="cancel"
-					:busy="busy"
-				/>{{ t('security.disable') }}
-			</button>
-		</template>
+					<ActionIcon name="check" />{{ t('security.done') }}
+				</button>
+			</template>
 
-		<template v-else>
-			<p>{{ t('security.disabled') }}</p>
-			<button
-				v-if="!enrollment"
-				type="button"
-				:disabled="busy"
-				@click="start"
-			>
-				<ActionIcon
-					name="twoFactor"
-					:busy="busy"
-				/>{{ t('security.enable') }}
-			</button>
-			<form
-				v-else
-				@submit.prevent="confirm"
-			>
-				<p>{{ t('security.scan') }}</p>
-				<canvas
-					ref="canvas"
-					role="img"
-					:aria-label="t('security.qrLabel')"
-				/>
-				<p>
-					{{ t('security.secretLabel') }}
-					<code data-testid="totp-secret">{{ enrollment.secret }}</code>
-				</p>
-				<p>
+			<template v-else-if="auth.user?.two_factor_enabled">
+				<p>{{ t('security.enabled') }}</p>
+				<div
+					v-if="action === null"
+					class="toolbar"
+				>
+					<button
+						type="button"
+						class="quiet"
+						@click="action = 'regenerate'"
+					>
+						<ActionIcon name="refresh" />{{ t('security.openRegenerate') }}
+					</button>
+					<button
+						type="button"
+						class="quiet"
+						@click="action = 'disable'"
+					>
+						<ActionIcon name="cancel" />{{ t('security.openDisable') }}
+					</button>
+				</div>
+				<form
+					v-else
+					v-focus-first
+					@submit.prevent="submitAction"
+				>
+					<label for="security-code">{{ t('security.codeForAction') }}</label>
+					<input
+						id="security-code"
+						v-model="code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+					>
+					<p
+						v-if="error"
+						role="alert"
+					>
+						{{ error }}
+					</p>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:class="{ danger: action === 'disable' }"
+							:disabled="busy || !code"
+						>
+							<ActionIcon
+								:name="action === 'disable' ? 'cancel' : 'refresh'"
+								:busy="busy"
+							/>{{ t(action === 'disable' ? 'security.disable' : 'security.regenerate') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							@click="cancel"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
+				</form>
+			</template>
+
+			<template v-else>
+				<p>{{ t('security.disabled') }}</p>
+				<button
+					v-if="!enrollment"
+					type="button"
+					:disabled="busy"
+					@click="start"
+				>
+					<ActionIcon
+						name="twoFactor"
+						:busy="busy"
+					/>{{ t('security.enable') }}
+				</button>
+				<form
+					v-else
+					v-focus-first
+					@submit.prevent="confirm"
+				>
+					<p>{{ t('security.scan') }}</p>
+					<canvas
+						ref="canvas"
+						role="img"
+						:aria-label="t('security.qrLabel')"
+					/>
+					<p>
+						{{ t('security.secretLabel') }}
+						<code data-testid="totp-secret">{{ enrollment.secret }}</code>
+					</p>
 					<label for="security-confirm">{{ t('security.confirmCode') }}</label>
 					<input
 						id="security-confirm"
@@ -196,27 +262,49 @@ function disable(): Promise<void> {
 						autocomplete="one-time-code"
 						required
 					>
-				</p>
-				<button
-					type="submit"
-					:disabled="busy"
-				>
-					<ActionIcon
-						name="check"
-						:busy="busy"
-					/>{{ t('security.confirm') }}
-				</button>
-			</form>
-		</template>
+					<p
+						v-if="error"
+						role="alert"
+					>
+						{{ error }}
+					</p>
+					<div class="form-actions">
+						<button
+							type="submit"
+							:disabled="busy"
+						>
+							<ActionIcon
+								name="check"
+								:busy="busy"
+							/>{{ t('security.confirm') }}
+						</button>
+						<button
+							type="button"
+							class="quiet"
+							@click="cancel"
+						>
+							<ActionIcon name="cancel" />{{ t('common.cancel') }}
+						</button>
+					</div>
+				</form>
+			</template>
 
-		<p
-			v-if="error"
-			role="alert"
-		>
-			{{ error }}
-		</p>
+			<p
+				v-if="error && enrollment === null && action === null"
+				role="alert"
+			>
+				{{ error }}
+			</p>
+		</section>
 
 		<VaultPanel />
 		<PasswordChangeForm />
 	</section>
 </template>
+
+<style scoped>
+/* Un cadre par sujet, espacés comme les blocs des autres écrans. */
+.security > * + * {
+	margin-block-start: 1lh;
+}
+</style>

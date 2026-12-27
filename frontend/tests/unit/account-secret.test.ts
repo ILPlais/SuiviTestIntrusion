@@ -175,6 +175,19 @@ describe('AccountSecret', () => {
 		expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe('N0uveau')
 	})
 
+	it('referme la saisie par « Annuler » et oublie le secret tapé comme l\'erreur', async () => {
+		vi.mocked(uploadVersion).mockRejectedValue(new ApiError(409, 'conflict', 'Conflit'))
+		const wrapper = mountSecret(SECRET)
+		await submitSecret(wrapper, 'N0uveau')
+
+		await wrapper.get('form button[type="button"]').trigger('click')
+
+		expect(wrapper.find('form').exists()).toBe(false)
+		expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+		await wrapper.get('button[aria-expanded]').trigger('click')
+		expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe('')
+	})
+
 	it('déchiffre le secret à la demande, puis le masque', async () => {
 		vi.mocked(openEvidence).mockResolvedValue({ document: SECRET as unknown as EvidenceDocumentDetail, plain: new Blob([encodeSecret('S3cr3t!')]) })
 		const wrapper = mountSecret(SECRET, false)

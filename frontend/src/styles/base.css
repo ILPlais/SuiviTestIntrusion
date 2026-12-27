@@ -154,7 +154,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.5lh;
-		padding: 1lh 2ch;
+		padding: 0.9lh 2ch;
 	}
 
 	header .masthead {
@@ -217,9 +217,58 @@
 		min-width: 24px;
 	}
 
-	header nav a[aria-current='page'] {
+	header nav a:is([aria-current='page'], .current) {
 		font-weight: var(--font-weight-bold);
 		text-decoration: underline;
+	}
+
+	/*
+	 * Boutons : aplat sur toute leur hauteur. WebTUI leur donne trois lignes, dont
+	 * une demie transparente en haut et en bas, soit du vide autour de chacun.
+	 */
+	button:not([size-]) {
+		height: 1.7lh;
+		background-image: none;
+		background-color: var(--mapped-primary);
+	}
+
+	/*
+	 * Trois niveaux, repris des maquettes de 15.01 : l'action principale en aplat
+	 * clair, une par zone ; les actions secondaires (modifier, annuler, ouvrir un
+	 * réglage) en aplat discret ; les suppressions signalées en rouge.
+	 */
+	button.quiet:not([size-]) {
+		--button-primary: var(--surface0);
+		--button-secondary: var(--foreground0);
+	}
+
+	/*
+	 * Une suppression proposée en permanence reste discrète, son icône seule est
+	 * rouge ; l'aplat rouge est réservé au bouton qui la confirme.
+	 */
+	button.danger:not([size-]) {
+		--button-primary: var(--surface0);
+		--button-secondary: var(--foreground0);
+	}
+
+	button.danger:not(:disabled) > .icon {
+		color: var(--red);
+	}
+
+	button.danger[type='submit']:not([size-], :disabled) {
+		--button-primary: var(--red);
+		--button-secondary: var(--background0);
+	}
+
+	button.danger[type='submit']:not(:disabled) > .icon {
+		color: inherit;
+	}
+
+	/* Bouton en attente de saisie : éteint, et non barré, ce qui se lisait comme « supprimé ». */
+	button:disabled:not([size-]) {
+		--button-primary: var(--surface0);
+		--button-secondary: var(--subtext1);
+		text-decoration: none;
 	}
 
 	/* Boutons voisins du contenu ; la navigation a déjà son espacement (gap). */
@@ -227,17 +276,21 @@
 		margin-inline-start: 1ch;
 	}
 
-	/* Actions d'une exécution : passent à la ligne sans décalage. */
-	main .execution-actions > button + button {
+	/* Boutons de fin de formulaire : côte à côte, l'action principale d'abord. */
+	.form-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5lh 1ch;
+	}
+
+	/* L'espacement (gap) suffit : pas de décalage quand un bouton passe à la ligne. */
+	:is(.toolbar, .test-banner, .form-actions, form, .panel) > button + button {
 		margin-inline-start: 0;
 	}
 
-	main textarea + button {
-		margin-inline-start: 1ch;
-	}
-
 	/* Action présentée comme un lien (choix d'un thème, d'un document, d'une version). */
-	.link-button {
+	.link-button:not([size-]) {
 		height: auto;
 		padding: 0;
 		border: none;
@@ -274,6 +327,43 @@
 		min-height: 24px;
 	}
 
+	/*
+	 * Un libellé se lit avec son champ : plus près de lui que du champ précédent.
+	 */
+	:is(form, fieldset.panel) > label + :is(input, select, textarea) {
+		margin-block-start: -0.35lh;
+	}
+
+	/* Hors d'un formulaire en colonne, sans espacement (gap) : le contour du focus ne mord pas le libellé. */
+	:is(form, fieldset) :is(div, p) > label + :is(input, select, textarea) {
+		margin-block-start: 0.15lh;
+	}
+
+	:is(.toolbar, .form-actions) > label + :is(input, select, textarea) {
+		margin-block-start: 0;
+	}
+
+	select[multiple] {
+		height: auto;
+	}
+
+	/* Champ de fichier : son bouton prend l'allure d'une action secondaire. */
+	::file-selector-button {
+		min-height: 24px;
+		margin-inline-end: 1ch;
+		padding: 0 1ch;
+		border: none;
+		background: var(--surface0);
+		color: var(--foreground0);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	/* Texte long : lignes plus longues que celles d'un champ simple. */
+	form textarea {
+		width: 90ch;
+	}
+
 	select {
 		background-color: var(--background1);
 		color: var(--foreground0);
@@ -304,6 +394,7 @@
 	}
 
 	caption {
+		padding-block-end: 0.5lh;
 		text-align: start;
 		color: var(--foreground1);
 	}
@@ -360,7 +451,7 @@
 	.test-layout > .test-content {
 		display: flex;
 		flex-direction: column;
-		gap: 1lh;
+		gap: 1.3lh;
 		min-width: 0;
 	}
 
@@ -429,6 +520,11 @@
 		font-weight: var(--font-weight-bold);
 	}
 
+	/* Une seule couleur pour les titres de cadre, section ou formulaire (en Latte : celle du texte). */
+	[data-webtui-theme='catppuccin-mocha'] .panel > :is(.panel-title, legend) {
+		color: var(--yellow);
+	}
+
 	/*
 	 * Le titre dépasse le cadre de 0,7 ligne vers le haut : la marge lui réserve
 	 * cette place, sans quoi il recouvre l'élément qui précède. Les grilles ont
@@ -438,8 +534,14 @@
 		margin-block-start: 1lh;
 	}
 
-	:is(.grid-2, .grid-3, .grid-column, .grid-wide-left, .test-content, .test-menu) > .panel {
+	:is(.grid-2, .grid-3, .grid-column, .grid-wide-left, .test-content, .test-menu, [role='tabpanel']) > .panel {
 		margin-block-start: 0;
+	}
+
+	/* Cadre d'un formulaire ouvert dans une colonne : même départ que ses voisins, toute la largeur. */
+	:is(.grid-column, .test-content, [role='tabpanel']) > form > .panel:first-child {
+		margin-block-start: 0;
+		align-self: stretch;
 	}
 
 	/* Groupes de cases ou de boutons radio hors cadre titré : bordure discrète. */
@@ -457,6 +559,11 @@
 	/* Titre d'une section qui suit un tableau, une note ou un paragraphe. */
 	main :is(table, .note, .warn, p, ul, dl) + :is(h3, h4):not(.panel-title) {
 		margin-block-start: 1lh;
+	}
+
+	/* Dans un onglet ou un test, l'espacement entre blocs (gap) s'en charge déjà. */
+	:is(.test-content, [role='tabpanel']) > :is(h3, h4):not(.panel-title) {
+		margin-block: 0 -0.8lh;
 	}
 
 	/* Bandeau du test : titre, statut, type, risque, dates sur une ligne. */
@@ -477,12 +584,19 @@
 	}
 
 	/* Badges : statuts, sévérités, priorités, toujours accompagnés d'un texte. */
-	.tag {
+	/* PrismJS nomme aussi « tag » les balises XML : elles ne sont pas des badges. */
+	.tag:where(:not(.token)) {
 		display: inline-block;
 		padding: 0 1ch;
 		white-space: nowrap;
 		background: var(--surface1);
 		color: var(--text);
+	}
+
+	/* Vue retire les blancs entre deux éléments : badge et icône se détachent ici. */
+	:is(td, li, summary, p) > .tag:not(:last-child),
+	:is(.tag, small, p, figcaption) > .icon {
+		margin-inline-end: 1ch;
 	}
 
 	.tag-red { background: var(--red); }
@@ -559,6 +673,8 @@
 	/* Barre d'actions : boutons et filtres sur une ligne. */
 	.toolbar {
 		display: flex;
+		/* Un form.toolbar garde ses champs en ligne (les formulaires sont en colonne). */
+		flex-direction: row;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5lh 1.5ch;
@@ -575,6 +691,19 @@
 		font-weight: normal;
 	}
 
+	/* Onglets et réglage de l'écran : bouton à droite des onglets, dessous quand la place manque. */
+	.tabs-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: flex-end;
+		gap: 0.5lh 2ch;
+	}
+
+	.tabs-bar > .tabs {
+		flex: 1 1 auto;
+	}
+
 	/* Onglets d'un écran. */
 	.tabs {
 		display: flex;
@@ -584,18 +713,26 @@
 		padding-bottom: 0.2lh;
 	}
 
-	.tabs button {
+	.tabs button:not([size-]) {
 		background: transparent;
 		color: var(--subtext1);
 		padding: 0;
 	}
 
-	.tabs button[aria-selected='true'] {
+	.tabs button[aria-selected='true']:not([size-]) {
 		color: var(--foreground0);
 		font-weight: var(--font-weight-bold);
 		text-decoration: underline;
 		text-decoration-thickness: 2px;
 		text-underline-offset: 0.35lh;
+	}
+
+	/* Contenu d'un onglet : ses blocs respirent, comme ceux de l'écran. */
+	main [role='tabpanel'] {
+		display: flex;
+		flex-direction: column;
+		gap: 1.3lh;
+		min-width: 0;
 	}
 
 	/* Boutons segmentés (métriques CVSS) : une ligne par métrique, nom à gauche. */
@@ -662,17 +799,22 @@
 	}
 
 	/*
-	 * En-tête de ligne : WebTUI le prend pour la dernière cellule d'en-tête et lui
-	 * retire marge et séparateur ; son texte touchait alors la colonne suivante.
+	 * Cellules : un caractère d'air de chaque côté du trait. WebTUI prend l'en-tête
+	 * de ligne pour la dernière cellule d'en-tête et lui retire marge et trait :
+	 * ils sont rétablis ici.
 	 */
-	main th[scope='row']:not(:last-child) {
-		padding-right: 1ch;
+	main :is(th, td):not(:last-child) {
+		padding-right: 2ch;
+	}
+
+	main :is(th, td):not(:last-child)::before {
+		right: calc(1ch - var(--table-border-width) / 2);
 	}
 
 	main th[scope='row']:not(:last-child)::before {
 		content: '';
 		position: absolute;
-		right: calc(0.5ch - var(--table-border-width) / 2);
+		right: calc(1ch - var(--table-border-width) / 2);
 		bottom: 0;
 		height: 100%;
 		border-left: solid var(--table-border-width) var(--table-border-color);
@@ -683,7 +825,10 @@
 		overflow-wrap: normal;
 	}
 
-	:is(td.row-actions, td li) button {
+	:is(td.row-actions, td li, .task-card) button:not([size-], .link-button) {
+		--button-primary: var(--surface0);
+		--button-secondary: var(--foreground0);
+		height: auto;
 		padding: 0 1ch;
 		min-height: 24px;
 	}
@@ -695,10 +840,6 @@
 	/* Boutons d'un cadre : à leur taille, alignés à gauche. */
 	.panel > button {
 		align-self: flex-start;
-	}
-
-	.panel > button + button {
-		margin-inline-start: 0;
 	}
 
 	/* Ligne d'un objet exclu du périmètre : atténuée, mais lisible. */
@@ -806,6 +947,7 @@
 
 	/* Texte plein plutôt qu'atténué : sur ce fond, --subtext1 manque de contraste en thème clair. */
 	.task-card {
+		width: 100%;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
@@ -816,10 +958,31 @@
 		color: var(--text);
 	}
 
+	/* Le tiret de liste de WebTUI occuperait seul la première ligne de la carte. */
+	.task-card::before {
+		content: none;
+	}
+
 	/* Description d'une tâche : retours à la ligne de la saisie conservés. */
 	.task-description {
 		margin: 0;
 		white-space: pre-line;
+	}
+
+	/* Pied de page : état de l'instance sur une ligne discrète, sous un filet. */
+	footer {
+		margin-block-start: 1lh;
+		padding-block-start: 0.5lh;
+		border-block-start: 1px solid var(--surface1);
+	}
+
+	/*
+	 * Valeur affichée seule (cellule, fiche, badge) : majuscule initiale. Les
+	 * traductions restent en minuscules, car elles servent aussi dans des phrases.
+	 * N'agit que sur un bloc.
+	 */
+	.sentence-case::first-letter {
+		text-transform: uppercase;
 	}
 
 	/* Masqué à l'écran, lu par les lecteurs d'écran. */

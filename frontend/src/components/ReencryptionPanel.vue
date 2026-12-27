@@ -163,7 +163,7 @@ defineExpose({ reload: () => load(props.testId) })
 	</p>
 	<section
 		v-if="items.length > 0"
-		class="panel shares"
+		class="panel"
 		aria-labelledby="rechiffrements-titre"
 	>
 		<h3
@@ -173,7 +173,7 @@ defineExpose({ reload: () => load(props.testId) })
 			<NfIcon name="key" />{{ t('documents.reencryptions.heading') }}
 		</h3>
 		<p>{{ t('documents.reencryptions.intro') }}</p>
-		<ul class="share-list">
+		<ul class="reencryption-list">
 			<li
 				v-for="item in items"
 				:key="item.id"
@@ -234,7 +234,7 @@ defineExpose({ reload: () => load(props.testId) })
 			{{ t('documents.soleHolders.heading') }}
 		</h3>
 		<p>{{ t('documents.soleHolders.intro') }}</p>
-		<ul>
+		<ul class="reencryption-list">
 			<li
 				v-for="document in soleHolders"
 				:key="document.id"
@@ -242,6 +242,7 @@ defineExpose({ reload: () => load(props.testId) })
 				{{ t('documents.soleHolders.item', { name: document.name, holder: document.holder ?? '' }) }}
 				<button
 					type="button"
+					class="danger"
 					:disabled="busy !== null"
 					:aria-label="t('documents.soleHolders.purgeFor', { name: document.name })"
 					@click="purge(document)"
@@ -255,3 +256,24 @@ defineExpose({ reload: () => load(props.testId) })
 		</ul>
 	</section>
 </template>
+
+<style scoped>
+/* Un document par ligne, son bouton à la suite ; le tiret de WebTUI resterait seul sur sa ligne. */
+.reencryption-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5lh;
+	padding: 0;
+}
+
+.reencryption-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3lh 2ch;
+}
+
+.reencryption-list li::before {
+	content: none;
+}
+</style>

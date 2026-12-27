@@ -13,6 +13,7 @@ import MarkdownField from '../components/MarkdownField.vue'
 import QuestionnaireCatalog from '../components/QuestionnaireCatalog.vue'
 import MarkdownView from '../render/MarkdownView.vue'
 import { useAuthStore } from '../stores/auth'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from '../components/ActionIcon.vue'
 
 const props = defineProps<{
@@ -42,6 +43,7 @@ const canEdit = computed(() => auth.user?.is_instance_admin === true || organisa
  */
 async function load(id: string): Promise<void> {
 	missing.value = false
+	editing.value = false
 	try {
 		organisation.value = (await getJson<{ data: Organisation }>(`/tenants/${encodeURIComponent(id)}`)).data
 	} catch (caught) {
@@ -63,7 +65,14 @@ function edit(): void {
 		}
 		editing.value = true
 		message.value = null
+		error.value = null
 	}
+}
+
+/** Referme le formulaire sans enregistrer. */
+function cancel(): void {
+	editing.value = false
+	error.value = null
 }
 
 /** Enregistre la fiche ; les champs vides sont enregistrés comme absents. */
@@ -75,7 +84,6 @@ async function save(): Promise<void> {
 			name: form.value.name,
 			legal_name: form.value.legal_name || null,
 			presentation: form.value.presentation || null,
-			// Paramètre réservé à l'administrateur d'instance (13.08) : absent sinon.
 			// Paramètres réservés à l'administrateur d'instance (13.08, ged-chiffree-8) : absents sinon.
 			...(auth.user?.is_instance_admin === true
 				? { allow_executables: form.value.allow_executables, retention_months: form.value.retention_months }
@@ -114,7 +122,7 @@ watch(() => props.id, load, { immediate: true })
 		{{ t('organisations.notFound') }}
 	</p>
 	<p
-		v-if="error"
+		v-if="error && !editing"
 		role="alert"
 	>
 		{{ error }}
@@ -129,6 +137,7 @@ watch(() => props.id, load, { immediate: true })
 		<h2>{{ organisation.name }}</h2>
 		<form
 			v-if="editing"
+			v-focus-first
 			@submit.prevent="save"
 		>
 			<label for="organisation-nom">{{ t('organisations.name') }}</label>
@@ -148,17 +157,18 @@ watch(() => props.id, load, { immediate: true })
 				v-model="form.presentation"
 				:label="t('organisations.presentation')"
 			/>
-			<p v-if="auth.user?.is_instance_admin">
-				<label>
-					<input
-						v-model="form.allow_executables"
-						type="checkbox"
-					>
-					{{ t('organisations.allowExecutables') }}
-				</label>
-				<small>{{ t('organisations.allowExecutablesHelp') }}</small>
-			</p>
-			<p v-if="auth.user?.is_instance_admin">
+			<template v-if="auth.user?.is_instance_admin">
+				<div class="checks">
+					<label>
+						<input
+							v-model="form.allow_executables"
+							type="checkbox"
+							aria-describedby="organisation-executables-aide"
+						>
+						{{ t('organisations.allowExecutables') }}
+					</label>
+				</div>
+				<small id="organisation-executables-aide">{{ t('organisations.allowExecutablesHelp') }}</small>
 				<label for="organisation-retention">{{ t('organisations.retention') }}</label>
 				<input
 					id="organisation-retention"
@@ -167,24 +177,34 @@ watch(() => props.id, load, { immediate: true })
 					min="1"
 					max="240"
 					required
+					aria-describedby="organisation-retention-aide"
 				>
-				<small>{{ t('organisations.retentionHelp') }}</small>
+				<small id="organisation-retention-aide">{{ t('organisations.retentionHelp') }}</small>
+			</template>
+			<p
+				v-if="error"
+				role="alert"
+			>
+				{{ error }}
 			</p>
-			<button
-				type="submit"
-				:disabled="busy"
-			>
-				<ActionIcon
-					name="save"
-					:busy="busy"
-				/>{{ t('common.save') }}
-			</button>
-			<button
-				type="button"
-				@click="editing = false"
-			>
-				<ActionIcon name="cancel" />{{ t('common.cancel') }}
-			</button>
+			<div class="form-actions">
+				<button
+					type="submit"
+					:disabled="busy"
+				>
+					<ActionIcon
+						name="save"
+						:busy="busy"
+					/>{{ t('common.save') }}
+				</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="cancel"
+				>
+					<ActionIcon name="cancel" />{{ t('common.cancel') }}
+				</button>
+			</div>
 		</form>
 		<template v-else>
 			<dl>
@@ -197,26 +217,35 @@ watch(() => props.id, load, { immediate: true })
 				<dt>{{ t('organisations.role') }}</dt>
 				<dd>{{ organisation.role ? t(`roles.${organisation.role}`) : t('roles.administrator') }}</dd>
 			</dl>
-			<h3>{{ t('organisations.presentation') }}</h3>
-			<MarkdownView :source="organisation.presentation" />
-			<button
+			<template v-if="organisation.presentation">
+				<h3>{{ t('organisations.presentation') }}</h3>
+				<MarkdownView :source="organisation.presentation" />
+			</template>
+			<div
 				v-if="canEdit"
-				type="button"
-				@click="edit"
+				class="toolbar"
 			>
-				<ActionIcon name="edit" />{{ t('common.edit') }}
-			</button>
-			<button
-				v-if="auth.user?.is_instance_admin"
-				type="button"
-				:disabled="busy"
-				@click="remove"
-			>
-				<ActionIcon
-					name="delete"
-					:busy="busy"
-				/>{{ t('organisations.delete') }}
-			</button>
+				<button
+					type="button"
+					class="quiet"
+					@click="edit"
+				>
+					<ActionIcon name="edit" />{{ t('common.edit') }}
+				</button>
+				<span class="spacer" />
+				<button
+					v-if="auth.user?.is_instance_admin"
+					type="button"
+					class="danger"
+					:disabled="busy"
+					@click="remove"
+				>
+					<ActionIcon
+						name="delete"
+						:busy="busy"
+					/>{{ t('organisations.delete') }}
+				</button>
+			</div>
 			<QuestionnaireCatalog
 				v-if="canEdit"
 				:tenant-id="organisation.id"

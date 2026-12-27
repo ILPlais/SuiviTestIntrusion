@@ -1,7 +1,8 @@
 /**
  * Périmètre réseau de bout en bout (engagement-4) : un administrateur crée une
  * organisation et un test, puis déclare une machine et son service, une machine
- * exclue avec son commentaire et un compte de test, sans aucun secret.
+ * exclue avec son commentaire et un compte de test, sans aucun secret. Chaque
+ * formulaire s'ouvre à la demande et se referme après l'ajout ou l'annulation.
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -35,6 +36,7 @@ test('un administrateur déclare le périmètre réseau d\'un test', async ({ pa
 	const reference = `PT-${randomUUID().slice(0, 8)}`
 
 	await page.getByRole('link', { name: fr.nav.organisations }).click()
+	await page.getByRole('button', { name: fr.organisations.open }).click()
 	await page.getByLabel(fr.organisations.name).fill(organisation)
 	await page.getByRole('button', { name: fr.organisations.create }).click()
 	await expect(page.getByRole('heading', { name: organisation })).toBeVisible()
@@ -59,6 +61,7 @@ test('un administrateur déclare le périmètre réseau d\'un test', async ({ pa
 	await addHost.getByRole('button', { name: fr.scope.create }).click()
 	await expect(page.getByRole('rowheader', { name: /srv-web01/ })).toBeVisible()
 	await expect(page.getByRole('cell', { name: 'Pas de test de 12 h à 14 h' })).toBeVisible()
+	await expect(addHost).toHaveCount(0)
 
 	// Service de la machine.
 	await page.getByRole('button', { name: fr.scope.addService }).click()
@@ -79,9 +82,17 @@ test('un administrateur déclare le périmètre réseau d\'un test', async ({ pa
 	await expect(excluded.getByRole('cell', { name: fr.scope.excluded, exact: true })).toBeVisible()
 	await expect(excluded.getByRole('cell', { name: 'Prestataire tiers : hors contrat' })).toBeVisible()
 
-	// Compte de test rattaché à la machine : identifiant et rôle seulement.
+	// Ajout abandonné : le formulaire se referme et oublie la saisie.
 	await page.getByRole('button', { name: fr.scope.addAccount }).click()
 	const addAccount = page.getByRole('group', { name: fr.scope.addAccount })
+	await expect(addAccount.getByLabel(fr.scope.username)).toBeFocused()
+	await addAccount.getByLabel(fr.scope.username).fill('abandon')
+	await addAccount.getByRole('button', { name: fr.common.cancel }).click()
+	await expect(addAccount).toHaveCount(0)
+
+	// Compte de test rattaché à la machine : identifiant et rôle seulement.
+	await page.getByRole('button', { name: fr.scope.addAccount }).click()
+	await expect(addAccount.getByLabel(fr.scope.username)).toHaveValue('')
 	await addAccount.getByLabel(fr.scope.username).fill('client.test1')
 	await addAccount.getByLabel(fr.scope.roleDescription).fill('Client particulier')
 	await addAccount.getByLabel(fr.scope.accountParent).selectOption({ label: fr.scope.parentHost.replace('{label}', 'srv-web01') })

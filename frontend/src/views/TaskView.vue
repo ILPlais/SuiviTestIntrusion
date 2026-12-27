@@ -4,13 +4,17 @@
 	description, liens vers les objectifs, les cibles du périmètre et les
 	vulnérabilités, historique des statuts.
 
+	La fiche se lit d'abord : le changement de statut, l'attribution et la
+	modification s'ouvrent à la demande et se referment après l'enregistrement.
+	Le statut se change aussi pendant une modification, dont la saisie reste.
+
 	Le changement de statut ne propose que les statuts permis par l'API
-	(`transitions`, selon les droits) : le résultat est demandé pour terminer,
-	un motif pour bloquer ou abandonner, un commentaire pour rouvrir une tâche
-	vérifiée. La fiche se modifie par l'équipe du test ; une tâche vérifiée est
-	figée, sauf pour le chef de projet, qui seul supprime une tâche.
-	Commentaires d'équipe et historique des champs viennent avec deroulement-4
-	et deroulement-5.
+	(`transitions`, selon les droits), sans en choisir un d'office : le résultat
+	est demandé pour terminer, un motif pour bloquer ou abandonner, un commentaire
+	pour rouvrir une tâche vérifiée. La fiche se modifie par l'équipe du test ;
+	une tâche vérifiée est figée, sauf pour le chef de projet, qui seul supprime
+	une tâche. Commentaires d'équipe et historique des champs viennent avec
+	deroulement-4 et deroulement-5.
 
 	Attribution (deroulement-2) : le chef de projet choisit les assignés, un
 	membre de l'équipe prend une tâche libre. Verrou optimiste : quand un
@@ -39,13 +43,16 @@ import {
 	type TaskResult,
 	type TaskStatus,
 } from '../api/tasks'
+import { scopeOptions } from '../api/scope'
 import { TEST_CONTEXT } from '../api/testContext'
 import ActionIcon from '../components/ActionIcon.vue'
+import CheckMenu from '../components/CheckMenu.vue'
 import ChangeHistory from '../components/ChangeHistory.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import TeamComments from '../components/TeamComments.vue'
 import ToolExecutions from '../components/ToolExecutions.vue'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../utils/dates'
+import { vFocusFirst } from '../utils/focusFirst'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -66,8 +73,14 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const message = ref<string | null>(null)
 
+/** Panneaux ouverts à la demande : changement de statut, attribution. */
+const changingStatus = ref(false)
+const assigning = ref(false)
+
 /** Changement de statut en préparation. */
 const statusForm = ref<{ to: TaskStatus | '', result: TaskResult | '', reason: string }>({ to: '', result: '', reason: '' })
+/** Vrai si le statut que l'utilisateur avait choisi n'est plus permis : un autre est à choisir. */
+const statusWithdrawn = ref(false)
 
 /** Modification de la fiche : ouverte par « Modifier ». */
 const editing = ref(false)
@@ -94,6 +107,8 @@ const assigneeIds = ref<number[]>([])
 const conflict = ref<{ author: string | null, at: string } | null>(null)
 /** Cadre de l'avertissement, qui reçoit le focus quand il apparaît. */
 const conflictPanel = useTemplateRef<HTMLElement>('conflict-panel')
+/** Message d'erreur, en tête de page. */
+const errorLine = useTemplateRef<HTMLElement>('error-line')
 
 /** Comptes proposés à l'attribution : membres disponibles et assignés actuels. */
 const assigneeChoices = computed(() => {
@@ -107,6 +122,10 @@ const assigneeChoices = computed(() => {
 const phase = computed(() => test.value?.phases.find((candidate) => candidate.id === task.value?.phase_id) ?? null)
 /** Phases proposées à la modification : les phases actives, et la phase actuelle. */
 const selectablePhases = computed(() => test.value?.phases.filter((candidate) => candidate.active || candidate.id === task.value?.phase_id) ?? [])
+/** Choix des menus « Objectifs », « Cibles » et « Vulnérabilités ». */
+const objectiveOptions = computed(() => (candidates.value?.objectives ?? []).map((objective) => ({ value: objective.id, label: `${objective.reference} ${objective.title}`, short: objective.reference })))
+const targetOptions = computed(() => scopeOptions(candidates.value?.scopeObjects ?? [], t))
+const vulnerabilityOptions = computed(() => (candidates.value?.vulnerabilities ?? []).map((vulnerability) => ({ value: vulnerability.id, label: `${vulnerability.reference} ${vulnerability.title}`, short: vulnerability.reference })))
 /** Vrai si le changement préparé exige un motif ou un commentaire. */
 const needsReason = computed(() => statusForm.value.to === 'blocked' || statusForm.value.to === 'abandoned' || (statusForm.value.to !== '' && task.value?.status === 'verified'))
 
@@ -144,12 +163,14 @@ function when(iso: string | null): string {
 }
 
 /**
- * Prépare la saisie d'un nouveau changement de statut.
+ * Prépare la saisie d'un nouveau changement de statut. Aucun statut n'est
+ * choisi d'avance : le premier permis est souvent « Bloquée ».
  *
  * @param received Fiche renvoyée par l'API.
  */
 function fillStatus(received: TaskDetail): void {
-	statusForm.value = { to: received.transitions[0] ?? '', result: received.result ?? '', reason: '' }
+	statusForm.value = { to: '', result: received.result ?? '', reason: '' }
+	statusWithdrawn.value = false
 }
 
 /**
@@ -165,6 +186,7 @@ function adjustStatus(received: TaskDetail, previous: TaskDetail): void {
 	const { to, result } = statusForm.value
 	if (to !== '' && !received.transitions.includes(to)) {
 		statusForm.value.to = ''
+		statusWithdrawn.value = true
 	}
 	if (result === (previous.result ?? '')) {
 		statusForm.value.result = received.result ?? ''
@@ -240,8 +262,11 @@ function sameIds(first: readonly number[], second: readonly number[]): boolean {
 	return first.length === second.length && first.every((id) => second.includes(id))
 }
 
-/** Abandonne les saisies en cours : les formulaires reprennent la version enregistrée. */
+/** Abandonne les saisies en cours : les formulaires se referment et reprennent la version enregistrée. */
 function discardInput(): void {
+	changingStatus.value = false
+	assigning.value = false
+	editing.value = false
 	if (task.value !== null) {
 		fillStatus(task.value)
 		fillForm(task.value)
@@ -398,8 +423,27 @@ async function submitStatus(): Promise<void> {
 		},
 	)
 	if (done) {
+		changingStatus.value = false
 		await context?.refresh()
 	}
+}
+
+/** Referme le changement de statut sans l'appliquer : la saisie est oubliée. */
+function cancelStatus(): void {
+	changingStatus.value = false
+	error.value = null
+	if (task.value !== null) {
+		fillStatus(task.value)
+	}
+	settleConflict()
+}
+
+/** Referme l'attribution sans l'enregistrer : les assignés actuels sont recochés. */
+function cancelAssignment(): void {
+	assigning.value = false
+	error.value = null
+	assigneeIds.value = task.value?.assignees.map((assignee) => assignee.id) ?? []
+	settleConflict()
 }
 
 /**
@@ -419,6 +463,7 @@ function applyAssignment(received: TaskDetail): void {
 async function submitAssignees(): Promise<void> {
 	const current = task.value
 	if (current !== null && await write(() => assignTask(current.id, assigneeIds.value, current.version), () => t('tasks.assigned'), applyAssignment)) {
+		assigning.value = false
 		await context?.refresh()
 	}
 }
@@ -475,6 +520,7 @@ async function startEditing(): Promise<void> {
 /** Abandonne la modification : la saisie revient à la fiche enregistrée. */
 function cancelEditing(): void {
 	editing.value = false
+	error.value = null
 	if (task.value !== null) {
 		fillForm(task.value)
 	}
@@ -537,6 +583,16 @@ watch(conflict, async (current) => {
 	}
 })
 
+// Une erreur s'affiche aussi en tête de page : elle vient à l'écran quand le
+// formulaire envoyé est plus bas.
+watch(error, async (current) => {
+	if (current !== null) {
+		await nextTick()
+		// Absent de jsdom (tests unitaires).
+		errorLine.value?.scrollIntoView?.({ block: 'nearest' })
+	}
+})
+
 watch(() => props.taskId, (taskId) => {
 	task.value = null
 	loading.value = true
@@ -544,6 +600,8 @@ watch(() => props.taskId, (taskId) => {
 	error.value = null
 	message.value = null
 	editing.value = false
+	changingStatus.value = false
+	assigning.value = false
 	busy.value = false
 	conflict.value = null
 	assigneeIds.value = []
@@ -564,6 +622,7 @@ watch(() => props.taskId, (taskId) => {
 	</p>
 	<p
 		v-if="error"
+		ref="error-line"
 		role="alert"
 	>
 		{{ error }}
@@ -584,7 +643,7 @@ watch(() => props.taskId, (taskId) => {
 		<p>
 			{{ conflict.author ? t('tasks.conflict', { author: conflict.author, date: when(conflict.at) }) : t('tasks.conflictUnknown') }}
 			{{ t('tasks.conflictHint') }}
-			{{ task && task.transitions.length > 0 && statusForm.to === '' ? t('tasks.conflictStatus') : '' }}
+			{{ task && task.transitions.length > 0 && statusWithdrawn && statusForm.to === '' ? t('tasks.conflictStatus') : '' }}
 		</p>
 		<button
 			type="button"
@@ -607,6 +666,15 @@ watch(() => props.taskId, (taskId) => {
 				class="tag tag-yellow"
 			>{{ t('tasks.unattended.tag') }}</span>
 			<span class="spacer" />
+			<!-- Une action principale à la fois : prendre une tâche libre passe avant son statut. -->
+			<button
+				v-if="task.transitions.length > 0 && !changingStatus"
+				type="button"
+				:class="{ quiet: task.can_claim }"
+				@click="changingStatus = true"
+			>
+				<ActionIcon name="status" />{{ t('tasks.changeStatus') }}
+			</button>
 			<button
 				v-if="task.can_claim"
 				type="button"
@@ -618,6 +686,7 @@ watch(() => props.taskId, (taskId) => {
 			<button
 				v-if="task.can_manage && !editing"
 				type="button"
+				class="quiet"
 				@click="startEditing"
 			>
 				<ActionIcon name="edit" />{{ t('tasks.edit') }}
@@ -625,6 +694,7 @@ watch(() => props.taskId, (taskId) => {
 			<button
 				v-if="task.can_delete"
 				type="button"
+				class="danger"
 				:disabled="busy"
 				@click="remove"
 			>
@@ -638,7 +708,8 @@ watch(() => props.taskId, (taskId) => {
 		<div class="grid-wide-left">
 			<div class="grid-column">
 				<form
-					v-if="task.transitions.length > 0"
+					v-if="changingStatus && task.transitions.length > 0"
+					v-focus-first
 					@submit.prevent="submitStatus"
 				>
 					<fieldset class="panel">
@@ -690,7 +761,7 @@ watch(() => props.taskId, (taskId) => {
 								maxlength="1000"
 							/>
 						</template>
-						<div class="toolbar">
+						<div class="form-actions">
 							<button
 								type="submit"
 								:disabled="busy"
@@ -698,7 +769,14 @@ watch(() => props.taskId, (taskId) => {
 								<ActionIcon
 									name="status"
 									:busy="busy"
-								/>{{ t('tasks.changeStatus') }}
+								/>{{ t('tasks.applyStatus') }}
+							</button>
+							<button
+								type="button"
+								class="quiet"
+								@click="cancelStatus"
+							>
+								<ActionIcon name="cancel" />{{ t('common.cancel') }}
 							</button>
 						</div>
 					</fieldset>
@@ -706,6 +784,7 @@ watch(() => props.taskId, (taskId) => {
 
 				<form
 					v-if="editing"
+					v-focus-first
 					@submit.prevent="submitEdit"
 				>
 					<fieldset class="panel">
@@ -810,56 +889,26 @@ watch(() => props.taskId, (taskId) => {
 							visible-label
 						/>
 						<template v-else>
-							<fieldset class="checks-column">
-								<legend>{{ t('tasks.objectives') }}</legend>
-								<p v-if="candidates.objectives.length === 0">
-									{{ t('tasks.noCandidates') }}
-								</p>
-								<label
-									v-for="objective in candidates.objectives"
-									:key="objective.id"
-								>
-									<input
-										v-model="form.objectiveIds"
-										type="checkbox"
-										:value="objective.id"
-									> {{ objective.reference }} {{ objective.title }}
-								</label>
-							</fieldset>
-							<fieldset class="checks-column">
-								<legend>{{ t('tasks.targets') }}</legend>
-								<p v-if="candidates.scopeObjects.length === 0">
-									{{ t('tasks.noCandidates') }}
-								</p>
-								<label
-									v-for="object in candidates.scopeObjects"
-									:key="object.id"
-								>
-									<input
-										v-model="form.scopeObjectIds"
-										type="checkbox"
-										:value="object.id"
-									> {{ object.label }}
-								</label>
-							</fieldset>
-							<fieldset class="checks-column">
-								<legend>{{ t('tasks.vulnerabilities') }}</legend>
-								<p v-if="candidates.vulnerabilities.length === 0">
-									{{ t('tasks.noCandidates') }}
-								</p>
-								<label
-									v-for="vulnerability in candidates.vulnerabilities"
-									:key="vulnerability.id"
-								>
-									<input
-										v-model="form.vulnerabilityIds"
-										type="checkbox"
-										:value="vulnerability.id"
-									> {{ vulnerability.reference }} {{ vulnerability.title }}
-								</label>
-							</fieldset>
+							<CheckMenu
+								id="tache-objectifs"
+								v-model="form.objectiveIds"
+								:label="t('tasks.objectives')"
+								:options="objectiveOptions"
+							/>
+							<CheckMenu
+								id="tache-cibles"
+								v-model="form.scopeObjectIds"
+								:label="t('tasks.targets')"
+								:options="targetOptions"
+							/>
+							<CheckMenu
+								id="tache-vulnerabilites"
+								v-model="form.vulnerabilityIds"
+								:label="t('tasks.vulnerabilities')"
+								:options="vulnerabilityOptions"
+							/>
 						</template>
-						<div class="toolbar">
+						<div class="form-actions">
 							<button
 								type="submit"
 								:disabled="busy"
@@ -871,6 +920,7 @@ watch(() => props.taskId, (taskId) => {
 							</button>
 							<button
 								type="button"
+								class="quiet"
 								@click="cancelEditing"
 							>
 								<ActionIcon name="cancel" />{{ t('common.cancel') }}
@@ -880,6 +930,7 @@ watch(() => props.taskId, (taskId) => {
 				</form>
 
 				<section
+					v-if="!editing"
 					class="panel"
 					aria-labelledby="tache-description-titre"
 				>
@@ -887,7 +938,7 @@ watch(() => props.taskId, (taskId) => {
 						id="tache-description-titre"
 						class="panel-title"
 					>
-						{{ t('tasks.description') }}
+						{{ t('tasks.descriptionHeading') }}
 					</h4>
 					<p class="task-description">
 						{{ task.description ?? t('common.none') }}
@@ -934,7 +985,17 @@ watch(() => props.taskId, (taskId) => {
 						<dt>{{ t('tasks.phase') }}</dt>
 						<dd>{{ phase ? `${phase.position}. ${phaseLabel(phase, t)}` : '—' }}</dd>
 						<dt>{{ t('tasks.assignees') }}</dt>
-						<dd>{{ task.assignees.length > 0 ? task.assignees.map((assignee) => assignee.available ? assignee.name : t('tasks.unavailable', { name: assignee.name })).join(', ') : t('tasks.free') }}</dd>
+						<dd>
+							{{ task.assignees.length > 0 ? task.assignees.map((assignee) => assignee.available ? assignee.name : t('tasks.unavailable', { name: assignee.name })).join(', ') : t('tasks.free') }}
+							<button
+								v-if="task.can_assign && !assigning"
+								type="button"
+								class="link-button"
+								@click="assigning = true"
+							>
+								{{ t('tasks.assignOpen') }}
+							</button>
+						</dd>
 						<dt>{{ t('tasks.plannedStart') }}</dt>
 						<dd>{{ when(task.planned_start) }}</dd>
 						<dt>{{ t('tasks.plannedEnd') }}</dt>
@@ -955,7 +1016,8 @@ watch(() => props.taskId, (taskId) => {
 				</section>
 
 				<form
-					v-if="task.can_assign"
+					v-if="task.can_assign && assigning"
+					v-focus-first
 					@submit.prevent="submitAssignees"
 				>
 					<fieldset class="panel">
@@ -972,7 +1034,7 @@ watch(() => props.taskId, (taskId) => {
 								> {{ choice.available ? choice.name : t('tasks.unavailable', { name: choice.name }) }}
 							</label>
 						</div>
-						<div class="toolbar">
+						<div class="form-actions">
 							<button
 								type="submit"
 								:disabled="busy"
@@ -981,6 +1043,13 @@ watch(() => props.taskId, (taskId) => {
 									name="save"
 									:busy="busy"
 								/>{{ t('tasks.assign') }}
+							</button>
+							<button
+								type="button"
+								class="quiet"
+								@click="cancelAssignment"
+							>
+								<ActionIcon name="cancel" />{{ t('common.cancel') }}
 							</button>
 						</div>
 					</fieldset>

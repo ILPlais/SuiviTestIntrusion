@@ -50,6 +50,9 @@ describe('ChangeHistory', () => {
 			entry({ id: 'H3', field: 'description', old_value: null, new_value: '<script>alert(1)</script>' }),
 		])
 		const wrapper = await mountHistory()
+		// Replié à l'ouverture de l'écran.
+		expect(wrapper.find('table').exists()).toBe(false)
+		await wrapper.get('button').trigger('click')
 		const rows = wrapper.findAll('tbody tr').map((row) => row.findAll('td').map((cell) => cell.text()))
 
 		expect(fetchHistory).toHaveBeenCalledWith('T', 'task', 'K')

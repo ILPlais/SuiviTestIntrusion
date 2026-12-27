@@ -5,8 +5,10 @@
 	l'organisation ; ajout, modification et suppression par l'équipe du test
 	(testeurs, chef de projet, administrateur).
 
-	Mise en page de la maquette 04 (socle-9) : barre d'actions qui ouvre les
-	formulaires d'ajout, inclusion en badge, lignes exclues atténuées.
+	Mise en page de la maquette 04 (socle-9) : inclusion en badge, lignes
+	exclues atténuées, contraintes et commentaire d'une machine dans une même
+	colonne. Un seul formulaire est ouvert à la fois, à la demande : l'ajout
+	sous les boutons de sa liste, la modification en tête de l'onglet.
 
 	Le secret d'un compte (mot de passe, clé) est chiffré dans le navigateur
 	pour l'équipe du test et rangé dans la GED, lié au compte (engagement-7,
@@ -14,12 +16,12 @@
 
 	Onglets (engagement-6 et engagement-7) : « Réseau » (les objets ci-dessus),
 	« Applications » et « Cloud et SaaS » quand leur sous-module est activé pour
-	le test par le chef de projet, et « Diagramme » (source Mermaid, générée
-	depuis les machines déclarées). Le diagramme, et Mermaid avec lui, ne se
-	charge qu'à l'ouverture de son onglet.
+	le test par le chef de projet (« Sous-modules… », à droite des onglets), et
+	« Diagramme » (source Mermaid, générée depuis les machines déclarées). Le
+	diagramme, et Mermaid avec lui, ne se charge qu'à l'ouverture de son onglet.
 -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, deleteJson, getJson, patchJson, postJson, putJson } from '../api/client'
 import { fetchDocuments, type EvidenceDocument } from '../api/documents'
@@ -36,8 +38,10 @@ import AccountSecret from '../components/AccountSecret.vue'
 import ActionIcon from '../components/ActionIcon.vue'
 import LoadingThrobber from '../components/LoadingThrobber.vue'
 import NetworkDiagram from '../components/NetworkDiagram.vue'
+import NfIcon from '../components/NfIcon.vue'
 import ScopeApplications from '../components/ScopeApplications.vue'
 import ScopeCloudResources from '../components/ScopeCloudResources.vue'
+import { vFocusFirst } from '../utils/focusFirst'
 
 const props = defineProps<{
 	/** Identifiant (ULID) du test. */
@@ -92,6 +96,8 @@ const missing = ref(false)
 const busy = ref(false)
 const message = ref<string | null>(null)
 const error = ref<string | null>(null)
+/** Message d'erreur affiché sous les onglets. */
+const errorLine = useTemplateRef<HTMLElement>('errorLine')
 
 const hostForm = ref({ address: '', hostname: '', operating_system: '', ...emptyCommon() })
 const serviceForm = ref({ parent_id: '', protocol: 'tcp' as ServiceProtocol, port: '', name: '', version: '' })
@@ -103,11 +109,20 @@ const documents = ref<EvidenceDocument[]>([])
 const secretsUnavailable = ref(false)
 /** Numéro de la dernière lecture des documents : une réponse dépassée est ignorée. */
 let secretsRequest = 0
+/** Vrai pendant le réglage des sous-modules, ouvert à la demande par le chef de projet. */
+const managingModules = ref(false)
 /** Sous-modules cochés dans le formulaire du chef de projet. */
 const moduleChoice = ref<ActivableScopeModule[]>([])
 
-/** Formulaire d'ajout ouvert depuis la barre d'actions (maquette 04), ou aucun. */
-const adding = ref<'host' | 'service' | 'account' | null>(null)
+/** Objets ajoutés depuis l'onglet Réseau. */
+type Addition = 'host' | 'service' | 'account'
+
+/** Formulaire d'ajout ouvert, ou aucun. */
+const adding = ref<Addition | null>(null)
+
+/** Vrai si l'erreur s'affiche dans le formulaire du compte, trop loin des onglets, et non sous eux. */
+const accountRefused = ref(false)
+const errorInAccountForm = computed(() => accountRefused.value && tab.value === 'network' && adding.value === 'account')
 
 /** Objet en cours de modification, et sa saisie (champs communs et détail). */
 const editing = ref<ScopeObject | null>(null)
@@ -253,10 +268,19 @@ async function loadSecrets(id: string): Promise<void> {
 	}
 }
 
-/** Enregistre les sous-modules cochés (chef de projet), puis recharge le test. */
+/** Abandonne le réglage des sous-modules : les cases reviennent à l'état enregistré. */
+function cancelModules(): void {
+	managingModules.value = false
+	moduleChoice.value = [...modules.value]
+	error.value = null
+}
+
+/** Enregistre les sous-modules cochés (chef de projet), recharge le test, puis referme le réglage. */
 async function saveModules(): Promise<void> {
 	const chosen = ACTIVABLE_SCOPE_MODULES.filter((module) => moduleChoice.value.includes(module))
-	await write(() => putJson(`/tests/${encodeURIComponent(props.id)}/scope-modules`, { modules: chosen }), t('scope.modules.saved'))
+	if (await write(() => putJson(`/tests/${encodeURIComponent(props.id)}/scope-modules`, { modules: chosen }), t('scope.modules.saved'))) {
+		managingModules.value = false
+	}
 }
 
 /**
@@ -270,9 +294,10 @@ async function open(id: string): Promise<void> {
 	documents.value = []
 	secretsUnavailable.value = false
 	missing.value = false
+	managingModules.value = false
 	editing.value = null
 	message.value = null
-	error.value = null
+	cancelAdding()
 	await load(id)
 }
 
@@ -285,6 +310,7 @@ async function open(id: string): Promise<void> {
  */
 async function write(request: () => Promise<unknown>, done: string): Promise<boolean> {
 	busy.value = true
+	accountRefused.value = false
 	error.value = null
 	message.value = null
 	const id = props.id
@@ -315,7 +341,33 @@ function declare(body: Record<string, unknown>): Promise<boolean> {
 	return write(() => postJson(`/tests/${encodeURIComponent(props.id)}/scope-objects`, body), t('scope.created'))
 }
 
-/** Ajoute une machine, puis vide le formulaire. */
+/**
+ * Ouvre un formulaire d'ajout ; une modification en cours est abandonnée.
+ *
+ * @param kind Objet à ajouter.
+ */
+function startAdding(kind: Addition): void {
+	editing.value = null
+	adding.value = kind
+	message.value = null
+	error.value = null
+}
+
+/** Referme l'ajout et oublie la saisie ; la machine et le protocole du service restent choisis. */
+function closeAdding(): void {
+	adding.value = null
+	hostForm.value = { address: '', hostname: '', operating_system: '', ...emptyCommon() }
+	serviceForm.value = { ...serviceForm.value, port: '', name: '', version: '' }
+	accountForm.value = { parent_id: '', username: '', role_description: '' }
+}
+
+/** Abandonne l'ajout, avec l'erreur qu'il a pu provoquer. */
+function cancelAdding(): void {
+	closeAdding()
+	error.value = null
+}
+
+/** Ajoute une machine, puis referme le formulaire. */
 async function addHost(): Promise<void> {
 	const form = hostForm.value
 	const added = await declare({
@@ -328,11 +380,11 @@ async function addHost(): Promise<void> {
 		constraints: optional(form.constraints),
 	})
 	if (added) {
-		hostForm.value = { address: '', hostname: '', operating_system: '', ...emptyCommon() }
+		closeAdding()
 	}
 }
 
-/** Ajoute un service à une machine, puis vide le formulaire (machine et protocole gardés). */
+/** Ajoute un service à une machine, puis referme le formulaire. */
 async function addService(): Promise<void> {
 	const form = serviceForm.value
 	const added = await declare({
@@ -344,11 +396,11 @@ async function addService(): Promise<void> {
 		version: optional(form.version),
 	})
 	if (added) {
-		serviceForm.value = { parent_id: form.parent_id, protocol: form.protocol, port: '', name: '', version: '' }
+		closeAdding()
 	}
 }
 
-/** Ajoute un compte de test, puis vide le formulaire. */
+/** Ajoute un compte de test, puis referme le formulaire. */
 async function addAccount(): Promise<void> {
 	const form = accountForm.value
 	const added = await declare({
@@ -357,8 +409,9 @@ async function addAccount(): Promise<void> {
 		username: form.username.trim(),
 		role_description: optional(form.role_description),
 	})
+	accountRefused.value = !added
 	if (added) {
-		accountForm.value = { parent_id: '', username: '', role_description: '' }
+		closeAdding()
 	}
 }
 
@@ -372,7 +425,7 @@ async function toggle(object: ScopeObject): Promise<void> {
 }
 
 /**
- * Ouvre la modification d'un objet, préremplie.
+ * Ouvre la modification d'un objet, préremplie, à la place d'un ajout ouvert.
  *
  * @param object Objet à modifier.
  */
@@ -388,8 +441,16 @@ function edit(object: ScopeObject): void {
 	}
 	editForm.value = fields
 	editIncluded.value = object.included
+	adding.value = null
 	editing.value = object
 	message.value = null
+	error.value = null
+}
+
+/** Abandonne la modification, avec l'erreur qu'elle a pu provoquer. */
+function cancelEdit(): void {
+	editing.value = null
+	error.value = null
 }
 
 /** Enregistre la modification en cours ; un libellé vide redevient celui déduit du détail. */
@@ -426,6 +487,9 @@ async function remove(object: ScopeObject): Promise<void> {
 
 watch(() => props.id, open, { immediate: true })
 
+// Envoi refusé depuis le bas d'un long formulaire : le message, sous les onglets, revient à l'écran.
+watch(error, () => errorLine.value?.scrollIntoView?.({ block: 'nearest' }), { flush: 'post' })
+
 // Un sous-module désactivé emporte son onglet : retour à l'onglet Réseau.
 watch(visibleTabs, (tabs) => {
 	if (!tabs.includes(tab.value)) {
@@ -446,52 +510,15 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 	<p v-if="missing">
 		{{ t('scope.notFound') }}
 	</p>
-	<p
-		v-if="error"
-		role="alert"
-	>
-		{{ error }}
-	</p>
-	<p
-		v-if="message"
-		role="status"
-	>
-		{{ message }}
-	</p>
 	<LoadingThrobber
 		v-if="loading && !test"
 		:label="t('common.loading')"
 		visible-label
 	/>
-	<template v-if="test">
-		<form
-			v-if="test.can_manage"
-			class="toolbar"
-			@submit.prevent="saveModules"
-		>
-			<fieldset>
-				<legend>{{ t('scope.modules.legend') }}</legend>
-				<label
-					v-for="module in ACTIVABLE_SCOPE_MODULES"
-					:key="module"
-				>
-					<input
-						v-model="moduleChoice"
-						type="checkbox"
-						:value="module"
-					> {{ t(`questionnaire.modules.${module}`) }}
-				</label>
-			</fieldset>
-			<button
-				type="submit"
-				:disabled="busy"
-			>
-				<ActionIcon
-					name="save"
-					:busy="busy"
-				/>{{ t('scope.modules.save') }}
-			</button>
-		</form>
+	<div
+		v-if="test"
+		class="tabs-bar"
+	>
 		<div
 			class="tabs"
 			role="tablist"
@@ -510,6 +537,69 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 				{{ tabLabel(name) }}
 			</button>
 		</div>
+		<button
+			v-if="test.can_manage"
+			type="button"
+			class="quiet"
+			:aria-expanded="managingModules"
+			@click="managingModules ? cancelModules() : (managingModules = true)"
+		>
+			<ActionIcon name="scope" />{{ t('scope.openModules') }}
+		</button>
+	</div>
+	<p
+		v-if="error && !errorInAccountForm"
+		ref="errorLine"
+		role="alert"
+	>
+		{{ error }}
+	</p>
+	<p
+		v-if="message"
+		role="status"
+	>
+		{{ message }}
+	</p>
+	<template v-if="test">
+		<form
+			v-if="test.can_manage && managingModules"
+			v-focus-first
+			@submit.prevent="saveModules"
+		>
+			<fieldset class="panel">
+				<legend>{{ t('scope.modules.legend') }}</legend>
+				<div class="checks">
+					<label
+						v-for="module in ACTIVABLE_SCOPE_MODULES"
+						:key="module"
+					>
+						<input
+							v-model="moduleChoice"
+							type="checkbox"
+							:value="module"
+						> {{ t(`questionnaire.modules.${module}`) }}
+					</label>
+				</div>
+				<div class="form-actions">
+					<button
+						type="submit"
+						:disabled="busy"
+					>
+						<ActionIcon
+							name="save"
+							:busy="busy"
+						/>{{ t('scope.modules.save') }}
+					</button>
+					<button
+						type="button"
+						class="quiet"
+						@click="cancelModules"
+					>
+						<ActionIcon name="cancel" />{{ t('common.cancel') }}
+					</button>
+				</div>
+			</fieldset>
+		</form>
 		<div
 			v-if="opened.has('applications') && modules.includes('applications')"
 			v-show="tab === 'applications'"
@@ -559,249 +649,10 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 			role="tabpanel"
 			aria-labelledby="perimetre-onglet-network"
 		>
-			<div
-				v-if="canManage"
-				class="toolbar"
-			>
-				<button
-					type="button"
-					:aria-expanded="adding === 'host'"
-					@click="adding = adding === 'host' ? null : 'host'"
-				>
-					<ActionIcon name="create" />{{ t('scope.addHost') }}
-				</button>
-				<button
-					v-if="grouped.hosts.length > 0"
-					type="button"
-					:aria-expanded="adding === 'service'"
-					@click="adding = adding === 'service' ? null : 'service'"
-				>
-					<ActionIcon name="create" />{{ t('scope.addService') }}
-				</button>
-				<button
-					type="button"
-					:aria-expanded="adding === 'account'"
-					@click="adding = adding === 'account' ? null : 'account'"
-				>
-					<ActionIcon name="create" />{{ t('scope.addAccount') }}
-				</button>
-			</div>
-			<p class="note">
-				{{ t('scope.noSecret') }}
-			</p>
-
-			<h3>{{ t('scope.hosts') }}</h3>
-			<p v-if="grouped.hosts.length === 0">
-				{{ t('scope.empty') }}
-			</p>
-			<table v-else>
-				<caption>{{ t('scope.hostsCaption') }}</caption>
-				<thead>
-					<tr>
-						<th scope="col">
-							{{ t('scope.host') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.addressColumn') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.services') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.inclusion') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.constraints') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.comment') }}
-						</th>
-						<th
-							v-if="canManage"
-							scope="col"
-						>
-							{{ t('scope.actions') }}
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr
-						v-for="entry in grouped.hosts"
-						:key="entry.host.id"
-						:class="{ excluded: !entry.host.included }"
-					>
-						<th scope="row">
-							{{ entry.host.label }}
-						</th>
-						<td>
-							{{ entry.host.host?.address }}<template v-if="entry.host.host?.operating_system">
-								<br><small>{{ entry.host.host.operating_system }}</small>
-							</template>
-						</td>
-						<td>
-							<span v-if="entry.services.length === 0">{{ t('scope.noService') }}</span>
-							<ul v-else>
-								<li
-									v-for="service in entry.services"
-									:key="service.id"
-								>
-									{{ service.label }}<template v-if="service.service?.version">
-										({{ service.service.version }})
-									</template>
-									<template v-if="!service.included">
-										— {{ t('scope.excluded') }}
-									</template>
-									<span
-										v-if="canManage"
-										class="item-actions"
-									>
-										<button
-											type="button"
-											:disabled="busy"
-											:aria-label="t('scope.editObject', { label: service.label })"
-											@click="edit(service)"
-										>
-											<ActionIcon name="edit" />
-										</button>
-										<button
-											type="button"
-											:disabled="busy"
-											:aria-label="t('scope.deleteObject', { label: service.label })"
-											@click="remove(service)"
-										>
-											<ActionIcon name="delete" />
-										</button>
-									</span>
-								</li>
-							</ul>
-						</td>
-						<td>
-							<span
-								class="tag"
-								:class="entry.host.included ? 'tag-green' : 'tag-red'"
-							>{{ entry.host.included ? t('scope.included') : t('scope.excluded') }}</span>
-						</td>
-						<td>{{ entry.host.constraints ?? '' }}</td>
-						<td>{{ entry.host.comment ?? '' }}</td>
-						<td
-							v-if="canManage"
-							class="row-actions"
-						>
-							<button
-								type="button"
-								:disabled="busy"
-								@click="toggle(entry.host)"
-							>
-								<span aria-hidden="true">{{ entry.host.included ? t('scope.excludeShort') : t('scope.includeShort') }}</span>
-								<span class="visually-hidden">{{ entry.host.included ? t('scope.exclude', { label: entry.host.label }) : t('scope.include', { label: entry.host.label }) }}</span>
-							</button>
-							<button
-								type="button"
-								:disabled="busy"
-								@click="edit(entry.host)"
-							>
-								<ActionIcon name="edit" /><span class="visually-hidden">{{ t('scope.editObject', { label: entry.host.label }) }}</span>
-							</button>
-							<button
-								type="button"
-								:disabled="busy"
-								@click="remove(entry.host)"
-							>
-								<ActionIcon name="delete" /><span class="visually-hidden">{{ t('scope.deleteObject', { label: entry.host.label }) }}</span>
-							</button>
-						</td>
-					</tr>
-				</tbody>
-			</table>
-
-			<h3>{{ t('scope.accounts') }}</h3>
-			<p v-if="grouped.accounts.length === 0">
-				{{ t('scope.empty') }}
-			</p>
-			<table v-else>
-				<caption>{{ t('scope.accountsCaption') }}</caption>
-				<thead>
-					<tr>
-						<th scope="col">
-							{{ t('scope.username') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.roleDescription') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.accountParent') }}
-						</th>
-						<th scope="col">
-							{{ t('secrets.column') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.inclusion') }}
-						</th>
-						<th scope="col">
-							{{ t('scope.comment') }}
-						</th>
-						<th
-							v-if="canManage"
-							scope="col"
-						>
-							{{ t('scope.actions') }}
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr
-						v-for="entry in grouped.accounts"
-						:key="entry.account.id"
-						:class="{ excluded: !entry.account.included }"
-					>
-						<th scope="row">
-							{{ entry.account.label }}
-						</th>
-						<td>{{ entry.account.account?.role_description ?? '' }}</td>
-						<td>{{ entry.parentLabel ?? t('scope.noParent') }}</td>
-						<td>
-							<span v-if="secretsUnavailable">{{ t('secrets.unavailable') }}</span>
-							<AccountSecret
-								v-else
-								:test-id="id"
-								:account="entry.account"
-								:secret="secrets.get(entry.account.id) ?? null"
-								:can-write="test.can_upload_documents"
-								@saved="loadSecrets(id)"
-							/>
-						</td>
-						<td>
-							<span
-								class="tag"
-								:class="entry.account.included ? 'tag-green' : 'tag-red'"
-							>{{ entry.account.included ? t('scope.included') : t('scope.excluded') }}</span>
-						</td>
-						<td>{{ entry.account.comment ?? '' }}</td>
-						<td
-							v-if="canManage"
-							class="row-actions"
-						>
-							<button
-								type="button"
-								:disabled="busy"
-								@click="edit(entry.account)"
-							>
-								<ActionIcon name="edit" /><span class="visually-hidden">{{ t('scope.editObject', { label: entry.account.label }) }}</span>
-							</button>
-							<button
-								type="button"
-								:disabled="busy"
-								@click="remove(entry.account)"
-							>
-								<ActionIcon name="delete" /><span class="visually-hidden">{{ t('scope.deleteObject', { label: entry.account.label }) }}</span>
-							</button>
-						</td>
-					</tr>
-				</tbody>
-			</table>
-
 			<form
 				v-if="editing"
+				:key="editing.id"
+				v-focus-first
 				@submit.prevent="saveEdit"
 			>
 				<fieldset class="panel">
@@ -841,7 +692,7 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 							type="checkbox"
 						> {{ t('scope.includedField') }}
 					</label>
-					<p>
+					<div class="form-actions">
 						<button
 							type="submit"
 							:disabled="busy"
@@ -853,17 +704,48 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 						</button>
 						<button
 							type="button"
-							@click="editing = null"
+							class="quiet"
+							@click="cancelEdit"
 						>
 							<ActionIcon name="cancel" />{{ t('common.cancel') }}
 						</button>
-					</p>
+					</div>
 				</fieldset>
 			</form>
-
-			<template v-if="canManage && !editing">
+			<section
+				class="scope-section"
+				aria-labelledby="perimetre-machines"
+			>
+				<div class="toolbar">
+					<h3 id="perimetre-machines">
+						{{ t('scope.hosts') }}
+					</h3>
+					<span class="spacer" />
+					<template v-if="canManage">
+						<button
+							type="button"
+							:class="{ quiet: adding !== null || editing !== null }"
+							:aria-expanded="adding === 'host'"
+							:disabled="busy"
+							@click="adding === 'host' ? cancelAdding() : startAdding('host')"
+						>
+							<ActionIcon name="create" />{{ t('scope.addHost') }}
+						</button>
+						<button
+							v-if="grouped.hosts.length > 0"
+							type="button"
+							class="quiet"
+							:aria-expanded="adding === 'service'"
+							:disabled="busy"
+							@click="adding === 'service' ? cancelAdding() : startAdding('service')"
+						>
+							<ActionIcon name="create" />{{ t('scope.addService') }}
+						</button>
+					</template>
+				</div>
 				<form
-					v-if="adding === 'host'"
+					v-if="canManage && adding === 'host'"
+					v-focus-first
 					@submit.prevent="addHost"
 				>
 					<fieldset class="panel">
@@ -905,20 +787,29 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 								type="checkbox"
 							> {{ t('scope.includedField') }}
 						</label>
-						<button
-							type="submit"
-							:disabled="busy"
-						>
-							<ActionIcon
-								name="create"
-								:busy="busy"
-							/>{{ t('scope.create') }}
-						</button>
+						<div class="form-actions">
+							<button
+								type="submit"
+								:disabled="busy"
+							>
+								<ActionIcon
+									name="create"
+									:busy="busy"
+								/>{{ t('scope.create') }}
+							</button>
+							<button
+								type="button"
+								class="quiet"
+								@click="cancelAdding"
+							>
+								<ActionIcon name="cancel" />{{ t('common.cancel') }}
+							</button>
+						</div>
 					</fieldset>
 				</form>
-
 				<form
-					v-if="adding === 'service' && grouped.hosts.length > 0"
+					v-if="canManage && adding === 'service' && grouped.hosts.length > 0"
+					v-focus-first
 					@submit.prevent="addService"
 				>
 					<fieldset class="panel">
@@ -971,20 +862,185 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 							v-model="serviceForm.version"
 							maxlength="255"
 						>
-						<button
-							type="submit"
-							:disabled="busy"
-						>
-							<ActionIcon
-								name="create"
-								:busy="busy"
-							/>{{ t('scope.create') }}
-						</button>
+						<div class="form-actions">
+							<button
+								type="submit"
+								:disabled="busy"
+							>
+								<ActionIcon
+									name="create"
+									:busy="busy"
+								/>{{ t('scope.create') }}
+							</button>
+							<button
+								type="button"
+								class="quiet"
+								@click="cancelAdding"
+							>
+								<ActionIcon name="cancel" />{{ t('common.cancel') }}
+							</button>
+						</div>
 					</fieldset>
 				</form>
+				<p v-if="grouped.hosts.length === 0">
+					{{ t('scope.empty') }}
+				</p>
+				<table v-else>
+					<caption class="visually-hidden">
+						{{ t('scope.hostsCaption') }}
+					</caption>
+					<thead>
+						<tr>
+							<th scope="col">
+								{{ t('scope.host') }}
+							</th>
+							<th scope="col">
+								{{ t('scope.addressColumn') }}
+							</th>
+							<th scope="col">
+								{{ t('scope.services') }}
+							</th>
+							<th scope="col">
+								{{ t('scope.inclusion') }}
+							</th>
+							<th scope="col">
+								{{ t('scope.constraintsColumn') }}
+							</th>
+							<th
+								v-if="canManage"
+								scope="col"
+							>
+								{{ t('scope.actions') }}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr
+							v-for="entry in grouped.hosts"
+							:key="entry.host.id"
+							:class="{ excluded: !entry.host.included }"
+						>
+							<th scope="row">
+								{{ entry.host.label }}
+							</th>
+							<td>
+								{{ entry.host.host?.address }}<template v-if="entry.host.host?.operating_system">
+									<br><small>{{ entry.host.host.operating_system }}</small>
+								</template>
+							</td>
+							<td>
+								<span v-if="entry.services.length === 0">{{ t('scope.noService') }}</span>
+								<ul
+									v-else
+									class="services"
+								>
+									<li
+										v-for="service in entry.services"
+										:key="service.id"
+									>
+										<span>
+											{{ service.label }}<template v-if="service.service?.version">
+												({{ service.service.version }})
+											</template>
+											<template v-if="!service.included">
+												— {{ t('scope.excluded') }}
+											</template>
+										</span>
+										<span
+											v-if="canManage"
+											class="item-actions"
+										>
+											<button
+												type="button"
+												:disabled="busy"
+												:aria-label="t('scope.editObject', { label: service.label })"
+												@click="edit(service)"
+											>
+												<ActionIcon name="edit" />
+											</button>
+											<button
+												type="button"
+												:disabled="busy"
+												:aria-label="t('scope.deleteObject', { label: service.label })"
+												@click="remove(service)"
+											>
+												<ActionIcon name="delete" />
+											</button>
+										</span>
+									</li>
+								</ul>
+							</td>
+							<td>
+								<span
+									class="tag"
+									:class="entry.host.included ? 'tag-green' : 'tag-red'"
+								>{{ entry.host.included ? t('scope.included') : t('scope.excluded') }}</span>
+							</td>
+							<td>
+								{{ entry.host.constraints ?? (entry.host.comment === null ? '—' : '') }}
+								<small
+									v-if="entry.host.comment"
+									class="host-comment"
+								>{{ entry.host.comment }}</small>
+							</td>
+							<td
+								v-if="canManage"
+								class="row-actions"
+							>
+								<button
+									type="button"
+									:disabled="busy"
+									@click="toggle(entry.host)"
+								>
+									<span aria-hidden="true">{{ entry.host.included ? t('scope.excludeShort') : t('scope.includeShort') }}</span>
+									<span class="visually-hidden">{{ entry.host.included ? t('scope.exclude', { label: entry.host.label }) : t('scope.include', { label: entry.host.label }) }}</span>
+								</button>
+								<button
+									type="button"
+									:disabled="busy"
+									@click="edit(entry.host)"
+								>
+									<ActionIcon name="edit" /><span class="visually-hidden">{{ t('scope.editObject', { label: entry.host.label }) }}</span>
+								</button>
+								<button
+									type="button"
+									:disabled="busy"
+									@click="remove(entry.host)"
+								>
+									<ActionIcon name="delete" /><span class="visually-hidden">{{ t('scope.deleteObject', { label: entry.host.label }) }}</span>
+								</button>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</section>
 
+			<section
+				class="scope-section"
+				aria-labelledby="perimetre-comptes"
+			>
+				<div class="toolbar">
+					<h3 id="perimetre-comptes">
+						{{ t('scope.accounts') }}
+					</h3>
+					<span class="spacer" />
+					<button
+						v-if="canManage"
+						type="button"
+						class="quiet"
+						:aria-expanded="adding === 'account'"
+						:disabled="busy"
+						@click="adding === 'account' ? cancelAdding() : startAdding('account')"
+					>
+						<ActionIcon name="create" />{{ t('scope.addAccount') }}
+					</button>
+				</div>
+				<p>
+					<small><NfIcon name="key" />{{ t('scope.noSecret') }}</small>
+				</p>
 				<form
-					v-if="adding === 'account'"
+					v-if="canManage && adding === 'account'"
+					v-focus-first
 					@submit.prevent="addAccount"
 				>
 					<fieldset class="panel">
@@ -1019,18 +1075,151 @@ watch(() => grouped.value.hosts.map((entry) => entry.host.id), (ids) => {
 								{{ t(parent.type === 'host' ? 'scope.parentHost' : 'scope.parentApplication', { label: parent.label }) }}
 							</option>
 						</select>
-						<button
-							type="submit"
-							:disabled="busy"
+						<p
+							v-if="error && errorInAccountForm"
+							role="alert"
 						>
-							<ActionIcon
-								name="create"
-								:busy="busy"
-							/>{{ t('scope.create') }}
-						</button>
+							{{ error }}
+						</p>
+						<div class="form-actions">
+							<button
+								type="submit"
+								:disabled="busy"
+							>
+								<ActionIcon
+									name="create"
+									:busy="busy"
+								/>{{ t('scope.create') }}
+							</button>
+							<button
+								type="button"
+								class="quiet"
+								@click="cancelAdding"
+							>
+								<ActionIcon name="cancel" />{{ t('common.cancel') }}
+							</button>
+						</div>
 					</fieldset>
 				</form>
-			</template>
+				<p v-if="grouped.accounts.length === 0">
+					{{ t('scope.empty') }}
+				</p>
+				<table v-else>
+					<caption class="visually-hidden">
+						{{ t('scope.accountsCaption') }}
+					</caption>
+					<thead>
+						<tr>
+							<th scope="col">
+								{{ t('scope.username') }}
+							</th>
+							<th scope="col">
+								{{ t('scope.roleDescription') }}
+							</th>
+							<th scope="col">
+								{{ t('scope.accountParent') }}
+							</th>
+							<th scope="col">
+								{{ t('secrets.column') }}
+							</th>
+							<th scope="col">
+								{{ t('scope.inclusion') }}
+							</th>
+							<th scope="col">
+								{{ t('scope.comment') }}
+							</th>
+							<th
+								v-if="canManage"
+								scope="col"
+							>
+								{{ t('scope.actions') }}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr
+							v-for="entry in grouped.accounts"
+							:key="entry.account.id"
+							:class="{ excluded: !entry.account.included }"
+						>
+							<th scope="row">
+								{{ entry.account.label }}
+							</th>
+							<td>{{ entry.account.account?.role_description ?? '' }}</td>
+							<td>{{ entry.parentLabel ?? t('scope.noParent') }}</td>
+							<td>
+								<span v-if="secretsUnavailable">{{ t('secrets.unavailable') }}</span>
+								<AccountSecret
+									v-else
+									:test-id="id"
+									:account="entry.account"
+									:secret="secrets.get(entry.account.id) ?? null"
+									:can-write="test.can_upload_documents"
+									@saved="loadSecrets(id)"
+								/>
+							</td>
+							<td>
+								<span
+									class="tag"
+									:class="entry.account.included ? 'tag-green' : 'tag-red'"
+								>{{ entry.account.included ? t('scope.included') : t('scope.excluded') }}</span>
+							</td>
+							<td>{{ entry.account.comment ?? '' }}</td>
+							<td
+								v-if="canManage"
+								class="row-actions"
+							>
+								<button
+									type="button"
+									:disabled="busy"
+									@click="edit(entry.account)"
+								>
+									<ActionIcon name="edit" /><span class="visually-hidden">{{ t('scope.editObject', { label: entry.account.label }) }}</span>
+								</button>
+								<button
+									type="button"
+									:disabled="busy"
+									@click="remove(entry.account)"
+								>
+									<ActionIcon name="delete" /><span class="visually-hidden">{{ t('scope.deleteObject', { label: entry.account.label }) }}</span>
+								</button>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</section>
 		</div>
 	</template>
 </template>
+
+<style scoped>
+/* Machines, puis comptes : titre et boutons d'ajout sur une ligne, au-dessus de leur formulaire et de leur tableau. */
+.scope-section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6lh;
+	min-width: 0;
+}
+
+/* Formulaire d'ajout : toute la largeur ; la marge laisse sa place au titre posé dans le trait. */
+.scope-section > form > .panel {
+	align-self: stretch;
+	margin-block-start: 0.5lh;
+}
+
+/* Un service par ligne : texte à gauche, boutons alignés à droite d'une ligne à l'autre. */
+.services li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+/* Le tiret de liste de WebTUI deviendrait un élément de la ligne. */
+.services li::before {
+	content: none;
+}
+
+.host-comment {
+	display: block;
+}
+</style>

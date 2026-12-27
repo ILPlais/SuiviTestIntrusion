@@ -22,6 +22,7 @@ import {
 	type ApplicationKind,
 	type ScopeObject,
 } from '../api/scope'
+import { vFocusFirst } from '../utils/focusFirst'
 import ActionIcon from './ActionIcon.vue'
 
 const props = defineProps<{
@@ -180,6 +181,7 @@ function hostingOption(hosting: ScopeObject): string {
 	>
 		<button
 			type="button"
+			:class="{ quiet: open }"
 			:aria-expanded="open && editing === null"
 			@click="open && editing === null ? close() : start(null)"
 		>
@@ -189,6 +191,8 @@ function hostingOption(hosting: ScopeObject): string {
 
 	<form
 		v-if="open"
+		:key="editing?.id ?? 'ajout'"
+		v-focus-first
 		@submit.prevent="submit"
 	>
 		<fieldset class="panel">
@@ -250,7 +254,7 @@ function hostingOption(hosting: ScopeObject): string {
 				aria-describedby="application-plateformes-aide"
 			>
 			<small id="application-plateformes-aide">{{ t('applications.platformsHelp') }}</small>
-			<fieldset>
+			<fieldset class="checks">
 				<legend>{{ t('applications.documentation') }}</legend>
 				<label
 					v-for="item in APPLICATION_DOCUMENTATION"
@@ -303,7 +307,7 @@ function hostingOption(hosting: ScopeObject): string {
 				v-model="form.constraints"
 				maxlength="2000"
 			/>
-			<p>
+			<div class="form-actions">
 				<button
 					type="submit"
 					:disabled="busy"
@@ -315,11 +319,12 @@ function hostingOption(hosting: ScopeObject): string {
 				</button>
 				<button
 					type="button"
+					class="quiet"
 					@click="close"
 				>
 					<ActionIcon name="cancel" />{{ t('common.cancel') }}
 				</button>
-			</p>
+			</div>
 		</fieldset>
 	</form>
 
@@ -327,7 +332,9 @@ function hostingOption(hosting: ScopeObject): string {
 		{{ t('scope.empty') }}
 	</p>
 	<table v-else>
-		<caption>{{ t('applications.caption') }}</caption>
+		<caption class="visually-hidden">
+			{{ t('applications.caption') }}
+		</caption>
 		<thead>
 			<tr>
 				<th scope="col">
