@@ -5,337 +5,337 @@ Dépendances livrées avec SuiviTestIntrusion et leurs licences. Fichier génér
 
 | **Source** | **Paquet** | **Version** | **Licence** |
 | --- | --- | --- | --- |
-| composer | aws/aws-crt-php | v1.2.7 | Apache-2.0 |
-| composer | aws/aws-sdk-php | 3.415.4 | Apache-2.0 |
-| composer | brick/math | 1.0.0 | MIT |
-| composer | carbonphp/carbon-doctrine-types | 3.2.1 | MIT |
-| composer | dedoc/scramble | v0.13.55 | MIT |
-| composer | dflydev/dot-access-data | v3.0.3 | MIT |
-| composer | doctrine/inflector | 2.1.1 | MIT |
-| composer | doctrine/lexer | 3.0.3 | MIT |
-| composer | dragonmantank/cron-expression | v3.6.1 | MIT |
-| composer | egulias/email-validator | 4.0.5 | MIT |
-| composer | fruitcake/php-cors | v1.4.0 | MIT |
-| composer | graham-campbell/result-type | v1.2.0 | MIT |
-| composer | guzzlehttp/guzzle | 8.8.1 | MIT |
-| composer | guzzlehttp/promises | 3.2.0 | MIT |
-| composer | guzzlehttp/psr7 | 3.7.0 | MIT |
-| composer | guzzlehttp/uri-template | v2.0.1 | MIT |
-| composer | laravel/framework | v13.48.0 | MIT |
-| composer | laravel/prompts | v0.3.29 | MIT |
-| composer | laravel/sanctum | v4.5.0 | MIT |
-| composer | laravel/serializable-closure | v2.2.0 | MIT |
-| composer | laravel/tinker | v3.2.0 | MIT |
-| composer | league/commonmark | 2.11.5 | BSD-3-Clause |
-| composer | league/config | v1.2.0 | BSD-3-Clause |
-| composer | league/flysystem | 3.36.0 | MIT |
-| composer | league/flysystem-aws-s3-v3 | 3.35.3 | MIT |
-| composer | league/flysystem-local | 3.35.3 | MIT |
-| composer | league/mime-type-detection | 1.17.0 | MIT |
-| composer | league/uri | 7.10.1 | MIT |
-| composer | league/uri-interfaces | 7.10.1 | MIT |
-| composer | monolog/monolog | 3.14.0 | MIT |
-| composer | mtdowling/jmespath.php | 2.11.0 | MIT |
-| composer | myclabs/deep-copy | 1.14.0 | MIT |
-| composer | nesbot/carbon | 3.17.0 | MIT |
-| composer | nette/schema | v1.4.0 | BSD-3-Clause ou GPL-2.0-only ou GPL-3.0-only |
-| composer | nette/utils | v4.1.6 | BSD-3-Clause ou GPL-2.0-only ou GPL-3.0-only |
-| composer | nikic/php-parser | v5.10.0 | BSD-3-Clause |
-| composer | nunomaduro/termwind | v2.4.1 | MIT |
-| composer | paragonie/constant_time_encoding | v3.1.5 | MIT |
-| composer | phpoption/phpoption | 1.10.0 | Apache-2.0 |
-| composer | phpstan/phpdoc-parser | 2.6.1 | MIT |
-| composer | pragmarx/google2fa | v9.1.0 | MIT |
-| composer | psr/clock | 1.0.0 | MIT |
-| composer | psr/container | 2.0.2 | MIT |
-| composer | psr/event-dispatcher | 1.0.0 | MIT |
-| composer | psr/http-client | 1.0.3 | MIT |
-| composer | psr/http-factory | 1.1.0 | MIT |
-| composer | psr/http-message | 2.0 | MIT |
-| composer | psr/log | 3.0.2 | MIT |
-| composer | psr/simple-cache | 3.0.0 | MIT |
-| composer | psy/psysh | v0.12.24 | MIT |
-| composer | ramsey/collection | 2.1.1 | MIT |
-| composer | ramsey/uuid | 4.10.0 | MIT |
-| composer | spatie/laravel-package-tools | 1.93.3 | MIT |
-| composer | symfony/clock | v7.4.21 | MIT |
-| composer | symfony/console | v7.4.27 | MIT |
-| composer | symfony/css-selector | v7.4.26 | MIT |
-| composer | symfony/deprecation-contracts | v3.8.1 | MIT |
-| composer | symfony/error-handler | v7.4.27 | MIT |
-| composer | symfony/event-dispatcher | v7.4.17 | MIT |
-| composer | symfony/event-dispatcher-contracts | v3.8.1 | MIT |
-| composer | symfony/filesystem | v7.4.27 | MIT |
-| composer | symfony/finder | v7.4.27 | MIT |
-| composer | symfony/http-foundation | v7.4.27 | MIT |
-| composer | symfony/http-kernel | v7.4.27 | MIT |
-| composer | symfony/mailer | v7.4.27 | MIT |
-| composer | symfony/mime | v7.4.27 | MIT |
-| composer | symfony/polyfill-ctype | v1.37.0 | MIT |
-| composer | symfony/polyfill-intl-grapheme | v1.44.1 | MIT |
-| composer | symfony/polyfill-intl-idn | v1.43.0 | MIT |
-| composer | symfony/polyfill-intl-normalizer | v1.43.0 | MIT |
-| composer | symfony/polyfill-mbstring | v1.44.1 | MIT |
-| composer | symfony/polyfill-php80 | v1.43.0 | MIT |
-| composer | symfony/polyfill-php82 | v1.43.0 | MIT |
-| composer | symfony/polyfill-php83 | v1.44.1 | MIT |
-| composer | symfony/polyfill-php84 | v1.43.0 | MIT |
-| composer | symfony/polyfill-php85 | v1.44.0 | MIT |
-| composer | symfony/polyfill-php86 | v1.44.1 | MIT |
-| composer | symfony/polyfill-time | v1.42.0 | MIT |
-| composer | symfony/polyfill-uuid | v1.43.0 | MIT |
-| composer | symfony/process | v7.4.27 | MIT |
-| composer | symfony/routing | v7.4.27 | MIT |
-| composer | symfony/service-contracts | v3.8.1 | MIT |
-| composer | symfony/string | v7.4.27 | MIT |
-| composer | symfony/translation | v7.4.27 | MIT |
-| composer | symfony/translation-contracts | v3.8.1 | MIT |
-| composer | symfony/uid | v7.4.26 | MIT |
-| composer | symfony/var-dumper | v7.4.26 | MIT |
-| composer | tijsverkoyen/css-to-inline-styles | v2.4.0 | BSD-3-Clause |
-| composer | vlucas/phpdotenv | v5.8.1 | BSD-3-Clause |
-| composer | voku/portable-ascii | 2.1.1 | MIT |
-| npm | @antfu/install-pkg | 2.1.0 | MIT |
-| npm | @babel/helper-string-parser | 7.29.20 | MIT |
-| npm | @babel/helper-string-parser | 8.1.8 | MIT |
-| npm | @babel/helper-validator-identifier | 7.29.20 | MIT |
-| npm | @babel/helper-validator-identifier | 8.1.8 | MIT |
-| npm | @babel/parser | 7.29.21 | MIT |
-| npm | @babel/parser | 8.1.9 | MIT |
-| npm | @babel/types | 7.29.20 | MIT |
-| npm | @babel/types | 8.1.8 | MIT |
-| npm | @braintree/sanitize-url | 7.1.2 | MIT |
-| npm | @chevrotain/cst-dts-gen | 13.2.0 | Apache-2.0 |
-| npm | @chevrotain/gast | 13.2.0 | Apache-2.0 |
-| npm | @chevrotain/regexp-to-ast | 13.2.0 | Apache-2.0 |
-| npm | @chevrotain/types | 13.2.0 | Apache-2.0 |
-| npm | @chevrotain/utils | 13.2.0 | Apache-2.0 |
-| npm | @fontsource/cascadia-code | 5.3.0 | OFL-1.1 |
-| npm | @iconify/types | 2.0.0 | MIT |
-| npm | @iconify/utils | 3.1.8 | MIT |
-| npm | @intlify/core-base | 11.5.3 | MIT |
-| npm | @intlify/devtools-types | 11.5.3 | MIT |
-| npm | @intlify/message-compiler | 11.5.3 | MIT |
-| npm | @intlify/shared | 11.5.3 | MIT |
-| npm | @jridgewell/gen-mapping | 0.3.13 | MIT |
-| npm | @jridgewell/remapping | 2.3.5 | MIT |
-| npm | @jridgewell/resolve-uri | 3.1.3 | MIT |
-| npm | @jridgewell/sourcemap-codec | 1.6.0 | MIT |
-| npm | @jridgewell/trace-mapping | 0.3.31 | MIT |
-| npm | @mermaid-js/parser | 2.0.1 | MIT |
-| npm | @noble/hashes | 2.5.0 | MIT |
-| npm | @oxc-project/types | 0.163.0 | MIT |
-| npm | @rolldown/pluginutils | 1.1.2 | MIT |
-| npm | @scarf/scarf | 1.4.0 | Apache-2.0 |
-| npm | @types/d3 | 7.4.3 | MIT |
-| npm | @types/d3-array | 3.2.2 | MIT |
-| npm | @types/d3-axis | 3.0.6 | MIT |
-| npm | @types/d3-brush | 3.0.6 | MIT |
-| npm | @types/d3-chord | 3.0.6 | MIT |
-| npm | @types/d3-color | 3.1.3 | MIT |
-| npm | @types/d3-contour | 3.0.6 | MIT |
-| npm | @types/d3-delaunay | 6.0.4 | MIT |
-| npm | @types/d3-dispatch | 3.0.7 | MIT |
-| npm | @types/d3-drag | 3.0.7 | MIT |
-| npm | @types/d3-dsv | 3.0.7 | MIT |
-| npm | @types/d3-ease | 3.0.2 | MIT |
-| npm | @types/d3-fetch | 3.0.7 | MIT |
-| npm | @types/d3-force | 3.0.10 | MIT |
-| npm | @types/d3-format | 3.0.4 | MIT |
-| npm | @types/d3-geo | 3.1.1 | MIT |
-| npm | @types/d3-hierarchy | 3.1.7 | MIT |
-| npm | @types/d3-interpolate | 3.0.4 | MIT |
-| npm | @types/d3-path | 3.1.1 | MIT |
-| npm | @types/d3-polygon | 3.0.2 | MIT |
-| npm | @types/d3-quadtree | 3.0.6 | MIT |
-| npm | @types/d3-random | 3.0.4 | MIT |
-| npm | @types/d3-scale | 4.0.9 | MIT |
-| npm | @types/d3-scale-chromatic | 3.1.0 | MIT |
-| npm | @types/d3-selection | 3.0.14 | MIT |
-| npm | @types/d3-shape | 3.2.0 | MIT |
-| npm | @types/d3-time | 3.0.4 | MIT |
-| npm | @types/d3-time-format | 4.0.3 | MIT |
-| npm | @types/d3-timer | 3.0.2 | MIT |
-| npm | @types/d3-transition | 3.0.9 | MIT |
-| npm | @types/d3-zoom | 3.0.9 | MIT |
-| npm | @types/estree | 1.0.11 | MIT |
-| npm | @types/geojson | 7946.0.16 | MIT |
-| npm | @types/trusted-types | 2.0.7 | MIT |
-| npm | @upsetjs/venn.js | 2.0.0 | MIT |
-| npm | @vue-macros/common | 3.1.4 | MIT |
-| npm | @vue/compiler-core | 3.5.48 | MIT |
-| npm | @vue/compiler-dom | 3.5.48 | MIT |
-| npm | @vue/compiler-sfc | 3.5.48 | MIT |
-| npm | @vue/compiler-ssr | 3.5.48 | MIT |
-| npm | @vue/devtools-api | 8.2.1 | MIT |
-| npm | @vue/devtools-api | 6.6.4 | MIT |
-| npm | @vue/devtools-kit | 8.2.1 | MIT |
-| npm | @vue/devtools-shared | 8.2.1 | MIT |
-| npm | @vue/reactivity | 3.5.48 | MIT |
-| npm | @vue/runtime-core | 3.5.48 | MIT |
-| npm | @vue/runtime-dom | 3.5.48 | MIT |
-| npm | @vue/server-renderer | 3.5.48 | MIT |
-| npm | @vue/shared | 3.5.48 | MIT |
-| npm | @webtui/css | 0.1.10 | MIT |
-| npm | @webtui/theme-catppuccin | 0.0.5 | MIT |
-| npm | @zxcvbn-ts/core | 4.3.0 | MIT |
-| npm | @zxcvbn-ts/dictionary-compression | 3.0.1 | MIT |
-| npm | @zxcvbn-ts/language-common | 4.2.0 | MIT |
-| npm | acorn | 8.19.2 | MIT |
-| npm | ansi-regex | 5.0.1 | MIT |
-| npm | ansi-styles | 4.3.0 | MIT |
-| npm | argon2id | 1.0.1 | MIT |
-| npm | ast-kit | 2.2.0 | MIT |
-| npm | ast-kit | 3.0.1 | MIT |
-| npm | ast-walker-scope | 0.10.0 | MIT |
-| npm | birpc | 2.9.0 | MIT |
-| npm | camelcase | 5.3.1 | MIT |
-| npm | chevrotain | 13.2.0 | Apache-2.0 |
-| npm | chokidar | 6.0.1 | MIT |
-| npm | cliui | 6.0.0 | ISC |
-| npm | color-convert | 2.0.1 | MIT |
-| npm | color-name | 1.1.4 | MIT |
-| npm | commander | 7.2.0 | MIT |
-| npm | commander | 15.1.0 | MIT |
-| npm | confbox | 0.3.2 | MIT |
-| npm | confbox | 0.1.8 | MIT |
-| npm | cose-base | 1.0.3 | MIT |
-| npm | cose-base | 2.2.0 | MIT |
-| npm | csstype | 3.2.4 | MIT |
-| npm | cytoscape | 3.35.1 | MIT |
-| npm | cytoscape-cose-bilkent | 4.1.0 | MIT |
-| npm | cytoscape-fcose | 2.2.0 | MIT |
-| npm | d3 | 7.9.2 | ISC |
-| npm | d3-array | 3.2.5 | ISC |
-| npm | d3-array | 2.12.1 | BSD-3-Clause |
-| npm | d3-axis | 3.0.1 | ISC |
-| npm | d3-brush | 3.0.1 | ISC |
-| npm | d3-chord | 3.0.2 | ISC |
-| npm | d3-color | 3.1.1 | ISC |
-| npm | d3-contour | 4.0.3 | ISC |
-| npm | d3-delaunay | 6.0.6 | ISC |
-| npm | d3-dispatch | 3.0.2 | ISC |
-| npm | d3-drag | 3.0.1 | ISC |
-| npm | d3-dsv | 3.0.2 | ISC |
-| npm | d3-ease | 3.0.2 | BSD-3-Clause |
-| npm | d3-fetch | 3.0.2 | ISC |
-| npm | d3-force | 3.0.1 | ISC |
-| npm | d3-format | 3.1.3 | ISC |
-| npm | d3-geo | 3.1.2 | ISC |
-| npm | d3-hierarchy | 3.1.3 | ISC |
-| npm | d3-interpolate | 3.0.2 | ISC |
-| npm | d3-path | 3.1.1 | ISC |
-| npm | d3-path | 1.0.9 | BSD-3-Clause |
-| npm | d3-polygon | 3.0.2 | ISC |
-| npm | d3-quadtree | 3.0.2 | ISC |
-| npm | d3-random | 3.0.2 | ISC |
-| npm | d3-sankey | 0.12.3 | BSD-3-Clause |
-| npm | d3-scale | 4.0.3 | ISC |
-| npm | d3-scale-chromatic | 3.1.1 | ISC |
-| npm | d3-selection | 3.0.1 | ISC |
-| npm | d3-shape | 1.3.7 | BSD-3-Clause |
-| npm | d3-shape | 3.2.1 | ISC |
-| npm | d3-time | 3.1.1 | ISC |
-| npm | d3-time-format | 4.1.1 | ISC |
-| npm | d3-timer | 3.0.2 | ISC |
-| npm | d3-transition | 3.0.2 | ISC |
-| npm | d3-zoom | 3.0.1 | ISC |
-| npm | dagre-d3-es | 7.0.14 | MIT |
-| npm | dayjs | 1.11.23 | MIT |
-| npm | decamelize | 1.2.0 | MIT |
-| npm | delaunator | 5.1.0 | ISC |
-| npm | detect-libc | 2.1.2 | Apache-2.0 |
-| npm | dijkstrajs | 1.0.3 | MIT |
-| npm | dompurify | 3.5.2 | MPL-2.0 ou Apache-2.0 |
-| npm | eckey-utils | 0.7.14 | ISC |
-| npm | elkjs | 0.12.2 | EPL-2.0 ou GPL-3.0-or-later |
-| npm | emoji-regex | 8.0.0 | MIT |
-| npm | entities | 7.0.1 | BSD-2-Clause |
-| npm | es-toolkit | 1.54.0 | MIT |
-| npm | estree-walker | 3.0.3 | MIT |
-| npm | estree-walker | 2.0.2 | MIT |
-| npm | exsolve | 1.3.1 | MIT |
-| npm | fastest-levenshtein | 1.0.16 | MIT |
-| npm | fdir | 6.5.0 | MIT |
-| npm | find-up | 4.1.0 | MIT |
-| npm | get-caller-file | 2.0.5 | ISC |
-| npm | hachure-fill | 0.5.2 | MIT |
-| npm | hookable | 5.5.3 | MIT |
-| npm | iconv-lite | 0.6.3 | MIT |
-| npm | import-meta-resolve | 4.2.0 | MIT |
-| npm | internmap | 1.0.1 | ISC |
-| npm | internmap | 2.0.3 | ISC |
-| npm | is-fullwidth-code-point | 3.0.0 | MIT |
-| npm | katex | 0.18.10 | MIT |
-| npm | khroma | 2.1.0 | MIT |
-| npm | layout-base | 2.0.1 | MIT |
-| npm | layout-base | 1.0.2 | MIT |
-| npm | lightningcss | 1.33.0 | MPL-2.0 |
-| npm | local-pkg | 1.2.1 | MIT |
-| npm | local-pkg | 2.0.0 | MIT |
-| npm | locate-path | 5.0.0 | MIT |
-| npm | lodash-es | 4.18.1 | MIT |
-| npm | magic-string | 0.30.21 | MIT |
-| npm | magic-string | 1.5.2 | MIT |
-| npm | magic-string | 0.30.21 | MIT |
-| npm | magic-string-ast | 1.0.3 | MIT |
-| npm | marked | 18.4.2 | MIT |
-| npm | marked | 16.4.2 | MIT |
-| npm | mermaid | 12.4.1 | MIT |
-| npm | mlly | 1.8.2 | MIT |
-| npm | nanoid | 3.3.20 | MIT |
-| npm | nostics | 1.4.0 | MIT |
-| npm | openpgp | 6.3.3 | LGPL-3.0+ |
-| npm | p-limit | 2.3.0 | MIT |
-| npm | p-locate | 4.1.0 | MIT |
-| npm | p-try | 2.2.0 | MIT |
-| npm | package-manager-detector | 1.10.0 | MIT |
-| npm | path-data-parser | 0.1.0 | MIT |
-| npm | path-exists | 4.0.0 | MIT |
-| npm | pathe | 2.0.3 | MIT |
-| npm | perfect-debounce | 2.1.0 | MIT |
-| npm | picocolors | 1.1.1 | ISC |
-| npm | picomatch | 4.0.7 | MIT |
-| npm | pinia | 4.1.1 | MIT |
-| npm | pkg-types | 1.3.1 | MIT |
-| npm | pkg-types | 2.4.0 | MIT |
-| npm | pngjs | 5.0.0 | MIT |
-| npm | points-on-curve | 0.2.0 | MIT |
-| npm | points-on-path | 0.2.1 | MIT |
-| npm | postcss | 8.5.35 | MIT |
-| npm | prismjs | 1.30.0 | MIT |
-| npm | qrcode | 1.5.4 | MIT |
-| npm | quansync | 0.2.11 | MIT |
-| npm | quansync | 1.0.0 | MIT |
-| npm | readdirp | 5.1.1 | MIT |
-| npm | require-directory | 2.1.1 | MIT |
-| npm | require-main-filename | 2.0.0 | ISC |
-| npm | robust-predicates | 3.0.3 | Unlicense |
-| npm | rolldown | 1.5.1 | MIT |
-| npm | roughjs | 4.6.6 | MIT |
-| npm | rw | 1.3.3 | BSD-3-Clause |
-| npm | safer-buffer | 2.1.2 | MIT |
-| npm | scule | 1.3.0 | MIT |
-| npm | set-blocking | 2.0.0 | ISC |
-| npm | source-map-js | 1.3.0 | BSD-3-Clause |
-| npm | string-width | 4.2.3 | MIT |
-| npm | strip-ansi | 6.0.1 | MIT |
-| npm | stylis | 4.4.0 | MIT |
-| npm | swagger-ui-dist | 5.36.0 | Apache-2.0 |
-| npm | tinyexec | 1.6.0 | MIT |
-| npm | tinyglobby | 0.2.17 | MIT |
-| npm | ts-dedent | 2.3.0 | MIT |
-| npm | typescript | 6.0.3 | Apache-2.0 |
-| npm | ufo | 1.6.4 | MIT |
-| npm | unplugin | 3.8.0 | MIT |
-| npm | unplugin-utils | 0.3.2 | MIT |
-| npm | vite | 8.4.5 | MIT |
-| npm | vue | 3.5.48 | MIT |
-| npm | vue-i18n | 11.5.3 | MIT |
-| npm | vue-router | 5.7.6 | MIT |
-| npm | webpack-virtual-modules | 0.6.2 | MIT |
-| npm | which-module | 2.0.1 | ISC |
-| npm | wrap-ansi | 6.2.0 | MIT |
-| npm | y18n | 4.0.3 | ISC |
-| npm | yargs | 15.4.1 | MIT |
-| npm | yargs-parser | 18.1.3 | ISC |
+| composer | aws/aws-crt-php | v1.2.7 | [![Packagist License](https://img.shields.io/packagist/l/aws/aws-crt-php?style=for-the-badge "Apache-2.0")](https://packagist.org/packages/aws/aws-crt-php#v1.2.7) |
+| composer | aws/aws-sdk-php | 3.415.4 | [![Packagist License](https://img.shields.io/packagist/l/aws/aws-sdk-php?style=for-the-badge "Apache-2.0")](https://packagist.org/packages/aws/aws-sdk-php#3.415.4) |
+| composer | brick/math | 1.0.0 | [![Packagist License](https://img.shields.io/packagist/l/brick/math?style=for-the-badge "MIT")](https://packagist.org/packages/brick/math#1.0.0) |
+| composer | carbonphp/carbon-doctrine-types | 3.2.1 | [![Packagist License](https://img.shields.io/packagist/l/carbonphp/carbon-doctrine-types?style=for-the-badge "MIT")](https://packagist.org/packages/carbonphp/carbon-doctrine-types#3.2.1) |
+| composer | dedoc/scramble | v0.13.55 | [![Packagist License](https://img.shields.io/packagist/l/dedoc/scramble?style=for-the-badge "MIT")](https://packagist.org/packages/dedoc/scramble#v0.13.55) |
+| composer | dflydev/dot-access-data | v3.0.3 | [![Packagist License](https://img.shields.io/packagist/l/dflydev/dot-access-data?style=for-the-badge "MIT")](https://packagist.org/packages/dflydev/dot-access-data#v3.0.3) |
+| composer | doctrine/inflector | 2.1.1 | [![Packagist License](https://img.shields.io/packagist/l/doctrine/inflector?style=for-the-badge "MIT")](https://packagist.org/packages/doctrine/inflector#2.1.1) |
+| composer | doctrine/lexer | 3.0.3 | [![Packagist License](https://img.shields.io/packagist/l/doctrine/lexer?style=for-the-badge "MIT")](https://packagist.org/packages/doctrine/lexer#3.0.3) |
+| composer | dragonmantank/cron-expression | v3.6.1 | [![Packagist License](https://img.shields.io/packagist/l/dragonmantank/cron-expression?style=for-the-badge "MIT")](https://packagist.org/packages/dragonmantank/cron-expression#v3.6.1) |
+| composer | egulias/email-validator | 4.0.5 | [![Packagist License](https://img.shields.io/packagist/l/egulias/email-validator?style=for-the-badge "MIT")](https://packagist.org/packages/egulias/email-validator#4.0.5) |
+| composer | fruitcake/php-cors | v1.4.0 | [![Packagist License](https://img.shields.io/packagist/l/fruitcake/php-cors?style=for-the-badge "MIT")](https://packagist.org/packages/fruitcake/php-cors#v1.4.0) |
+| composer | graham-campbell/result-type | v1.2.0 | [![Packagist License](https://img.shields.io/packagist/l/graham-campbell/result-type?style=for-the-badge "MIT")](https://packagist.org/packages/graham-campbell/result-type#v1.2.0) |
+| composer | guzzlehttp/guzzle | 8.8.1 | [![Packagist License](https://img.shields.io/packagist/l/guzzlehttp/guzzle?style=for-the-badge "MIT")](https://packagist.org/packages/guzzlehttp/guzzle#8.8.1) |
+| composer | guzzlehttp/promises | 3.2.0 | [![Packagist License](https://img.shields.io/packagist/l/guzzlehttp/promises?style=for-the-badge "MIT")](https://packagist.org/packages/guzzlehttp/promises#3.2.0) |
+| composer | guzzlehttp/psr7 | 3.7.0 | [![Packagist License](https://img.shields.io/packagist/l/guzzlehttp/psr7?style=for-the-badge "MIT")](https://packagist.org/packages/guzzlehttp/psr7#3.7.0) |
+| composer | guzzlehttp/uri-template | v2.0.1 | [![Packagist License](https://img.shields.io/packagist/l/guzzlehttp/uri-template?style=for-the-badge "MIT")](https://packagist.org/packages/guzzlehttp/uri-template#v2.0.1) |
+| composer | laravel/framework | v13.48.0 | [![Packagist License](https://img.shields.io/packagist/l/laravel/framework?style=for-the-badge "MIT")](https://packagist.org/packages/laravel/framework#v13.48.0) |
+| composer | laravel/prompts | v0.3.29 | [![Packagist License](https://img.shields.io/packagist/l/laravel/prompts?style=for-the-badge "MIT")](https://packagist.org/packages/laravel/prompts#v0.3.29) |
+| composer | laravel/sanctum | v4.5.0 | [![Packagist License](https://img.shields.io/packagist/l/laravel/sanctum?style=for-the-badge "MIT")](https://packagist.org/packages/laravel/sanctum#v4.5.0) |
+| composer | laravel/serializable-closure | v2.2.0 | [![Packagist License](https://img.shields.io/packagist/l/laravel/serializable-closure?style=for-the-badge "MIT")](https://packagist.org/packages/laravel/serializable-closure#v2.2.0) |
+| composer | laravel/tinker | v3.2.0 | [![Packagist License](https://img.shields.io/packagist/l/laravel/tinker?style=for-the-badge "MIT")](https://packagist.org/packages/laravel/tinker#v3.2.0) |
+| composer | league/commonmark | 2.11.5 | [![Packagist License](https://img.shields.io/packagist/l/league/commonmark?style=for-the-badge "BSD-3-Clause")](https://packagist.org/packages/league/commonmark#2.11.5) |
+| composer | league/config | v1.2.0 | [![Packagist License](https://img.shields.io/packagist/l/league/config?style=for-the-badge "BSD-3-Clause")](https://packagist.org/packages/league/config#v1.2.0) |
+| composer | league/flysystem | 3.36.0 | [![Packagist License](https://img.shields.io/packagist/l/league/flysystem?style=for-the-badge "MIT")](https://packagist.org/packages/league/flysystem#3.36.0) |
+| composer | league/flysystem-aws-s3-v3 | 3.35.3 | [![Packagist License](https://img.shields.io/packagist/l/league/flysystem-aws-s3-v3?style=for-the-badge "MIT")](https://packagist.org/packages/league/flysystem-aws-s3-v3#3.35.3) |
+| composer | league/flysystem-local | 3.35.3 | [![Packagist License](https://img.shields.io/packagist/l/league/flysystem-local?style=for-the-badge "MIT")](https://packagist.org/packages/league/flysystem-local#3.35.3) |
+| composer | league/mime-type-detection | 1.17.0 | [![Packagist License](https://img.shields.io/packagist/l/league/mime-type-detection?style=for-the-badge "MIT")](https://packagist.org/packages/league/mime-type-detection#1.17.0) |
+| composer | league/uri | 7.10.1 | [![Packagist License](https://img.shields.io/packagist/l/league/uri?style=for-the-badge "MIT")](https://packagist.org/packages/league/uri#7.10.1) |
+| composer | league/uri-interfaces | 7.10.1 | [![Packagist License](https://img.shields.io/packagist/l/league/uri-interfaces?style=for-the-badge "MIT")](https://packagist.org/packages/league/uri-interfaces#7.10.1) |
+| composer | monolog/monolog | 3.14.0 | [![Packagist License](https://img.shields.io/packagist/l/monolog/monolog?style=for-the-badge "MIT")](https://packagist.org/packages/monolog/monolog#3.14.0) |
+| composer | mtdowling/jmespath.php | 2.11.0 | [![Packagist License](https://img.shields.io/packagist/l/mtdowling/jmespath.php?style=for-the-badge "MIT")](https://packagist.org/packages/mtdowling/jmespath.php#2.11.0) |
+| composer | myclabs/deep-copy | 1.14.0 | [![Packagist License](https://img.shields.io/packagist/l/myclabs/deep-copy?style=for-the-badge "MIT")](https://packagist.org/packages/myclabs/deep-copy#1.14.0) |
+| composer | nesbot/carbon | 3.17.0 | [![Packagist License](https://img.shields.io/packagist/l/nesbot/carbon?style=for-the-badge "MIT")](https://packagist.org/packages/nesbot/carbon#3.17.0) |
+| composer | nette/schema | v1.4.0 | [![Packagist License](https://img.shields.io/packagist/l/nette/schema?style=for-the-badge "BSD-3-Clause ou GPL-2.0-only ou GPL-3.0-only")](https://packagist.org/packages/nette/schema#v1.4.0) |
+| composer | nette/utils | v4.1.6 | [![Packagist License](https://img.shields.io/packagist/l/nette/utils?style=for-the-badge "BSD-3-Clause ou GPL-2.0-only ou GPL-3.0-only")](https://packagist.org/packages/nette/utils#v4.1.6) |
+| composer | nikic/php-parser | v5.10.0 | [![Packagist License](https://img.shields.io/packagist/l/nikic/php-parser?style=for-the-badge "BSD-3-Clause")](https://packagist.org/packages/nikic/php-parser#v5.10.0) |
+| composer | nunomaduro/termwind | v2.4.1 | [![Packagist License](https://img.shields.io/packagist/l/nunomaduro/termwind?style=for-the-badge "MIT")](https://packagist.org/packages/nunomaduro/termwind#v2.4.1) |
+| composer | paragonie/constant_time_encoding | v3.1.5 | [![Packagist License](https://img.shields.io/packagist/l/paragonie/constant_time_encoding?style=for-the-badge "MIT")](https://packagist.org/packages/paragonie/constant_time_encoding#v3.1.5) |
+| composer | phpoption/phpoption | 1.10.0 | [![Packagist License](https://img.shields.io/packagist/l/phpoption/phpoption?style=for-the-badge "Apache-2.0")](https://packagist.org/packages/phpoption/phpoption#1.10.0) |
+| composer | phpstan/phpdoc-parser | 2.6.1 | [![Packagist License](https://img.shields.io/packagist/l/phpstan/phpdoc-parser?style=for-the-badge "MIT")](https://packagist.org/packages/phpstan/phpdoc-parser#2.6.1) |
+| composer | pragmarx/google2fa | v9.1.0 | [![Packagist License](https://img.shields.io/packagist/l/pragmarx/google2fa?style=for-the-badge "MIT")](https://packagist.org/packages/pragmarx/google2fa#v9.1.0) |
+| composer | psr/clock | 1.0.0 | [![Packagist License](https://img.shields.io/packagist/l/psr/clock?style=for-the-badge "MIT")](https://packagist.org/packages/psr/clock#1.0.0) |
+| composer | psr/container | 2.0.2 | [![Packagist License](https://img.shields.io/packagist/l/psr/container?style=for-the-badge "MIT")](https://packagist.org/packages/psr/container#2.0.2) |
+| composer | psr/event-dispatcher | 1.0.0 | [![Packagist License](https://img.shields.io/packagist/l/psr/event-dispatcher?style=for-the-badge "MIT")](https://packagist.org/packages/psr/event-dispatcher#1.0.0) |
+| composer | psr/http-client | 1.0.3 | [![Packagist License](https://img.shields.io/packagist/l/psr/http-client?style=for-the-badge "MIT")](https://packagist.org/packages/psr/http-client#1.0.3) |
+| composer | psr/http-factory | 1.1.0 | [![Packagist License](https://img.shields.io/packagist/l/psr/http-factory?style=for-the-badge "MIT")](https://packagist.org/packages/psr/http-factory#1.1.0) |
+| composer | psr/http-message | 2.0 | [![Packagist License](https://img.shields.io/packagist/l/psr/http-message?style=for-the-badge "MIT")](https://packagist.org/packages/psr/http-message#2.0) |
+| composer | psr/log | 3.0.2 | [![Packagist License](https://img.shields.io/packagist/l/psr/log?style=for-the-badge "MIT")](https://packagist.org/packages/psr/log#3.0.2) |
+| composer | psr/simple-cache | 3.0.0 | [![Packagist License](https://img.shields.io/packagist/l/psr/simple-cache?style=for-the-badge "MIT")](https://packagist.org/packages/psr/simple-cache#3.0.0) |
+| composer | psy/psysh | v0.12.24 | [![Packagist License](https://img.shields.io/packagist/l/psy/psysh?style=for-the-badge "MIT")](https://packagist.org/packages/psy/psysh#v0.12.24) |
+| composer | ramsey/collection | 2.1.1 | [![Packagist License](https://img.shields.io/packagist/l/ramsey/collection?style=for-the-badge "MIT")](https://packagist.org/packages/ramsey/collection#2.1.1) |
+| composer | ramsey/uuid | 4.10.0 | [![Packagist License](https://img.shields.io/packagist/l/ramsey/uuid?style=for-the-badge "MIT")](https://packagist.org/packages/ramsey/uuid#4.10.0) |
+| composer | spatie/laravel-package-tools | 1.93.3 | [![Packagist License](https://img.shields.io/packagist/l/spatie/laravel-package-tools?style=for-the-badge "MIT")](https://packagist.org/packages/spatie/laravel-package-tools#1.93.3) |
+| composer | symfony/clock | v7.4.21 | [![Packagist License](https://img.shields.io/packagist/l/symfony/clock?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/clock#v7.4.21) |
+| composer | symfony/console | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/console?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/console#v7.4.27) |
+| composer | symfony/css-selector | v7.4.26 | [![Packagist License](https://img.shields.io/packagist/l/symfony/css-selector?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/css-selector#v7.4.26) |
+| composer | symfony/deprecation-contracts | v3.8.1 | [![Packagist License](https://img.shields.io/packagist/l/symfony/deprecation-contracts?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/deprecation-contracts#v3.8.1) |
+| composer | symfony/error-handler | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/error-handler?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/error-handler#v7.4.27) |
+| composer | symfony/event-dispatcher | v7.4.17 | [![Packagist License](https://img.shields.io/packagist/l/symfony/event-dispatcher?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/event-dispatcher#v7.4.17) |
+| composer | symfony/event-dispatcher-contracts | v3.8.1 | [![Packagist License](https://img.shields.io/packagist/l/symfony/event-dispatcher-contracts?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/event-dispatcher-contracts#v3.8.1) |
+| composer | symfony/filesystem | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/filesystem?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/filesystem#v7.4.27) |
+| composer | symfony/finder | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/finder?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/finder#v7.4.27) |
+| composer | symfony/http-foundation | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/http-foundation?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/http-foundation#v7.4.27) |
+| composer | symfony/http-kernel | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/http-kernel?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/http-kernel#v7.4.27) |
+| composer | symfony/mailer | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/mailer?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/mailer#v7.4.27) |
+| composer | symfony/mime | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/mime?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/mime#v7.4.27) |
+| composer | symfony/polyfill-ctype | v1.37.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-ctype?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-ctype#v1.37.0) |
+| composer | symfony/polyfill-intl-grapheme | v1.44.1 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-intl-grapheme?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-intl-grapheme#v1.44.1) |
+| composer | symfony/polyfill-intl-idn | v1.43.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-intl-idn?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-intl-idn#v1.43.0) |
+| composer | symfony/polyfill-intl-normalizer | v1.43.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-intl-normalizer?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-intl-normalizer#v1.43.0) |
+| composer | symfony/polyfill-mbstring | v1.44.1 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-mbstring?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-mbstring#v1.44.1) |
+| composer | symfony/polyfill-php80 | v1.43.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-php80?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-php80#v1.43.0) |
+| composer | symfony/polyfill-php82 | v1.43.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-php82?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-php82#v1.43.0) |
+| composer | symfony/polyfill-php83 | v1.44.1 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-php83?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-php83#v1.44.1) |
+| composer | symfony/polyfill-php84 | v1.43.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-php84?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-php84#v1.43.0) |
+| composer | symfony/polyfill-php85 | v1.44.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-php85?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-php85#v1.44.0) |
+| composer | symfony/polyfill-php86 | v1.44.1 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-php86?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-php86#v1.44.1) |
+| composer | symfony/polyfill-time | v1.42.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-time?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-time#v1.42.0) |
+| composer | symfony/polyfill-uuid | v1.43.0 | [![Packagist License](https://img.shields.io/packagist/l/symfony/polyfill-uuid?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/polyfill-uuid#v1.43.0) |
+| composer | symfony/process | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/process?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/process#v7.4.27) |
+| composer | symfony/routing | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/routing?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/routing#v7.4.27) |
+| composer | symfony/service-contracts | v3.8.1 | [![Packagist License](https://img.shields.io/packagist/l/symfony/service-contracts?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/service-contracts#v3.8.1) |
+| composer | symfony/string | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/string?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/string#v7.4.27) |
+| composer | symfony/translation | v7.4.27 | [![Packagist License](https://img.shields.io/packagist/l/symfony/translation?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/translation#v7.4.27) |
+| composer | symfony/translation-contracts | v3.8.1 | [![Packagist License](https://img.shields.io/packagist/l/symfony/translation-contracts?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/translation-contracts#v3.8.1) |
+| composer | symfony/uid | v7.4.26 | [![Packagist License](https://img.shields.io/packagist/l/symfony/uid?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/uid#v7.4.26) |
+| composer | symfony/var-dumper | v7.4.26 | [![Packagist License](https://img.shields.io/packagist/l/symfony/var-dumper?style=for-the-badge "MIT")](https://packagist.org/packages/symfony/var-dumper#v7.4.26) |
+| composer | tijsverkoyen/css-to-inline-styles | v2.4.0 | [![Packagist License](https://img.shields.io/packagist/l/tijsverkoyen/css-to-inline-styles?style=for-the-badge "BSD-3-Clause")](https://packagist.org/packages/tijsverkoyen/css-to-inline-styles#v2.4.0) |
+| composer | vlucas/phpdotenv | v5.8.1 | [![Packagist License](https://img.shields.io/packagist/l/vlucas/phpdotenv?style=for-the-badge "BSD-3-Clause")](https://packagist.org/packages/vlucas/phpdotenv#v5.8.1) |
+| composer | voku/portable-ascii | 2.1.1 | [![Packagist License](https://img.shields.io/packagist/l/voku/portable-ascii?style=for-the-badge "MIT")](https://packagist.org/packages/voku/portable-ascii#2.1.1) |
+| npm | @antfu/install-pkg | 2.1.0 | [![NPM License](https://img.shields.io/npm/l/@antfu/install-pkg?style=for-the-badge "MIT")](https://www.npmjs.com/package/@antfu/install-pkg/v/2.1.0) |
+| npm | @babel/helper-string-parser | 7.29.20 | [![NPM License](https://img.shields.io/npm/l/@babel/helper-string-parser?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/helper-string-parser/v/7.29.20) |
+| npm | @babel/helper-string-parser | 8.1.8 | [![NPM License](https://img.shields.io/npm/l/@babel/helper-string-parser?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/helper-string-parser/v/8.1.8) |
+| npm | @babel/helper-validator-identifier | 7.29.20 | [![NPM License](https://img.shields.io/npm/l/@babel/helper-validator-identifier?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/helper-validator-identifier/v/7.29.20) |
+| npm | @babel/helper-validator-identifier | 8.1.8 | [![NPM License](https://img.shields.io/npm/l/@babel/helper-validator-identifier?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/helper-validator-identifier/v/8.1.8) |
+| npm | @babel/parser | 7.29.21 | [![NPM License](https://img.shields.io/npm/l/@babel/parser?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/parser/v/7.29.21) |
+| npm | @babel/parser | 8.1.9 | [![NPM License](https://img.shields.io/npm/l/@babel/parser?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/parser/v/8.1.9) |
+| npm | @babel/types | 7.29.20 | [![NPM License](https://img.shields.io/npm/l/@babel/types?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/types/v/7.29.20) |
+| npm | @babel/types | 8.1.8 | [![NPM License](https://img.shields.io/npm/l/@babel/types?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/types/v/8.1.8) |
+| npm | @braintree/sanitize-url | 7.1.2 | [![NPM License](https://img.shields.io/npm/l/@braintree/sanitize-url?style=for-the-badge "MIT")](https://www.npmjs.com/package/@braintree/sanitize-url/v/7.1.2) |
+| npm | @chevrotain/cst-dts-gen | 13.2.0 | [![NPM License](https://img.shields.io/npm/l/@chevrotain/cst-dts-gen?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/@chevrotain/cst-dts-gen/v/13.2.0) |
+| npm | @chevrotain/gast | 13.2.0 | [![NPM License](https://img.shields.io/npm/l/@chevrotain/gast?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/@chevrotain/gast/v/13.2.0) |
+| npm | @chevrotain/regexp-to-ast | 13.2.0 | [![NPM License](https://img.shields.io/npm/l/@chevrotain/regexp-to-ast?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/@chevrotain/regexp-to-ast/v/13.2.0) |
+| npm | @chevrotain/types | 13.2.0 | [![NPM License](https://img.shields.io/npm/l/@chevrotain/types?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/@chevrotain/types/v/13.2.0) |
+| npm | @chevrotain/utils | 13.2.0 | [![NPM License](https://img.shields.io/npm/l/@chevrotain/utils?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/@chevrotain/utils/v/13.2.0) |
+| npm | @fontsource/cascadia-code | 5.3.0 | [![NPM License](https://img.shields.io/npm/l/@fontsource/cascadia-code?style=for-the-badge "OFL-1.1")](https://www.npmjs.com/package/@fontsource/cascadia-code/v/5.3.0) |
+| npm | @iconify/types | 2.0.0 | [![NPM License](https://img.shields.io/npm/l/@iconify/types?style=for-the-badge "MIT")](https://www.npmjs.com/package/@iconify/types/v/2.0.0) |
+| npm | @iconify/utils | 3.1.8 | [![NPM License](https://img.shields.io/npm/l/@iconify/utils?style=for-the-badge "MIT")](https://www.npmjs.com/package/@iconify/utils/v/3.1.8) |
+| npm | @intlify/core-base | 11.5.3 | [![NPM License](https://img.shields.io/npm/l/@intlify/core-base?style=for-the-badge "MIT")](https://www.npmjs.com/package/@intlify/core-base/v/11.5.3) |
+| npm | @intlify/devtools-types | 11.5.3 | [![NPM License](https://img.shields.io/npm/l/@intlify/devtools-types?style=for-the-badge "MIT")](https://www.npmjs.com/package/@intlify/devtools-types/v/11.5.3) |
+| npm | @intlify/message-compiler | 11.5.3 | [![NPM License](https://img.shields.io/npm/l/@intlify/message-compiler?style=for-the-badge "MIT")](https://www.npmjs.com/package/@intlify/message-compiler/v/11.5.3) |
+| npm | @intlify/shared | 11.5.3 | [![NPM License](https://img.shields.io/npm/l/@intlify/shared?style=for-the-badge "MIT")](https://www.npmjs.com/package/@intlify/shared/v/11.5.3) |
+| npm | @jridgewell/gen-mapping | 0.3.13 | [![NPM License](https://img.shields.io/npm/l/@jridgewell/gen-mapping?style=for-the-badge "MIT")](https://www.npmjs.com/package/@jridgewell/gen-mapping/v/0.3.13) |
+| npm | @jridgewell/remapping | 2.3.5 | [![NPM License](https://img.shields.io/npm/l/@jridgewell/remapping?style=for-the-badge "MIT")](https://www.npmjs.com/package/@jridgewell/remapping/v/2.3.5) |
+| npm | @jridgewell/resolve-uri | 3.1.3 | [![NPM License](https://img.shields.io/npm/l/@jridgewell/resolve-uri?style=for-the-badge "MIT")](https://www.npmjs.com/package/@jridgewell/resolve-uri/v/3.1.3) |
+| npm | @jridgewell/sourcemap-codec | 1.6.0 | [![NPM License](https://img.shields.io/npm/l/@jridgewell/sourcemap-codec?style=for-the-badge "MIT")](https://www.npmjs.com/package/@jridgewell/sourcemap-codec/v/1.6.0) |
+| npm | @jridgewell/trace-mapping | 0.3.31 | [![NPM License](https://img.shields.io/npm/l/@jridgewell/trace-mapping?style=for-the-badge "MIT")](https://www.npmjs.com/package/@jridgewell/trace-mapping/v/0.3.31) |
+| npm | @mermaid-js/parser | 2.0.1 | [![NPM License](https://img.shields.io/npm/l/@mermaid-js/parser?style=for-the-badge "MIT")](https://www.npmjs.com/package/@mermaid-js/parser/v/2.0.1) |
+| npm | @noble/hashes | 2.5.0 | [![NPM License](https://img.shields.io/npm/l/@noble/hashes?style=for-the-badge "MIT")](https://www.npmjs.com/package/@noble/hashes/v/2.5.0) |
+| npm | @oxc-project/types | 0.163.0 | [![NPM License](https://img.shields.io/npm/l/@oxc-project/types?style=for-the-badge "MIT")](https://www.npmjs.com/package/@oxc-project/types/v/0.163.0) |
+| npm | @rolldown/pluginutils | 1.1.2 | [![NPM License](https://img.shields.io/npm/l/@rolldown/pluginutils?style=for-the-badge "MIT")](https://www.npmjs.com/package/@rolldown/pluginutils/v/1.1.2) |
+| npm | @scarf/scarf | 1.4.0 | [![NPM License](https://img.shields.io/npm/l/@scarf/scarf?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/@scarf/scarf/v/1.4.0) |
+| npm | @types/d3 | 7.4.3 | [![NPM License](https://img.shields.io/npm/l/@types/d3?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3/v/7.4.3) |
+| npm | @types/d3-array | 3.2.2 | [![NPM License](https://img.shields.io/npm/l/@types/d3-array?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-array/v/3.2.2) |
+| npm | @types/d3-axis | 3.0.6 | [![NPM License](https://img.shields.io/npm/l/@types/d3-axis?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-axis/v/3.0.6) |
+| npm | @types/d3-brush | 3.0.6 | [![NPM License](https://img.shields.io/npm/l/@types/d3-brush?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-brush/v/3.0.6) |
+| npm | @types/d3-chord | 3.0.6 | [![NPM License](https://img.shields.io/npm/l/@types/d3-chord?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-chord/v/3.0.6) |
+| npm | @types/d3-color | 3.1.3 | [![NPM License](https://img.shields.io/npm/l/@types/d3-color?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-color/v/3.1.3) |
+| npm | @types/d3-contour | 3.0.6 | [![NPM License](https://img.shields.io/npm/l/@types/d3-contour?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-contour/v/3.0.6) |
+| npm | @types/d3-delaunay | 6.0.4 | [![NPM License](https://img.shields.io/npm/l/@types/d3-delaunay?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-delaunay/v/6.0.4) |
+| npm | @types/d3-dispatch | 3.0.7 | [![NPM License](https://img.shields.io/npm/l/@types/d3-dispatch?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-dispatch/v/3.0.7) |
+| npm | @types/d3-drag | 3.0.7 | [![NPM License](https://img.shields.io/npm/l/@types/d3-drag?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-drag/v/3.0.7) |
+| npm | @types/d3-dsv | 3.0.7 | [![NPM License](https://img.shields.io/npm/l/@types/d3-dsv?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-dsv/v/3.0.7) |
+| npm | @types/d3-ease | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/@types/d3-ease?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-ease/v/3.0.2) |
+| npm | @types/d3-fetch | 3.0.7 | [![NPM License](https://img.shields.io/npm/l/@types/d3-fetch?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-fetch/v/3.0.7) |
+| npm | @types/d3-force | 3.0.10 | [![NPM License](https://img.shields.io/npm/l/@types/d3-force?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-force/v/3.0.10) |
+| npm | @types/d3-format | 3.0.4 | [![NPM License](https://img.shields.io/npm/l/@types/d3-format?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-format/v/3.0.4) |
+| npm | @types/d3-geo | 3.1.1 | [![NPM License](https://img.shields.io/npm/l/@types/d3-geo?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-geo/v/3.1.1) |
+| npm | @types/d3-hierarchy | 3.1.7 | [![NPM License](https://img.shields.io/npm/l/@types/d3-hierarchy?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-hierarchy/v/3.1.7) |
+| npm | @types/d3-interpolate | 3.0.4 | [![NPM License](https://img.shields.io/npm/l/@types/d3-interpolate?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-interpolate/v/3.0.4) |
+| npm | @types/d3-path | 3.1.1 | [![NPM License](https://img.shields.io/npm/l/@types/d3-path?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-path/v/3.1.1) |
+| npm | @types/d3-polygon | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/@types/d3-polygon?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-polygon/v/3.0.2) |
+| npm | @types/d3-quadtree | 3.0.6 | [![NPM License](https://img.shields.io/npm/l/@types/d3-quadtree?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-quadtree/v/3.0.6) |
+| npm | @types/d3-random | 3.0.4 | [![NPM License](https://img.shields.io/npm/l/@types/d3-random?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-random/v/3.0.4) |
+| npm | @types/d3-scale | 4.0.9 | [![NPM License](https://img.shields.io/npm/l/@types/d3-scale?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-scale/v/4.0.9) |
+| npm | @types/d3-scale-chromatic | 3.1.0 | [![NPM License](https://img.shields.io/npm/l/@types/d3-scale-chromatic?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-scale-chromatic/v/3.1.0) |
+| npm | @types/d3-selection | 3.0.14 | [![NPM License](https://img.shields.io/npm/l/@types/d3-selection?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-selection/v/3.0.14) |
+| npm | @types/d3-shape | 3.2.0 | [![NPM License](https://img.shields.io/npm/l/@types/d3-shape?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-shape/v/3.2.0) |
+| npm | @types/d3-time | 3.0.4 | [![NPM License](https://img.shields.io/npm/l/@types/d3-time?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-time/v/3.0.4) |
+| npm | @types/d3-time-format | 4.0.3 | [![NPM License](https://img.shields.io/npm/l/@types/d3-time-format?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-time-format/v/4.0.3) |
+| npm | @types/d3-timer | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/@types/d3-timer?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-timer/v/3.0.2) |
+| npm | @types/d3-transition | 3.0.9 | [![NPM License](https://img.shields.io/npm/l/@types/d3-transition?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-transition/v/3.0.9) |
+| npm | @types/d3-zoom | 3.0.9 | [![NPM License](https://img.shields.io/npm/l/@types/d3-zoom?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/d3-zoom/v/3.0.9) |
+| npm | @types/estree | 1.0.11 | [![NPM License](https://img.shields.io/npm/l/@types/estree?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/estree/v/1.0.11) |
+| npm | @types/geojson | 7946.0.16 | [![NPM License](https://img.shields.io/npm/l/@types/geojson?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/geojson/v/7946.0.16) |
+| npm | @types/trusted-types | 2.0.7 | [![NPM License](https://img.shields.io/npm/l/@types/trusted-types?style=for-the-badge "MIT")](https://www.npmjs.com/package/@types/trusted-types/v/2.0.7) |
+| npm | @upsetjs/venn.js | 2.0.0 | [![NPM License](https://img.shields.io/npm/l/@upsetjs/venn.js?style=for-the-badge "MIT")](https://www.npmjs.com/package/@upsetjs/venn.js/v/2.0.0) |
+| npm | @vue-macros/common | 3.1.4 | [![NPM License](https://img.shields.io/npm/l/@vue-macros/common?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue-macros/common/v/3.1.4) |
+| npm | @vue/compiler-core | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/compiler-core?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/compiler-core/v/3.5.48) |
+| npm | @vue/compiler-dom | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/compiler-dom?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/compiler-dom/v/3.5.48) |
+| npm | @vue/compiler-sfc | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/compiler-sfc?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/compiler-sfc/v/3.5.48) |
+| npm | @vue/compiler-ssr | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/compiler-ssr?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/compiler-ssr/v/3.5.48) |
+| npm | @vue/devtools-api | 8.2.1 | [![NPM License](https://img.shields.io/npm/l/@vue/devtools-api?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/devtools-api/v/8.2.1) |
+| npm | @vue/devtools-api | 6.6.4 | [![NPM License](https://img.shields.io/npm/l/@vue/devtools-api?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/devtools-api/v/6.6.4) |
+| npm | @vue/devtools-kit | 8.2.1 | [![NPM License](https://img.shields.io/npm/l/@vue/devtools-kit?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/devtools-kit/v/8.2.1) |
+| npm | @vue/devtools-shared | 8.2.1 | [![NPM License](https://img.shields.io/npm/l/@vue/devtools-shared?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/devtools-shared/v/8.2.1) |
+| npm | @vue/reactivity | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/reactivity?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/reactivity/v/3.5.48) |
+| npm | @vue/runtime-core | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/runtime-core?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/runtime-core/v/3.5.48) |
+| npm | @vue/runtime-dom | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/runtime-dom?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/runtime-dom/v/3.5.48) |
+| npm | @vue/server-renderer | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/server-renderer?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/server-renderer/v/3.5.48) |
+| npm | @vue/shared | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/@vue/shared?style=for-the-badge "MIT")](https://www.npmjs.com/package/@vue/shared/v/3.5.48) |
+| npm | @webtui/css | 0.1.10 | [![NPM License](https://img.shields.io/npm/l/@webtui/css?style=for-the-badge "MIT")](https://www.npmjs.com/package/@webtui/css/v/0.1.10) |
+| npm | @webtui/theme-catppuccin | 0.0.5 | [![NPM License](https://img.shields.io/npm/l/@webtui/theme-catppuccin?style=for-the-badge "MIT")](https://www.npmjs.com/package/@webtui/theme-catppuccin/v/0.0.5) |
+| npm | @zxcvbn-ts/core | 4.3.0 | [![NPM License](https://img.shields.io/npm/l/@zxcvbn-ts/core?style=for-the-badge "MIT")](https://www.npmjs.com/package/@zxcvbn-ts/core/v/4.3.0) |
+| npm | @zxcvbn-ts/dictionary-compression | 3.0.1 | [![NPM License](https://img.shields.io/npm/l/@zxcvbn-ts/dictionary-compression?style=for-the-badge "MIT")](https://www.npmjs.com/package/@zxcvbn-ts/dictionary-compression/v/3.0.1) |
+| npm | @zxcvbn-ts/language-common | 4.2.0 | [![NPM License](https://img.shields.io/npm/l/@zxcvbn-ts/language-common?style=for-the-badge "MIT")](https://www.npmjs.com/package/@zxcvbn-ts/language-common/v/4.2.0) |
+| npm | acorn | 8.19.2 | [![NPM License](https://img.shields.io/npm/l/acorn?style=for-the-badge "MIT")](https://www.npmjs.com/package/acorn/v/8.19.2) |
+| npm | ansi-regex | 5.0.1 | [![NPM License](https://img.shields.io/npm/l/ansi-regex?style=for-the-badge "MIT")](https://www.npmjs.com/package/ansi-regex/v/5.0.1) |
+| npm | ansi-styles | 4.3.0 | [![NPM License](https://img.shields.io/npm/l/ansi-styles?style=for-the-badge "MIT")](https://www.npmjs.com/package/ansi-styles/v/4.3.0) |
+| npm | argon2id | 1.0.1 | [![NPM License](https://img.shields.io/npm/l/argon2id?style=for-the-badge "MIT")](https://www.npmjs.com/package/argon2id/v/1.0.1) |
+| npm | ast-kit | 2.2.0 | [![NPM License](https://img.shields.io/npm/l/ast-kit?style=for-the-badge "MIT")](https://www.npmjs.com/package/ast-kit/v/2.2.0) |
+| npm | ast-kit | 3.0.1 | [![NPM License](https://img.shields.io/npm/l/ast-kit?style=for-the-badge "MIT")](https://www.npmjs.com/package/ast-kit/v/3.0.1) |
+| npm | ast-walker-scope | 0.10.0 | [![NPM License](https://img.shields.io/npm/l/ast-walker-scope?style=for-the-badge "MIT")](https://www.npmjs.com/package/ast-walker-scope/v/0.10.0) |
+| npm | birpc | 2.9.0 | [![NPM License](https://img.shields.io/npm/l/birpc?style=for-the-badge "MIT")](https://www.npmjs.com/package/birpc/v/2.9.0) |
+| npm | camelcase | 5.3.1 | [![NPM License](https://img.shields.io/npm/l/camelcase?style=for-the-badge "MIT")](https://www.npmjs.com/package/camelcase/v/5.3.1) |
+| npm | chevrotain | 13.2.0 | [![NPM License](https://img.shields.io/npm/l/chevrotain?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/chevrotain/v/13.2.0) |
+| npm | chokidar | 6.0.1 | [![NPM License](https://img.shields.io/npm/l/chokidar?style=for-the-badge "MIT")](https://www.npmjs.com/package/chokidar/v/6.0.1) |
+| npm | cliui | 6.0.0 | [![NPM License](https://img.shields.io/npm/l/cliui?style=for-the-badge "ISC")](https://www.npmjs.com/package/cliui/v/6.0.0) |
+| npm | color-convert | 2.0.1 | [![NPM License](https://img.shields.io/npm/l/color-convert?style=for-the-badge "MIT")](https://www.npmjs.com/package/color-convert/v/2.0.1) |
+| npm | color-name | 1.1.4 | [![NPM License](https://img.shields.io/npm/l/color-name?style=for-the-badge "MIT")](https://www.npmjs.com/package/color-name/v/1.1.4) |
+| npm | commander | 7.2.0 | [![NPM License](https://img.shields.io/npm/l/commander?style=for-the-badge "MIT")](https://www.npmjs.com/package/commander/v/7.2.0) |
+| npm | commander | 15.1.0 | [![NPM License](https://img.shields.io/npm/l/commander?style=for-the-badge "MIT")](https://www.npmjs.com/package/commander/v/15.1.0) |
+| npm | confbox | 0.3.2 | [![NPM License](https://img.shields.io/npm/l/confbox?style=for-the-badge "MIT")](https://www.npmjs.com/package/confbox/v/0.3.2) |
+| npm | confbox | 0.1.8 | [![NPM License](https://img.shields.io/npm/l/confbox?style=for-the-badge "MIT")](https://www.npmjs.com/package/confbox/v/0.1.8) |
+| npm | cose-base | 1.0.3 | [![NPM License](https://img.shields.io/npm/l/cose-base?style=for-the-badge "MIT")](https://www.npmjs.com/package/cose-base/v/1.0.3) |
+| npm | cose-base | 2.2.0 | [![NPM License](https://img.shields.io/npm/l/cose-base?style=for-the-badge "MIT")](https://www.npmjs.com/package/cose-base/v/2.2.0) |
+| npm | csstype | 3.2.4 | [![NPM License](https://img.shields.io/npm/l/csstype?style=for-the-badge "MIT")](https://www.npmjs.com/package/csstype/v/3.2.4) |
+| npm | cytoscape | 3.35.1 | [![NPM License](https://img.shields.io/npm/l/cytoscape?style=for-the-badge "MIT")](https://www.npmjs.com/package/cytoscape/v/3.35.1) |
+| npm | cytoscape-cose-bilkent | 4.1.0 | [![NPM License](https://img.shields.io/npm/l/cytoscape-cose-bilkent?style=for-the-badge "MIT")](https://www.npmjs.com/package/cytoscape-cose-bilkent/v/4.1.0) |
+| npm | cytoscape-fcose | 2.2.0 | [![NPM License](https://img.shields.io/npm/l/cytoscape-fcose?style=for-the-badge "MIT")](https://www.npmjs.com/package/cytoscape-fcose/v/2.2.0) |
+| npm | d3 | 7.9.2 | [![NPM License](https://img.shields.io/npm/l/d3?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3/v/7.9.2) |
+| npm | d3-array | 3.2.5 | [![NPM License](https://img.shields.io/npm/l/d3-array?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-array/v/3.2.5) |
+| npm | d3-array | 2.12.1 | [![NPM License](https://img.shields.io/npm/l/d3-array?style=for-the-badge "BSD-3-Clause")](https://www.npmjs.com/package/d3-array/v/2.12.1) |
+| npm | d3-axis | 3.0.1 | [![NPM License](https://img.shields.io/npm/l/d3-axis?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-axis/v/3.0.1) |
+| npm | d3-brush | 3.0.1 | [![NPM License](https://img.shields.io/npm/l/d3-brush?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-brush/v/3.0.1) |
+| npm | d3-chord | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-chord?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-chord/v/3.0.2) |
+| npm | d3-color | 3.1.1 | [![NPM License](https://img.shields.io/npm/l/d3-color?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-color/v/3.1.1) |
+| npm | d3-contour | 4.0.3 | [![NPM License](https://img.shields.io/npm/l/d3-contour?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-contour/v/4.0.3) |
+| npm | d3-delaunay | 6.0.6 | [![NPM License](https://img.shields.io/npm/l/d3-delaunay?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-delaunay/v/6.0.6) |
+| npm | d3-dispatch | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-dispatch?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-dispatch/v/3.0.2) |
+| npm | d3-drag | 3.0.1 | [![NPM License](https://img.shields.io/npm/l/d3-drag?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-drag/v/3.0.1) |
+| npm | d3-dsv | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-dsv?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-dsv/v/3.0.2) |
+| npm | d3-ease | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-ease?style=for-the-badge "BSD-3-Clause")](https://www.npmjs.com/package/d3-ease/v/3.0.2) |
+| npm | d3-fetch | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-fetch?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-fetch/v/3.0.2) |
+| npm | d3-force | 3.0.1 | [![NPM License](https://img.shields.io/npm/l/d3-force?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-force/v/3.0.1) |
+| npm | d3-format | 3.1.3 | [![NPM License](https://img.shields.io/npm/l/d3-format?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-format/v/3.1.3) |
+| npm | d3-geo | 3.1.2 | [![NPM License](https://img.shields.io/npm/l/d3-geo?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-geo/v/3.1.2) |
+| npm | d3-hierarchy | 3.1.3 | [![NPM License](https://img.shields.io/npm/l/d3-hierarchy?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-hierarchy/v/3.1.3) |
+| npm | d3-interpolate | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-interpolate?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-interpolate/v/3.0.2) |
+| npm | d3-path | 3.1.1 | [![NPM License](https://img.shields.io/npm/l/d3-path?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-path/v/3.1.1) |
+| npm | d3-path | 1.0.9 | [![NPM License](https://img.shields.io/npm/l/d3-path?style=for-the-badge "BSD-3-Clause")](https://www.npmjs.com/package/d3-path/v/1.0.9) |
+| npm | d3-polygon | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-polygon?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-polygon/v/3.0.2) |
+| npm | d3-quadtree | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-quadtree?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-quadtree/v/3.0.2) |
+| npm | d3-random | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-random?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-random/v/3.0.2) |
+| npm | d3-sankey | 0.12.3 | [![NPM License](https://img.shields.io/npm/l/d3-sankey?style=for-the-badge "BSD-3-Clause")](https://www.npmjs.com/package/d3-sankey/v/0.12.3) |
+| npm | d3-scale | 4.0.3 | [![NPM License](https://img.shields.io/npm/l/d3-scale?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-scale/v/4.0.3) |
+| npm | d3-scale-chromatic | 3.1.1 | [![NPM License](https://img.shields.io/npm/l/d3-scale-chromatic?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-scale-chromatic/v/3.1.1) |
+| npm | d3-selection | 3.0.1 | [![NPM License](https://img.shields.io/npm/l/d3-selection?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-selection/v/3.0.1) |
+| npm | d3-shape | 1.3.7 | [![NPM License](https://img.shields.io/npm/l/d3-shape?style=for-the-badge "BSD-3-Clause")](https://www.npmjs.com/package/d3-shape/v/1.3.7) |
+| npm | d3-shape | 3.2.1 | [![NPM License](https://img.shields.io/npm/l/d3-shape?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-shape/v/3.2.1) |
+| npm | d3-time | 3.1.1 | [![NPM License](https://img.shields.io/npm/l/d3-time?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-time/v/3.1.1) |
+| npm | d3-time-format | 4.1.1 | [![NPM License](https://img.shields.io/npm/l/d3-time-format?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-time-format/v/4.1.1) |
+| npm | d3-timer | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-timer?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-timer/v/3.0.2) |
+| npm | d3-transition | 3.0.2 | [![NPM License](https://img.shields.io/npm/l/d3-transition?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-transition/v/3.0.2) |
+| npm | d3-zoom | 3.0.1 | [![NPM License](https://img.shields.io/npm/l/d3-zoom?style=for-the-badge "ISC")](https://www.npmjs.com/package/d3-zoom/v/3.0.1) |
+| npm | dagre-d3-es | 7.0.14 | [![NPM License](https://img.shields.io/npm/l/dagre-d3-es?style=for-the-badge "MIT")](https://www.npmjs.com/package/dagre-d3-es/v/7.0.14) |
+| npm | dayjs | 1.11.23 | [![NPM License](https://img.shields.io/npm/l/dayjs?style=for-the-badge "MIT")](https://www.npmjs.com/package/dayjs/v/1.11.23) |
+| npm | decamelize | 1.2.0 | [![NPM License](https://img.shields.io/npm/l/decamelize?style=for-the-badge "MIT")](https://www.npmjs.com/package/decamelize/v/1.2.0) |
+| npm | delaunator | 5.1.0 | [![NPM License](https://img.shields.io/npm/l/delaunator?style=for-the-badge "ISC")](https://www.npmjs.com/package/delaunator/v/5.1.0) |
+| npm | detect-libc | 2.1.2 | [![NPM License](https://img.shields.io/npm/l/detect-libc?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/detect-libc/v/2.1.2) |
+| npm | dijkstrajs | 1.0.3 | [![NPM License](https://img.shields.io/npm/l/dijkstrajs?style=for-the-badge "MIT")](https://www.npmjs.com/package/dijkstrajs/v/1.0.3) |
+| npm | dompurify | 3.5.2 | [![NPM License](https://img.shields.io/npm/l/dompurify?style=for-the-badge "MPL-2.0 ou Apache-2.0")](https://www.npmjs.com/package/dompurify/v/3.5.2) |
+| npm | eckey-utils | 0.7.14 | [![NPM License](https://img.shields.io/npm/l/eckey-utils?style=for-the-badge "ISC")](https://www.npmjs.com/package/eckey-utils/v/0.7.14) |
+| npm | elkjs | 0.12.2 | [![NPM License](https://img.shields.io/npm/l/elkjs?style=for-the-badge "EPL-2.0 ou GPL-3.0-or-later")](https://www.npmjs.com/package/elkjs/v/0.12.2) |
+| npm | emoji-regex | 8.0.0 | [![NPM License](https://img.shields.io/npm/l/emoji-regex?style=for-the-badge "MIT")](https://www.npmjs.com/package/emoji-regex/v/8.0.0) |
+| npm | entities | 7.0.1 | [![NPM License](https://img.shields.io/npm/l/entities?style=for-the-badge "BSD-2-Clause")](https://www.npmjs.com/package/entities/v/7.0.1) |
+| npm | es-toolkit | 1.54.0 | [![NPM License](https://img.shields.io/npm/l/es-toolkit?style=for-the-badge "MIT")](https://www.npmjs.com/package/es-toolkit/v/1.54.0) |
+| npm | estree-walker | 3.0.3 | [![NPM License](https://img.shields.io/npm/l/estree-walker?style=for-the-badge "MIT")](https://www.npmjs.com/package/estree-walker/v/3.0.3) |
+| npm | estree-walker | 2.0.2 | [![NPM License](https://img.shields.io/npm/l/estree-walker?style=for-the-badge "MIT")](https://www.npmjs.com/package/estree-walker/v/2.0.2) |
+| npm | exsolve | 1.3.1 | [![NPM License](https://img.shields.io/npm/l/exsolve?style=for-the-badge "MIT")](https://www.npmjs.com/package/exsolve/v/1.3.1) |
+| npm | fastest-levenshtein | 1.0.16 | [![NPM License](https://img.shields.io/npm/l/fastest-levenshtein?style=for-the-badge "MIT")](https://www.npmjs.com/package/fastest-levenshtein/v/1.0.16) |
+| npm | fdir | 6.5.0 | [![NPM License](https://img.shields.io/npm/l/fdir?style=for-the-badge "MIT")](https://www.npmjs.com/package/fdir/v/6.5.0) |
+| npm | find-up | 4.1.0 | [![NPM License](https://img.shields.io/npm/l/find-up?style=for-the-badge "MIT")](https://www.npmjs.com/package/find-up/v/4.1.0) |
+| npm | get-caller-file | 2.0.5 | [![NPM License](https://img.shields.io/npm/l/get-caller-file?style=for-the-badge "ISC")](https://www.npmjs.com/package/get-caller-file/v/2.0.5) |
+| npm | hachure-fill | 0.5.2 | [![NPM License](https://img.shields.io/npm/l/hachure-fill?style=for-the-badge "MIT")](https://www.npmjs.com/package/hachure-fill/v/0.5.2) |
+| npm | hookable | 5.5.3 | [![NPM License](https://img.shields.io/npm/l/hookable?style=for-the-badge "MIT")](https://www.npmjs.com/package/hookable/v/5.5.3) |
+| npm | iconv-lite | 0.6.3 | [![NPM License](https://img.shields.io/npm/l/iconv-lite?style=for-the-badge "MIT")](https://www.npmjs.com/package/iconv-lite/v/0.6.3) |
+| npm | import-meta-resolve | 4.2.0 | [![NPM License](https://img.shields.io/npm/l/import-meta-resolve?style=for-the-badge "MIT")](https://www.npmjs.com/package/import-meta-resolve/v/4.2.0) |
+| npm | internmap | 1.0.1 | [![NPM License](https://img.shields.io/npm/l/internmap?style=for-the-badge "ISC")](https://www.npmjs.com/package/internmap/v/1.0.1) |
+| npm | internmap | 2.0.3 | [![NPM License](https://img.shields.io/npm/l/internmap?style=for-the-badge "ISC")](https://www.npmjs.com/package/internmap/v/2.0.3) |
+| npm | is-fullwidth-code-point | 3.0.0 | [![NPM License](https://img.shields.io/npm/l/is-fullwidth-code-point?style=for-the-badge "MIT")](https://www.npmjs.com/package/is-fullwidth-code-point/v/3.0.0) |
+| npm | katex | 0.18.10 | [![NPM License](https://img.shields.io/npm/l/katex?style=for-the-badge "MIT")](https://www.npmjs.com/package/katex/v/0.18.10) |
+| npm | khroma | 2.1.0 | [![NPM License](https://img.shields.io/npm/l/khroma?style=for-the-badge "MIT")](https://www.npmjs.com/package/khroma/v/2.1.0) |
+| npm | layout-base | 2.0.1 | [![NPM License](https://img.shields.io/npm/l/layout-base?style=for-the-badge "MIT")](https://www.npmjs.com/package/layout-base/v/2.0.1) |
+| npm | layout-base | 1.0.2 | [![NPM License](https://img.shields.io/npm/l/layout-base?style=for-the-badge "MIT")](https://www.npmjs.com/package/layout-base/v/1.0.2) |
+| npm | lightningcss | 1.33.0 | [![NPM License](https://img.shields.io/npm/l/lightningcss?style=for-the-badge "MPL-2.0")](https://www.npmjs.com/package/lightningcss/v/1.33.0) |
+| npm | local-pkg | 1.2.1 | [![NPM License](https://img.shields.io/npm/l/local-pkg?style=for-the-badge "MIT")](https://www.npmjs.com/package/local-pkg/v/1.2.1) |
+| npm | local-pkg | 2.0.0 | [![NPM License](https://img.shields.io/npm/l/local-pkg?style=for-the-badge "MIT")](https://www.npmjs.com/package/local-pkg/v/2.0.0) |
+| npm | locate-path | 5.0.0 | [![NPM License](https://img.shields.io/npm/l/locate-path?style=for-the-badge "MIT")](https://www.npmjs.com/package/locate-path/v/5.0.0) |
+| npm | lodash-es | 4.18.1 | [![NPM License](https://img.shields.io/npm/l/lodash-es?style=for-the-badge "MIT")](https://www.npmjs.com/package/lodash-es/v/4.18.1) |
+| npm | magic-string | 0.30.21 | [![NPM License](https://img.shields.io/npm/l/magic-string?style=for-the-badge "MIT")](https://www.npmjs.com/package/magic-string/v/0.30.21) |
+| npm | magic-string | 1.5.2 | [![NPM License](https://img.shields.io/npm/l/magic-string?style=for-the-badge "MIT")](https://www.npmjs.com/package/magic-string/v/1.5.2) |
+| npm | magic-string | 0.30.21 | [![NPM License](https://img.shields.io/npm/l/magic-string?style=for-the-badge "MIT")](https://www.npmjs.com/package/magic-string/v/0.30.21) |
+| npm | magic-string-ast | 1.0.3 | [![NPM License](https://img.shields.io/npm/l/magic-string-ast?style=for-the-badge "MIT")](https://www.npmjs.com/package/magic-string-ast/v/1.0.3) |
+| npm | marked | 18.4.2 | [![NPM License](https://img.shields.io/npm/l/marked?style=for-the-badge "MIT")](https://www.npmjs.com/package/marked/v/18.4.2) |
+| npm | marked | 16.4.2 | [![NPM License](https://img.shields.io/npm/l/marked?style=for-the-badge "MIT")](https://www.npmjs.com/package/marked/v/16.4.2) |
+| npm | mermaid | 12.4.1 | [![NPM License](https://img.shields.io/npm/l/mermaid?style=for-the-badge "MIT")](https://www.npmjs.com/package/mermaid/v/12.4.1) |
+| npm | mlly | 1.8.2 | [![NPM License](https://img.shields.io/npm/l/mlly?style=for-the-badge "MIT")](https://www.npmjs.com/package/mlly/v/1.8.2) |
+| npm | nanoid | 3.3.20 | [![NPM License](https://img.shields.io/npm/l/nanoid?style=for-the-badge "MIT")](https://www.npmjs.com/package/nanoid/v/3.3.20) |
+| npm | nostics | 1.4.0 | [![NPM License](https://img.shields.io/npm/l/nostics?style=for-the-badge "MIT")](https://www.npmjs.com/package/nostics/v/1.4.0) |
+| npm | openpgp | 6.3.3 | [![NPM License](https://img.shields.io/npm/l/openpgp?style=for-the-badge "LGPL-3.0+")](https://www.npmjs.com/package/openpgp/v/6.3.3) |
+| npm | p-limit | 2.3.0 | [![NPM License](https://img.shields.io/npm/l/p-limit?style=for-the-badge "MIT")](https://www.npmjs.com/package/p-limit/v/2.3.0) |
+| npm | p-locate | 4.1.0 | [![NPM License](https://img.shields.io/npm/l/p-locate?style=for-the-badge "MIT")](https://www.npmjs.com/package/p-locate/v/4.1.0) |
+| npm | p-try | 2.2.0 | [![NPM License](https://img.shields.io/npm/l/p-try?style=for-the-badge "MIT")](https://www.npmjs.com/package/p-try/v/2.2.0) |
+| npm | package-manager-detector | 1.10.0 | [![NPM License](https://img.shields.io/npm/l/package-manager-detector?style=for-the-badge "MIT")](https://www.npmjs.com/package/package-manager-detector/v/1.10.0) |
+| npm | path-data-parser | 0.1.0 | [![NPM License](https://img.shields.io/npm/l/path-data-parser?style=for-the-badge "MIT")](https://www.npmjs.com/package/path-data-parser/v/0.1.0) |
+| npm | path-exists | 4.0.0 | [![NPM License](https://img.shields.io/npm/l/path-exists?style=for-the-badge "MIT")](https://www.npmjs.com/package/path-exists/v/4.0.0) |
+| npm | pathe | 2.0.3 | [![NPM License](https://img.shields.io/npm/l/pathe?style=for-the-badge "MIT")](https://www.npmjs.com/package/pathe/v/2.0.3) |
+| npm | perfect-debounce | 2.1.0 | [![NPM License](https://img.shields.io/npm/l/perfect-debounce?style=for-the-badge "MIT")](https://www.npmjs.com/package/perfect-debounce/v/2.1.0) |
+| npm | picocolors | 1.1.1 | [![NPM License](https://img.shields.io/npm/l/picocolors?style=for-the-badge "ISC")](https://www.npmjs.com/package/picocolors/v/1.1.1) |
+| npm | picomatch | 4.0.7 | [![NPM License](https://img.shields.io/npm/l/picomatch?style=for-the-badge "MIT")](https://www.npmjs.com/package/picomatch/v/4.0.7) |
+| npm | pinia | 4.1.1 | [![NPM License](https://img.shields.io/npm/l/pinia?style=for-the-badge "MIT")](https://www.npmjs.com/package/pinia/v/4.1.1) |
+| npm | pkg-types | 1.3.1 | [![NPM License](https://img.shields.io/npm/l/pkg-types?style=for-the-badge "MIT")](https://www.npmjs.com/package/pkg-types/v/1.3.1) |
+| npm | pkg-types | 2.4.0 | [![NPM License](https://img.shields.io/npm/l/pkg-types?style=for-the-badge "MIT")](https://www.npmjs.com/package/pkg-types/v/2.4.0) |
+| npm | pngjs | 5.0.0 | [![NPM License](https://img.shields.io/npm/l/pngjs?style=for-the-badge "MIT")](https://www.npmjs.com/package/pngjs/v/5.0.0) |
+| npm | points-on-curve | 0.2.0 | [![NPM License](https://img.shields.io/npm/l/points-on-curve?style=for-the-badge "MIT")](https://www.npmjs.com/package/points-on-curve/v/0.2.0) |
+| npm | points-on-path | 0.2.1 | [![NPM License](https://img.shields.io/npm/l/points-on-path?style=for-the-badge "MIT")](https://www.npmjs.com/package/points-on-path/v/0.2.1) |
+| npm | postcss | 8.5.35 | [![NPM License](https://img.shields.io/npm/l/postcss?style=for-the-badge "MIT")](https://www.npmjs.com/package/postcss/v/8.5.35) |
+| npm | prismjs | 1.30.0 | [![NPM License](https://img.shields.io/npm/l/prismjs?style=for-the-badge "MIT")](https://www.npmjs.com/package/prismjs/v/1.30.0) |
+| npm | qrcode | 1.5.4 | [![NPM License](https://img.shields.io/npm/l/qrcode?style=for-the-badge "MIT")](https://www.npmjs.com/package/qrcode/v/1.5.4) |
+| npm | quansync | 0.2.11 | [![NPM License](https://img.shields.io/npm/l/quansync?style=for-the-badge "MIT")](https://www.npmjs.com/package/quansync/v/0.2.11) |
+| npm | quansync | 1.0.0 | [![NPM License](https://img.shields.io/npm/l/quansync?style=for-the-badge "MIT")](https://www.npmjs.com/package/quansync/v/1.0.0) |
+| npm | readdirp | 5.1.1 | [![NPM License](https://img.shields.io/npm/l/readdirp?style=for-the-badge "MIT")](https://www.npmjs.com/package/readdirp/v/5.1.1) |
+| npm | require-directory | 2.1.1 | [![NPM License](https://img.shields.io/npm/l/require-directory?style=for-the-badge "MIT")](https://www.npmjs.com/package/require-directory/v/2.1.1) |
+| npm | require-main-filename | 2.0.0 | [![NPM License](https://img.shields.io/npm/l/require-main-filename?style=for-the-badge "ISC")](https://www.npmjs.com/package/require-main-filename/v/2.0.0) |
+| npm | robust-predicates | 3.0.3 | [![NPM License](https://img.shields.io/npm/l/robust-predicates?style=for-the-badge "Unlicense")](https://www.npmjs.com/package/robust-predicates/v/3.0.3) |
+| npm | rolldown | 1.5.1 | [![NPM License](https://img.shields.io/npm/l/rolldown?style=for-the-badge "MIT")](https://www.npmjs.com/package/rolldown/v/1.5.1) |
+| npm | roughjs | 4.6.6 | [![NPM License](https://img.shields.io/npm/l/roughjs?style=for-the-badge "MIT")](https://www.npmjs.com/package/roughjs/v/4.6.6) |
+| npm | rw | 1.3.3 | [![NPM License](https://img.shields.io/npm/l/rw?style=for-the-badge "BSD-3-Clause")](https://www.npmjs.com/package/rw/v/1.3.3) |
+| npm | safer-buffer | 2.1.2 | [![NPM License](https://img.shields.io/npm/l/safer-buffer?style=for-the-badge "MIT")](https://www.npmjs.com/package/safer-buffer/v/2.1.2) |
+| npm | scule | 1.3.0 | [![NPM License](https://img.shields.io/npm/l/scule?style=for-the-badge "MIT")](https://www.npmjs.com/package/scule/v/1.3.0) |
+| npm | set-blocking | 2.0.0 | [![NPM License](https://img.shields.io/npm/l/set-blocking?style=for-the-badge "ISC")](https://www.npmjs.com/package/set-blocking/v/2.0.0) |
+| npm | source-map-js | 1.3.0 | [![NPM License](https://img.shields.io/npm/l/source-map-js?style=for-the-badge "BSD-3-Clause")](https://www.npmjs.com/package/source-map-js/v/1.3.0) |
+| npm | string-width | 4.2.3 | [![NPM License](https://img.shields.io/npm/l/string-width?style=for-the-badge "MIT")](https://www.npmjs.com/package/string-width/v/4.2.3) |
+| npm | strip-ansi | 6.0.1 | [![NPM License](https://img.shields.io/npm/l/strip-ansi?style=for-the-badge "MIT")](https://www.npmjs.com/package/strip-ansi/v/6.0.1) |
+| npm | stylis | 4.4.0 | [![NPM License](https://img.shields.io/npm/l/stylis?style=for-the-badge "MIT")](https://www.npmjs.com/package/stylis/v/4.4.0) |
+| npm | swagger-ui-dist | 5.36.0 | [![NPM License](https://img.shields.io/npm/l/swagger-ui-dist?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/swagger-ui-dist/v/5.36.0) |
+| npm | tinyexec | 1.6.0 | [![NPM License](https://img.shields.io/npm/l/tinyexec?style=for-the-badge "MIT")](https://www.npmjs.com/package/tinyexec/v/1.6.0) |
+| npm | tinyglobby | 0.2.17 | [![NPM License](https://img.shields.io/npm/l/tinyglobby?style=for-the-badge "MIT")](https://www.npmjs.com/package/tinyglobby/v/0.2.17) |
+| npm | ts-dedent | 2.3.0 | [![NPM License](https://img.shields.io/npm/l/ts-dedent?style=for-the-badge "MIT")](https://www.npmjs.com/package/ts-dedent/v/2.3.0) |
+| npm | typescript | 6.0.3 | [![NPM License](https://img.shields.io/npm/l/typescript?style=for-the-badge "Apache-2.0")](https://www.npmjs.com/package/typescript/v/6.0.3) |
+| npm | ufo | 1.6.4 | [![NPM License](https://img.shields.io/npm/l/ufo?style=for-the-badge "MIT")](https://www.npmjs.com/package/ufo/v/1.6.4) |
+| npm | unplugin | 3.8.0 | [![NPM License](https://img.shields.io/npm/l/unplugin?style=for-the-badge "MIT")](https://www.npmjs.com/package/unplugin/v/3.8.0) |
+| npm | unplugin-utils | 0.3.2 | [![NPM License](https://img.shields.io/npm/l/unplugin-utils?style=for-the-badge "MIT")](https://www.npmjs.com/package/unplugin-utils/v/0.3.2) |
+| npm | vite | 8.4.5 | [![NPM License](https://img.shields.io/npm/l/vite?style=for-the-badge "MIT")](https://www.npmjs.com/package/vite/v/8.4.5) |
+| npm | vue | 3.5.48 | [![NPM License](https://img.shields.io/npm/l/vue?style=for-the-badge "MIT")](https://www.npmjs.com/package/vue/v/3.5.48) |
+| npm | vue-i18n | 11.5.3 | [![NPM License](https://img.shields.io/npm/l/vue-i18n?style=for-the-badge "MIT")](https://www.npmjs.com/package/vue-i18n/v/11.5.3) |
+| npm | vue-router | 5.7.6 | [![NPM License](https://img.shields.io/npm/l/vue-router?style=for-the-badge "MIT")](https://www.npmjs.com/package/vue-router/v/5.7.6) |
+| npm | webpack-virtual-modules | 0.6.2 | [![NPM License](https://img.shields.io/npm/l/webpack-virtual-modules?style=for-the-badge "MIT")](https://www.npmjs.com/package/webpack-virtual-modules/v/0.6.2) |
+| npm | which-module | 2.0.1 | [![NPM License](https://img.shields.io/npm/l/which-module?style=for-the-badge "ISC")](https://www.npmjs.com/package/which-module/v/2.0.1) |
+| npm | wrap-ansi | 6.2.0 | [![NPM License](https://img.shields.io/npm/l/wrap-ansi?style=for-the-badge "MIT")](https://www.npmjs.com/package/wrap-ansi/v/6.2.0) |
+| npm | y18n | 4.0.3 | [![NPM License](https://img.shields.io/npm/l/y18n?style=for-the-badge "ISC")](https://www.npmjs.com/package/y18n/v/4.0.3) |
+| npm | yargs | 15.4.1 | [![NPM License](https://img.shields.io/npm/l/yargs?style=for-the-badge "MIT")](https://www.npmjs.com/package/yargs/v/15.4.1) |
+| npm | yargs-parser | 18.1.3 | [![NPM License](https://img.shields.io/npm/l/yargs-parser?style=for-the-badge "ISC")](https://www.npmjs.com/package/yargs-parser/v/18.1.3) |

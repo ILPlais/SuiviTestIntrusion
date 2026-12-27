@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alternatives, check, composerPackages, npmPackages, withUndeclared } from './licenses.mjs';
+import { alternatives, badge, check, composerPackages, notices, npmPackages, withUndeclared } from './licenses.mjs';
 
 const policy = { allowed: ['MIT', 'BSD-3-Clause', 'Apache-2.0'], exceptions: { 'openpgp': 'LGPL-3.0-or-later' } };
 
@@ -61,4 +61,23 @@ test('une licence vérifiée hors du manifeste complète seulement un paquet nom
 	assert.deepEqual(packages.map((p) => p.license), [['MIT'], [], ['GPL-3.0-only']]);
 	assert.deepEqual(check(packages, policy).refused.map((p) => p.name), ['inconnu', 'autre']);
 	assert.deepEqual(withUndeclared([{ name: 'khroma', version: '2', license: ['ISC'], source: 'npm' }], undeclared)[0].license, ['ISC']);
+});
+
+test('la licence d\'un paquet Composer devient un badge Packagist lié à sa version', () => {
+	const pkg = { name: 'nette/utils', version: 'v4.1.6', license: ['BSD-3-Clause', 'GPL-2.0-only'], source: 'composer' };
+	assert.equal(badge(pkg), '[![Packagist License](https://img.shields.io/packagist/l/nette/utils?style=for-the-badge "BSD-3-Clause ou GPL-2.0-only")](https://packagist.org/packages/nette/utils#v4.1.6)');
+});
+
+test('la licence d\'un paquet npm devient un badge npm lié à sa version, portée comprise', () => {
+	const pkg = { name: '@babel/parser', version: '7.29.21', license: ['MIT'], source: 'npm' };
+	assert.equal(badge(pkg), '[![NPM License](https://img.shields.io/npm/l/@babel/parser?style=for-the-badge "MIT")](https://www.npmjs.com/package/@babel/parser/v/7.29.21)');
+});
+
+test('une source sans registre connu garde sa licence en texte brut', () => {
+	assert.equal(badge({ name: 'x', version: '1', license: ['MIT'], source: 'autre' }), 'MIT');
+});
+
+test('le fichier de mentions place le badge dans la colonne « Licence »', () => {
+	const content = notices([{ name: 'vue', version: '3.5.0', license: ['MIT'], source: 'npm' }]);
+	assert.ok(content.includes('| npm | vue | 3.5.0 | [![NPM License](https://img.shields.io/npm/l/vue?style=for-the-badge "MIT")](https://www.npmjs.com/package/vue/v/3.5.0) |\n'));
 });

@@ -99,6 +99,49 @@ export function npmPackages(lock, readManifest) {
 }
 
 /**
+ * Registres des paquets et adresses de leurs badges de licence.
+ *
+ * Pour chaque source, `label` est le texte alternatif de l'image, `image`
+ * l'adresse du badge Shields.io (licence lue par Shields.io dans le registre)
+ * et `page` celle de la version précise du paquet dans son registre. Les noms
+ * de paquets npm à portée (`@babel/parser`) restent tels quels : Shields.io et
+ * npmjs.com les acceptent sans encodage.
+ *
+ * @type {Record<string, {label: string, image: (name: string) => string, page: (name: string, version: string) => string}>}
+ */
+export const REGISTRIES = {
+	composer: {
+		label: 'Packagist License',
+		image: (name) => `https://img.shields.io/packagist/l/${name}?style=for-the-badge`,
+		page: (name, version) => `https://packagist.org/packages/${name}#${version}`,
+	},
+	npm: {
+		label: 'NPM License',
+		image: (name) => `https://img.shields.io/npm/l/${name}?style=for-the-badge`,
+		page: (name, version) => `https://www.npmjs.com/package/${name}/v/${version}`,
+	},
+};
+
+/**
+ * Rédige la cellule « Licence » d'un paquet : un badge Shields.io qui renvoie
+ * vers la version du paquet dans son registre.
+ *
+ * La licence retenue par la politique reste lisible dans le titre de l'image
+ * (infobulle), car le badge affiche celle que le registre déclare aujourd'hui,
+ * qui peut différer de celle de la version livrée. Une source sans registre
+ * connu garde la licence en texte brut.
+ *
+ * @param {{name: string, version: string, license: string[], source: string}} pkg Paquet accepté.
+ * @returns {string} Contenu Markdown de la cellule.
+ */
+export function badge(pkg) {
+	const license = pkg.license.join(' ou ');
+	const registry = REGISTRIES[pkg.source];
+	if (!registry) return license;
+	return `[![${registry.label}](${registry.image(pkg.name)} "${license}")](${registry.page(pkg.name, pkg.version)})`;
+}
+
+/**
  * Rédige le fichier de mentions des dépendances livrées.
  *
  * @param {object[]} packages Paquets acceptés.
@@ -107,7 +150,7 @@ export function npmPackages(lock, readManifest) {
 export function notices(packages) {
 	const rows = [...packages]
 		.sort((a, b) => a.source.localeCompare(b.source) || a.name.localeCompare(b.name))
-		.map((pkg) => `| ${pkg.source} | ${pkg.name} | ${pkg.version} | ${pkg.license.join(' ou ')} |`);
+		.map((pkg) => `| ${pkg.source} | ${pkg.name} | ${pkg.version} | ${badge(pkg)} |`);
 	return [
 		'# Mentions des dépendances',
 		'',
@@ -139,7 +182,7 @@ function main() {
 	const { accepted, refused } = check(withUndeclared(packages, policy), policy);
 
 	for (const pkg of refused) {
-		console.error(`Licence refusée : ${pkg.source} ${pkg.name} ${pkg.version} (${pkg.license.join(', ') || 'aucune'})`);
+		console.error(`⛔ Licence refusée : ${pkg.source} ${pkg.name} ${pkg.version} (${pkg.license.join(', ') || 'aucune'})`);
 	}
 
 	const target = join(root, 'THIRD-PARTY-NOTICES.md');
@@ -147,14 +190,15 @@ function main() {
 	if (process.argv.includes('--check-notices')) {
 		const current = existsSync(target) ? readFileSync(target, 'utf8') : '';
 		if (current !== content) {
-			console.error('THIRD-PARTY-NOTICES.md n\'est pas à jour : lancer node scripts/licenses/licenses.mjs');
+			console.error('❌ THIRD-PARTY-NOTICES.md n\'est pas à jour : lancer node scripts/licenses/licenses.mjs');
 			process.exitCode = 1;
 		}
 	} else {
 		writeFileSync(target, content);
+		console.log('📝 THIRD-PARTY-NOTICES.md régénéré.');
 	}
 
-	console.log(`${accepted.length} dépendances acceptées, ${refused.length} refusées.`);
+	console.log(`${refused.length > 0 ? '⚠️' : '✅'} ${accepted.length} dépendances acceptées, ${refused.length} refusées.`);
 	if (refused.length > 0) process.exitCode = 1;
 }
 
